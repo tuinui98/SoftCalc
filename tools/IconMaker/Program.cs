@@ -91,11 +91,41 @@ internal static class Program
 			Directory.CreateDirectory(folder);
 			// The calculator's 11 x 13.5 unit body has a 17.4 unit diagonal; 16 units = 60 dp keeps it in the 66 dp circle
 			Save(Canvas((int)Math.Round(108 * scale), 60 * scale, null, false), Path.Combine(folder, "ic_launcher_foreground.png"));
+			Save(Monochrome((int)Math.Round(108 * scale), 60 * scale), Path.Combine(folder, "ic_launcher_monochrome.png"));
 			Save(Canvas((int)Math.Round(48 * scale), 40 * scale, Page, false), Path.Combine(folder, "ic_launcher.png"));
 			Save(Canvas((int)Math.Round(48 * scale), 34 * scale, Page, true), Path.Combine(folder, "ic_launcher_round.png"));
 		}
 		Console.WriteLine($"wrote Android launcher icons in {res}");
 		return 0;
+	}
+
+	// Android 13 themed icon layer (owner 2026-11-27): the calculator in one colour, the
+	// screen and keys cut out of the body, the screen's number left standing; the launcher
+	// tints it. Same place and size as the foreground.
+	private static Bitmap Monochrome(int size, float iconSize)
+	{
+		var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+		using var g = Graphics.FromImage(bmp);
+		g.SmoothingMode = SmoothingMode.AntiAlias;
+		g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+		float s = iconSize / 16f;
+		g.TranslateTransform((size - iconSize) / 2f, (size - iconSize) / 2f);
+		Fill(g, Color.White, 2.5f * s, 1.25f * s, 11f * s, 13.5f * s, 2f * s);
+		g.CompositingMode = CompositingMode.SourceCopy;    // holes: the screen and the keys
+		Fill(g, Color.Transparent, 4.25f * s, 3f * s, 7.5f * s, 3.25f * s, 0.75f * s);
+		for (int row = 0; row < 2; row++)
+		{
+			for (int col = 0; col < 3; col++)
+			{
+				Fill(g, Color.Transparent, (4.25f + col * 2.75f) * s, (7.6f + row * 2.85f) * s, 2f * s, 2f * s, 0.5f * s);
+			}
+		}
+		g.CompositingMode = CompositingMode.SourceOver;
+		using var font = new Font("Segoe UI Semibold", 2.1f * s, GraphicsUnit.Pixel);
+		using var text = new SolidBrush(Color.White);
+		var area = new RectangleF(4.25f * s, 3f * s, 7.1f * s, 3.25f * s);
+		g.DrawString("1.98", font, text, area, new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center });
+		return bmp;
 	}
 
 	// The web app's manifest icons: plain 192 and 512, and a maskable 512 whose
