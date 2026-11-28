@@ -18,7 +18,6 @@
 	import { hintLines, sampleWidth } from "./lib/hintlines";
 	import { MAX_SHOWN, parseTable, shownCells, tableTsv } from "./lib/table";
 	import { copyText } from "./lib/clipboard";
-	import { watchAppState } from "./lib/alerts";
 	import type { Engine } from "./lib/engine";
 	import { BASIC, SCIENTIFIC, type Key } from "./lib/keys";
 	import { applyTheme, loadHints, loadTextSize, loadTheme, saveHints, saveTextSize, saveTheme, TEXT_SIZES, WIDE } from "./lib/page";
@@ -400,7 +399,7 @@
 	onMount(() =>
 	{
 		applyTheme(theme);
-		watchAppState(() => calc.timers.countdowns, text => calc.notifyProblem(text));    // the app: Android rings while it is away (owner 2026-11-29)
+		calc.syncNotifications();    // the app: Android rings while it is away (owner 2026-11-29)
 		const unsubscribe = calc.subscribe(async () =>
 		{
 			const before = view.entries.length;

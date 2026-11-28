@@ -1,16 +1,18 @@
 // alerts.ts - Android notifications for timers and alarms while the app is away (owner 2026-11-29)
 //
 // The page cannot ring while Android keeps the app in the background or
-// has closed it, so when the app goes away every countdown still to come
-// is handed to Android as a scheduled notification; when it comes back
-// they are taken back, and the page's own sound and History line take
-// over (a countdown done meanwhile shows as before). Only in the app
-// (@capacitor/local-notifications); a browser does nothing here.
+// has closed it, and its JavaScript may stop the moment the app goes
+// away, so every countdown is handed to Android as a scheduled
+// notification as soon as it is set, changed or cancelled (sync). While
+// the app is open its tick takes each one back a moment before it is
+// due (beforeDue) and rings itself, so nothing rings twice. Only in the
+// app (@capacitor/local-notifications); a browser does nothing here.
 //
 // A countdown set in the app asks once for leave to notify (Android 13+),
 // and, when Android would not ring on time ("Alarms & reminders" off,
-// Android 12+), offers that setting. Not now is kept until the app is
-// next started (owner 2026-11-29).
+// Android 12+), offers that setting once a run of the app: after Cancel,
+// or after opening it, not again until the app is next started
+// (owner 2026-11-29: the first version could offer it twice at once).
 
 import { LocalNotifications as native } from "@capacitor/local-notifications";
 import type { Countdown } from "./timers";
@@ -19,18 +21,22 @@ import { title, at } from "./timers";
 
 // The plugin is a proxy that answers any name, `then` too: it must never be what a promise
 // resolves to, or the promise waits on a native `then` that never answers (owner 2026-11-29: the
-// first test APK did nothing). It is used as it is, and only a void promise is awaited.
+// first test APK did nothing). It is used as it is, and only void promises are awaited.
 const CHANNEL = "timers";
+const TAKE_BACK_MS = 1500;    // how long before it is due the open app takes a notification back
 let channel: Promise<void> | null = null;
-let declined = false;    // "Not now" to Alarms & reminders, this run of the app
-let asked = false;       // leave to notify asked this run
-let problem: string | null = null;    // a failure while the app was away, told when it is back
+let asking: Promise<void> | null = null;    // the one permission round of this run
+let queue: Promise<void> = Promise.resolve();    // syncs one after another
+let ids = new Map<string, number>();    // countdown -> its notification
+const takenBack = new Set<string>();
 
 // The Android app only; also false in the tests, which have no window
 function app(): boolean
 {
 	return typeof window !== "undefined" && inApp();
 }
+
+const key = (countdown: Countdown) => `${countdown.kind}|${countdown.set}|${countdown.due}`;
 
 function ready(): Promise<void>
 {
@@ -41,21 +47,21 @@ function ready(): Promise<void>
 	return channel;
 }
 
-// After a timer or an alarm is set: leave to notify, then ringing on time
-export async function countdownSet(confirmAsk: (text: string) => boolean = text => window.confirm(text))
+// After a timer or an alarm is set: leave to notify, then ringing on time; once a run
+export function countdownSet(confirmAsk: (text: string) => boolean = text => window.confirm(text)): Promise<void>
 {
 	if (!app())
-		return;
+		return Promise.resolve();
+	asking ??= askOnce(confirmAsk);
+	return asking;
+}
+
+async function askOnce(confirmAsk: (text: string) => boolean)
+{
 	await ready();
-	if (!asked)
-	{
-		asked = true;
-		const leave = await native.checkPermissions();
-		if (leave.display !== "granted")
-			await native.requestPermissions();
-	}
-	if (declined)
-		return;
+	const leave = await native.checkPermissions();
+	if (leave.display !== "granted")
+		await native.requestPermissions();
 	const exact = await native.checkExactNotificationSetting().catch(() => ({ exact_alarm: "granted" }));
 	if (exact.exact_alarm === "granted")
 		return;
@@ -63,30 +69,26 @@ export async function countdownSet(confirmAsk: (text: string) => boolean = text 
 		+ "turned on for SoftCalc. Open that setting now?";
 	if (confirmAsk(text))
 		await native.changeExactNotificationSetting();
-	else
-		declined = true;
 }
 
-// The app went away: Android rings for each countdown still to come
-export async function handOver(countdowns: readonly Countdown[], now = Date.now())
+// The countdowns changed: Android's notifications follow them (one sync at a time)
+export function sync(countdowns: readonly Countdown[], now = Date.now()): Promise<void>
 {
 	if (!app())
-		return;
-	try
-	{
-		await scheduleComing(countdowns, now);
-	}
-	catch (error)
-	{
-		problem = error instanceof Error ? error.message : String(error);
-	}
+		return Promise.resolve();
+	const coming = countdowns.filter(countdown => countdown.due > now + TAKE_BACK_MS && !takenBack.has(key(countdown)))
+		.map(countdown => ({ ...countdown }));
+	queue = queue.catch(() => undefined).then(() => scheduleOnly(coming));
+	return queue;
 }
 
-async function scheduleComing(countdowns: readonly Countdown[], now: number)
+async function scheduleOnly(coming: Countdown[])
 {
 	await ready();
-	await takeBack();
-	const coming = countdowns.filter(countdown => countdown.due > now);
+	const pending = await native.getPending();
+	if (pending.notifications.length > 0)
+		await native.cancel({ notifications: pending.notifications.map(item => ({ id: item.id })) });
+	ids = new Map(coming.map((countdown, index) => [key(countdown), index + 1]));
 	if (coming.length === 0)
 		return;
 	await native.schedule({
@@ -101,39 +103,18 @@ async function scheduleComing(countdowns: readonly Countdown[], now: number)
 	});
 }
 
-// The app is back: the page rings again, so Android's are taken back
-export async function takeBack()
+// The open app's tick: a countdown about to be due rings in the page, so Android's is taken back
+export function beforeDue(countdowns: readonly Countdown[], now = Date.now()): Promise<void>
 {
-	if (!app())
-		return;
-	await ready();
-	const pending = await native.getPending();
-	if (pending.notifications.length > 0)
-		await native.cancel({ notifications: pending.notifications.map(item => ({ id: item.id })) });
-}
-
-// Wire it to the app's coming and going (App.svelte); report: a failure, for History
-export function watchAppState(countdowns: () => readonly Countdown[], report: (text: string) => void)
-{
-	if (!app())
-		return;
-	const back = () => takeBack().catch(error => report(String(error)));
-	void import("@capacitor/app").then(({ App }) =>
-	{
-		void App.addListener("appStateChange", ({ isActive }) =>
-		{
-			if (!isActive)
-			{
-				void handOver(countdowns());
-				return;
-			}
-			void back();
-			if (problem)
-			{
-				report(problem);
-				problem = null;
-			}
-		});
-	});
-	void back();    // a start: any left from last time are the page's again
+	if (!app() || (typeof document !== "undefined" && document.visibilityState !== "visible"))
+		return Promise.resolve();
+	const soon = countdowns.filter(countdown => countdown.due - now <= TAKE_BACK_MS && !takenBack.has(key(countdown)));
+	if (soon.length === 0)
+		return Promise.resolve();
+	const gone = soon.map(countdown => ids.get(key(countdown))).filter((id): id is number => id !== undefined);
+	soon.forEach(countdown => takenBack.add(key(countdown)));
+	if (gone.length === 0)
+		return Promise.resolve();
+	queue = queue.catch(() => undefined).then(() => native.cancel({ notifications: gone.map(id => ({ id })) }));
+	return queue;
 }
