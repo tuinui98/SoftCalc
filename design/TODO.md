@@ -887,9 +887,16 @@ ends 1:1, the drag insert line is visible enough on dark.
       again, `"` shows the names, `*` lists what is going, `:sw last`,
       no lap while paused, a countdown page per timer or alarm (mock
       OK'd) whose three numbers can show the start, the end or the clock.
-- [ ] Later (owner 2026-11-28): let the owner choose the stopwatch key
+- [x] Later (owner 2026-11-28): let the owner choose the stopwatch key
       instead of F8 (one base key; Shift/Ctrl as now); a desktop global
       hotkey (off by default); APK notifications in the background.
+      Owner 2026-11-29: F8 stays the only key; no global hotkey. APK
+      notifications built (alerts.ts, @capacitor/local-notifications
+      8.3.1): countdowns go to Android when the app goes away, back on
+      return; Alarms & reminders offered, Cancel kept until restart.
+- [ ] The web/APK build has no third-party notices list (Pyodide,
+      mpmath, Svelte, Capacitor and its plugins); the desktop has
+      THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
 - [x] Countdown page, the main number (owner 2026-11-28; built 2026-11-29 on branch countdown-decimals, default Small): the decimals
       after the seconds (`.4` of `0:04:12.4`) in a smaller font, and a
       choice per page kind (timer / alarm, kept like the slots): decimals

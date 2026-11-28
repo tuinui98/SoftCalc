@@ -16,6 +16,7 @@
 import type { Answer } from "./engine";
 import { PriceSource } from "./prices";
 import { RatesSource } from "./rates";
+import { countdownSet } from "./alerts";
 import { inputsFrom, request as compoundRequest, type CompoundInputs, type Schedule, type ScheduleRow } from "./compound";
 import { cardsFrom, engineDecks, type CardsState, type Deck } from "./cards";
 import { pictureName, READY_PICTURE, readyPictureUrl } from "./covers";
@@ -568,6 +569,7 @@ export class Calculator
 			if (kind === "alarm")
 				seconds = clocks.secondsTo(action.at, seconds, now);    // on the second it names
 			const { countdown, changed } = clocks.add(this.timers, kind as Countdown["kind"], label, name, seconds, now);
+			void countdownSet();    // the app: leave to notify, and ringing on time (owner 2026-11-29)
 			if (changed)    // a name in use: that one's time is set again (owner 2026-11-28)
 			{
 				const due = clocks.at(countdown.due, kind === "alarm");
