@@ -205,6 +205,8 @@ internal sealed class AppSettings
 	public CompoundPrefs Compound { get; set; } = new();
 	public RandomPrefs Random { get; set; } = new();
 	public CryptoPrefs Crypto { get; set; } = new();
+	// owner 2026-11-29: the other resizable windows' size and place, by name (UI/WindowMemory.cs)
+	public Dictionary<string, WindowPlacement> Windows { get; set; } = new();
 	public TimerState Timers { get; set; } = new();    // stopwatch, timers, alarms (owner 2026-11-28)
 
 	// Customize Ribbon layout; null = the default (design/ribbon_plan.md)
@@ -310,6 +312,12 @@ internal static class SettingsStore
 	private static void Sanitize(AppSettings s)
 	{
 		var defaults = new AppSettings();
+		s.Windows ??= new();
+		foreach (string name in s.Windows.Where(pair => pair.Value == null || pair.Value.Width < 50 || pair.Value.Height < 50)
+			.Select(pair => pair.Key).ToList())
+		{
+			s.Windows.Remove(name);
+		}
 		if (s.Precision is not (32 or 64 or 128 or 512))
 		{
 			s.Precision = defaults.Precision;

@@ -239,6 +239,7 @@ internal sealed class DeckEditor : Form
 			_coverPicture.Image?.Dispose();
 		};
 		FillList(0);
+		WindowMemory.Remember(this, "deck_editor");    // owner 2026-11-29: its size and place kept
 	}
 
 	//==================================================================

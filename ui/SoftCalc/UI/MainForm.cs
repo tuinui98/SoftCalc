@@ -93,6 +93,7 @@ internal sealed partial class MainForm : Form
 		_session = session;
 		_folder = folder;
 		(_prefs, _settingsWarning) = SettingsStore.Load(folder.SettingsPath);
+		WindowMemory.Use(_prefs.Windows);
 		_recall = new InputRecall(() => _history.Entries
 			.Where(entry => entry.Kind != "notice")
 			.Select(entry => entry.Input)

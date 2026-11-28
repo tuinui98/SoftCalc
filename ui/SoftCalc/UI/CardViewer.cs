@@ -99,6 +99,7 @@ internal sealed class CardViewer : Form
 			big.Dispose();
 		};
 		ShowCard();
+		WindowMemory.Remember(this, "card_viewer");    // owner 2026-11-29: its size and place kept
 	}
 
 	private void Go(int by)

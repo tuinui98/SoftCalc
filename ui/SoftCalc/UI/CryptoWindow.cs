@@ -213,7 +213,7 @@ internal sealed partial class CryptoWindow : Form
 		_tabs.SelectedIndex = Math.Max(0, Array.IndexOf(TabIds, id));
 	}
 
-	private void SavePrefs()
+	internal void SavePrefs()
 	{
 		_prefs.Tab = TabIds[Math.Clamp(_tabs.SelectedIndex, 0, TabIds.Length - 1)];
 		var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;

@@ -152,6 +152,7 @@ internal sealed class HelpWindow : Form
 		};
 		FilterTopics();
 		_built = true;
+		WindowMemory.Remember(this, "help");    // owner 2026-11-29: its size and place kept
 	}
 
 	//==================================================================

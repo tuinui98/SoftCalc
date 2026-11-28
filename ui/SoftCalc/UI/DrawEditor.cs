@@ -216,6 +216,7 @@ internal sealed class DrawEditor : Form
 		FillSteps();
 		_stepList.SelectedIndex = 0;
 		ShowStep();
+		WindowMemory.Remember(this, "draw_editor");    // owner 2026-11-29: its size and place kept
 	}
 
 	private DrawStep? Current => _stepList.SelectedIndex >= 0 && _stepList.SelectedIndex < _steps.Count ? _steps[_stepList.SelectedIndex] : null;
