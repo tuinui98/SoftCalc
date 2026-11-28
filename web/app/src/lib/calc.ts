@@ -569,7 +569,8 @@ export class Calculator
 			if (kind === "alarm")
 				seconds = clocks.secondsTo(action.at, seconds, now);    // on the second it names
 			const { countdown, changed } = clocks.add(this.timers, kind as Countdown["kind"], label, name, seconds, now);
-			void countdownSet();    // the app: leave to notify, and ringing on time (owner 2026-11-29)
+			// the app: leave to notify, and ringing on time (owner 2026-11-29); a failure shows in History
+			void countdownSet().catch(error => this.notifyProblem(String(error)));
 			if (changed)    // a name in use: that one's time is set again (owner 2026-11-28)
 			{
 				const due = clocks.at(countdown.due, kind === "alarm");
@@ -625,6 +626,12 @@ export class Calculator
 	private notice(title: string, detail: string)
 	{
 		this.add({ kind: "notice", input: title, display: title, text: detail });
+	}
+
+	// The app's Android notifications failed (alerts.ts): said in History, not lost (owner 2026-11-29)
+	notifyProblem(detail: string)
+	{
+		this.notice("Notifications", `not set: ${detail}`);
 	}
 
 	// does: toggle, start, go, pause, stop, lap, reset; input: the line History shows

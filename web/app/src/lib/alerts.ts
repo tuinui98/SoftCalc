@@ -12,16 +12,19 @@
 // Android 12+), offers that setting. Not now is kept until the app is
 // next started (owner 2026-11-29).
 
+import { LocalNotifications as native } from "@capacitor/local-notifications";
 import type { Countdown } from "./timers";
 import { inApp } from "./files";
 import { title, at } from "./timers";
 
-type Plugin = typeof import("@capacitor/local-notifications").LocalNotifications;
-
+// The plugin is a proxy that answers any name, `then` too: it must never be what a promise
+// resolves to, or the promise waits on a native `then` that never answers (owner 2026-11-29: the
+// first test APK did nothing). It is used as it is, and only a void promise is awaited.
 const CHANNEL = "timers";
-let plugin: Promise<Plugin> | null = null;
+let channel: Promise<void> | null = null;
 let declined = false;    // "Not now" to Alarms & reminders, this run of the app
 let asked = false;       // leave to notify asked this run
+let problem: string | null = null;    // a failure while the app was away, told when it is back
 
 // The Android app only; also false in the tests, which have no window
 function app(): boolean
@@ -29,17 +32,13 @@ function app(): boolean
 	return typeof window !== "undefined" && inApp();
 }
 
-function notifications(): Promise<Plugin>
+function ready(): Promise<void>
 {
-	plugin ??= import("@capacitor/local-notifications").then(async ({ LocalNotifications }) =>
-	{
-		await LocalNotifications.createChannel({
-			id: CHANNEL, name: "Timers and alarms", description: "A timer or an alarm is done",
-			importance: 5, visibility: 1, vibration: true,
-		}).catch(() => undefined);
-		return LocalNotifications;
-	});
-	return plugin;
+	channel ??= native.createChannel({
+		id: CHANNEL, name: "Timers and alarms", description: "A timer or an alarm is done",
+		importance: 5, visibility: 1, vibration: true,
+	}).catch(() => undefined);
+	return channel;
 }
 
 // After a timer or an alarm is set: leave to notify, then ringing on time
@@ -47,7 +46,7 @@ export async function countdownSet(confirmAsk: (text: string) => boolean = text 
 {
 	if (!app())
 		return;
-	const native = await notifications();
+	await ready();
 	if (!asked)
 	{
 		asked = true;
@@ -73,7 +72,19 @@ export async function handOver(countdowns: readonly Countdown[], now = Date.now(
 {
 	if (!app())
 		return;
-	const native = await notifications();
+	try
+	{
+		await scheduleComing(countdowns, now);
+	}
+	catch (error)
+	{
+		problem = error instanceof Error ? error.message : String(error);
+	}
+}
+
+async function scheduleComing(countdowns: readonly Countdown[], now: number)
+{
+	await ready();
 	await takeBack();
 	const coming = countdowns.filter(countdown => countdown.due > now);
 	if (coming.length === 0)
@@ -95,23 +106,34 @@ export async function takeBack()
 {
 	if (!app())
 		return;
-	const native = await notifications();
+	await ready();
 	const pending = await native.getPending();
 	if (pending.notifications.length > 0)
 		await native.cancel({ notifications: pending.notifications.map(item => ({ id: item.id })) });
 }
 
-// Wire it to the app's coming and going (main.ts)
-export function watchAppState(countdowns: () => readonly Countdown[])
+// Wire it to the app's coming and going (App.svelte); report: a failure, for History
+export function watchAppState(countdowns: () => readonly Countdown[], report: (text: string) => void)
 {
 	if (!app())
 		return;
+	const back = () => takeBack().catch(error => report(String(error)));
 	void import("@capacitor/app").then(({ App }) =>
 	{
 		void App.addListener("appStateChange", ({ isActive }) =>
 		{
-			void (isActive ? takeBack() : handOver(countdowns()));
+			if (!isActive)
+			{
+				void handOver(countdowns());
+				return;
+			}
+			void back();
+			if (problem)
+			{
+				report(problem);
+				problem = null;
+			}
 		});
 	});
-	void takeBack();    // a start: any left from last time are the page's again
+	void back();    // a start: any left from last time are the page's again
 }

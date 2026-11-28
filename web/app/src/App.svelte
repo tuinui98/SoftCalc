@@ -400,7 +400,7 @@
 	onMount(() =>
 	{
 		applyTheme(theme);
-		watchAppState(() => calc.timers.countdowns);    // the app: Android rings while it is away (owner 2026-11-29)
+		watchAppState(() => calc.timers.countdowns, text => calc.notifyProblem(text));    // the app: Android rings while it is away (owner 2026-11-29)
 		const unsubscribe = calc.subscribe(async () =>
 		{
 			const before = view.entries.length;

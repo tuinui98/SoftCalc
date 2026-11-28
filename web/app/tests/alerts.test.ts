@@ -12,7 +12,12 @@ const native = {
 	getPending: vi.fn(async () => ({ notifications: [{ id: 1 }, { id: 2 }] })),
 	cancel: vi.fn(async () => undefined),
 };
-vi.mock("@capacitor/local-notifications", () => ({ LocalNotifications: native }));
+// Like Capacitor's plugin proxy, it answers any name, `then` too, with a call that never comes back:
+// a promise resolved to it would wait for ever (owner 2026-11-29: the first test APK did nothing)
+const proxy = new Proxy(native, {
+	get: (target, name) => name in target ? target[name as keyof typeof native] : () => new Promise(() => undefined),
+});
+vi.mock("@capacitor/local-notifications", () => ({ LocalNotifications: proxy }));
 
 async function fresh()
 {
