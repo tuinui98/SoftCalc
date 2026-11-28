@@ -374,6 +374,14 @@ internal static class SettingsStore
 		{
 			s.Timers.Sound = "once";
 		}
+		if (!TimerState.DecimalModes.Contains(s.Timers.TimerDecimals))
+		{
+			s.Timers.TimerDecimals = "small";
+		}
+		if (!TimerState.DecimalModes.Contains(s.Timers.AlarmDecimals))
+		{
+			s.Timers.AlarmDecimals = "small";
+		}
 		if (s.Crypto.Tab is not ("address" or "balance" or "watch" or "fees"))
 		{
 			s.Crypto.Tab = "address";

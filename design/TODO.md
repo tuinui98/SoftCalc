@@ -890,7 +890,7 @@ ends 1:1, the drag insert line is visible enough on dark.
 - [ ] Later (owner 2026-11-28): let the owner choose the stopwatch key
       instead of F8 (one base key; Shift/Ctrl as now); a desktop global
       hotkey (off by default); APK notifications in the background.
-- [ ] Countdown page, the main number (owner 2026-11-28): the decimals
+- [x] Countdown page, the main number (owner 2026-11-28; built 2026-11-29 on branch countdown-decimals, default Small): the decimals
       after the seconds (`.4` of `0:04:12.4`) in a smaller font, and a
       choice per page kind (timer / alarm, kept like the slots): decimals
       **show** (same size), **small**, or **hide**. Desktop CountdownPage

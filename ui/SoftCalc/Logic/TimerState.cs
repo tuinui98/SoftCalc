@@ -55,6 +55,64 @@ internal sealed class TimerState
 	public List<string[]> AlarmSlots { get; set; } = DefaultSlots("alarm");
 	public bool QuietCountdown { get; set; }    // no ticks in the last 10 seconds
 
+	// owner 2026-11-29: the three numbers' decimals: show, small (the default) or hide (cut), once for timers
+	// and once for alarms
+	public string TimerDecimals { get; set; } = "small";
+	public string AlarmDecimals { get; set; } = "small";
+
+	public static readonly string[] DecimalModes = { "show", "small", "hide" };
+
+	public string DecimalsOf(string kind) => kind == "alarm" ? AlarmDecimals : TimerDecimals;
+
+	public void SetDecimals(string kind, string mode)
+	{
+		if (kind == "alarm")
+		{
+			AlarmDecimals = mode;
+		}
+		else
+		{
+			TimerDecimals = mode;
+		}
+	}
+
+	/// <summary>A number's text around its decimals: "T- 0:04:12.3" -> ("T- 0:04:12", ".3", ""), "45.3 %" ->
+	/// ("45", ".3", " %"); no decimals -> (text, "", ""). The decimals are the last '.' with digits after it
+	/// and a digit before it (a date's dots come earlier).</summary>
+	public static (string Before, string Fraction, string After) SplitDecimals(string text)
+	{
+		for (int dot = text.Length - 2; dot > 0; dot--)
+		{
+			if (text[dot] == '.' && char.IsDigit(text[dot - 1]) && char.IsDigit(text[dot + 1]))
+			{
+				int end = dot + 1;
+				while (end < text.Length && char.IsDigit(text[end]))
+				{
+					end++;
+				}
+				return (text[..dot], text[dot..end], text[end..]);
+			}
+		}
+		return (text, "", "");
+	}
+
+	/// <summary>The text as the mode shows it: hide cuts the decimals off (45.9 % -> 45 %), else as it is.</summary>
+	public static string WithDecimals(string text, string mode)
+	{
+		if (mode != "hide")
+		{
+			return text;
+		}
+		var (before, _, after) = SplitDecimals(text);
+		return before + after;
+	}
+
+	/// <summary>A format as the mode shows it: hide drops its .s.</summary>
+	public static string FormatShown(string format, string mode)
+	{
+		return mode == "hide" && format.EndsWith(".s", StringComparison.Ordinal) ? format[..^2] : format;
+	}
+
 	public static readonly string[] Shows = { "left", "since", "done", "remain", "set", "started", "ends", "clock" };
 	public static readonly string[] ShowNames = { "Time left", "Since start", "% done", "% left", "Set length", "Started", "Ends", "Clock" };
 	public static readonly string[] Formats = { "ddd hh:mm:ss.s", "hhh:mm:ss.s", "mmm:ss.s", "ssss.s" };
