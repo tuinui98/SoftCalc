@@ -144,6 +144,10 @@ Tap a timer or an alarm:
   `mmm:ss.s` or `ssss.s` for a length, `HH:mm:ss.s`, `HH:mm:ss` or
   `dd.MM.yyyy HH:mm:ss.s` for a time of day. The choice is kept, once
   for timers and once for alarms.
+- **Decimals** in the same menu go for all three numbers: **Show**,
+  **Small** (the tenths at about half the height, the first choice) or
+  **Hide** (cut off, so the last second shows `T- 0:00:00` and then
+  `T+ 0:00:00`; `45.9 %` shows `45 %`).
 - **Set** (the length; for an alarm, the wait from when it was set),
   **Started** and **Ends**.
 - **Change time…** takes a new length or time as the line would; a

@@ -102,6 +102,32 @@ public class TimerStateTests
 		Assert.Equal(48, TimerState.SecondsTo("junk", 48, now));
 	}
 
+	// owner 2026-11-29: the countdown page's decimals: show, small or hide (cut)
+	[Theory]
+	[InlineData("T- 0:04:12.3", "T- 0:04:12", ".3", "")]
+	[InlineData("45.3 %", "45", ".3", " %")]
+	[InlineData("28.11.2026 14:03:12.4", "28.11.2026 14:03:12", ".4", "")]
+	[InlineData("14:03:12", "14:03:12", "", "")]
+	[InlineData("123.4", "123", ".4", "")]
+	public void DecimalsSplitOff(string text, string before, string fraction, string after)
+	{
+		Assert.Equal((before, fraction, after), TimerState.SplitDecimals(text));
+	}
+
+	[Fact]
+	public void HideCutsTheDecimals()
+	{
+		Assert.Equal("45 %", TimerState.WithDecimals("45.9 %", "hide"));
+		Assert.Equal("T- 0:00:00", TimerState.WithDecimals("T- 0:00:00.9", "hide"));    // the last second
+		Assert.Equal("45.9 %", TimerState.WithDecimals("45.9 %", "small"));
+		Assert.Equal(("hhh:mm:ss", "hhh:mm:ss.s", "HH:mm:ss"),
+			(TimerState.FormatShown("hhh:mm:ss.s", "hide"), TimerState.FormatShown("hhh:mm:ss.s", "small"), TimerState.FormatShown("HH:mm:ss", "hide")));
+		var state = new TimerState();
+		Assert.Equal(("small", "small"), (state.DecimalsOf("timer"), state.DecimalsOf("alarm")));
+		state.SetDecimals("alarm", "hide");
+		Assert.Equal(("small", "hide"), (state.DecimalsOf("timer"), state.DecimalsOf("alarm")));
+	}
+
 	[Fact]
 	public void PausedAtZeroIsStillStarted()    // found by the web test: a pause right after the start
 	{

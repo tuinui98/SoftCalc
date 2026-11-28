@@ -137,9 +137,27 @@
 		version++;
 	}
 
-	function caption(slot: clocks.Slot): string
+	function caption(slot: clocks.Slot, mode: string): string
 	{
-		return slot[0] === "done" || slot[0] === "remain" ? clocks.SHOW_NAMES[slot[0]] : `${clocks.SHOW_NAMES[slot[0]]} · ${slot[1]}`;
+		return slot[0] === "done" || slot[0] === "remain" ? clocks.SHOW_NAMES[slot[0]]
+			: `${clocks.SHOW_NAMES[slot[0]]} · ${clocks.formatShown(slot[1], mode)}`;
+	}
+
+	function decimalsOf(kind: string): clocks.DecimalMode
+	{
+		return kind === "alarm" ? calc.timers.alarmDecimals : calc.timers.timerDecimals;
+	}
+
+	// owner 2026-11-29: the decimals of all three numbers, for this kind
+	function setDecimals(mode: clocks.DecimalMode)
+	{
+		if (opened!.kind === "alarm")
+			calc.timers.alarmDecimals = mode;
+		else
+			calc.timers.timerDecimals = mode;
+		menuFor = null;
+		calc.saveTimers();
+		version++;
 	}
 
 	function startEdit()
@@ -182,6 +200,7 @@
 			{@const c = opened}
 			{@const slots = (void version, slotsOf(c.kind))}
 			{@const left = (c.due - now) / 1000}
+			{@const mode = (void version, decimalsOf(c.kind))}
 			<div class="cd" class:last10={left > 0 && left <= 10} class:done={left <= 0 && !dismissed}>
 				<div class="cd-head">
 					<span class="cd-name"><b>{c.kind === "alarm" ? "Alarm" : "Timer"}:</b> {c.name ?? c.label}</span>
@@ -189,9 +208,15 @@
 				</div>
 				<div class="dash">
 					{#each [0, 1, 2] as which}
+						{@const parts = clocks.splitDecimals(clocks.withDecimals(clocks.slot(c, slots[which][0], slots[which][1], now), mode))}
 						<button class="slot s{which}" onclick={() => { menuFor = menuFor === which ? null : which; }}>
-							<span class="num">{clocks.slot(c, slots[which][0], slots[which][1], now)}</span>
-							<span class="what">{caption(slots[which])}</span>
+							{#if mode === "small" && parts[1]}
+								<span class="num">{parts[0]}<small class="frac">{parts[1]}</small>{parts[2]}</span>
+							{:else}
+								<span class="num">{parts.join("")}</span>
+							{/if}
+							<!-- version: a choice changes the slot in place, so the same array would not redraw it -->
+							<span class="what">{(void version, caption(slots[which], mode))}</span>
 						</button>
 					{/each}
 				</div>
@@ -213,6 +238,12 @@
 								{/each}
 							</div>
 						{/if}
+						<div class="menu-col">
+							<h4>Decimals (all three)</h4>
+							{#each [["show", "Show"], ["small", "Small"], ["hide", "Hide"]] as [value, label]}
+								<button class:on={mode === value} onclick={() => setDecimals(value as clocks.DecimalMode)}>{label}</button>
+							{/each}
+						</div>
 					</div>
 				{/if}
 				{#if left <= 0 && !dismissed}
@@ -409,4 +440,5 @@
 	}
 	.cd-bar .danger { color: var(--error); }
 	.cd-bar .quiet { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+	.num .frac { font-size: 0.55em; }    /* owner 2026-11-29: decimals at about half the height, same baseline */
 </style>

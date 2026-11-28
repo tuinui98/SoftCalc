@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	add, addLap, cancel, clock, elapsed, left, length, marks, nameHint, newTimers, pause, readout, slot, span, start, started, stop,
-	takeDue, timersFrom, secondsTo,
+	takeDue, timersFrom, secondsTo, splitDecimals, withDecimals, formatShown,
 } from "../src/lib/timers";
 
 const T0 = Date.UTC(2026, 10, 28, 7, 0, 0);
@@ -169,5 +169,24 @@ describe("an alarm rings on the second it names (owner 2026-11-28: 10:50 rang at
 		expect(seconds).toBeCloseTo(47.3);
 		expect(new Date(now + seconds * 1000).getMilliseconds()).toBe(0);
 		expect(secondsTo("junk", 48, now)).toBe(48);
+	});
+});
+
+describe("countdown decimals (owner 2026-11-29): show, small or hide (cut)", () =>
+{
+	it("splits off the last decimals, cuts them for hide, keeps them per kind", () =>
+	{
+		expect(splitDecimals("T- 0:04:12.3")).toEqual(["T- 0:04:12", ".3", ""]);
+		expect(splitDecimals("45.3 %")).toEqual(["45", ".3", " %"]);
+		expect(splitDecimals("28.11.2026 14:03:12.4")).toEqual(["28.11.2026 14:03:12", ".4", ""]);
+		expect(splitDecimals("14:03:12")).toEqual(["14:03:12", "", ""]);
+		expect(withDecimals("45.9 %", "hide")).toBe("45 %");
+		expect(withDecimals("T- 0:00:00.9", "hide")).toBe("T- 0:00:00");
+		expect(withDecimals("45.9 %", "small")).toBe("45.9 %");
+		expect(formatShown("hhh:mm:ss.s", "hide")).toBe("hhh:mm:ss");
+		expect(formatShown("hhh:mm:ss.s", "show")).toBe("hhh:mm:ss.s");
+		const state = timersFrom({ alarmDecimals: "hide", timerDecimals: "odd" });
+		expect([state.timerDecimals, state.alarmDecimals]).toEqual(["small", "hide"]);
+		expect(timersFrom(null).timerDecimals).toBe("small");
 	});
 });

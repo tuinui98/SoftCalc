@@ -145,11 +145,13 @@ internal sealed class CountdownPage : UserControl
 		}
 		_clock.Text = TimerState.Stamp(now);
 		var slots = _state.Slots(countdown.Kind);
+		string decimals = _state.DecimalsOf(countdown.Kind);
 		for (int i = 0; i < 3; i++)
 		{
-			_numbers[i].Text = TimerState.Slot(countdown, slots[i][0], slots[i][1], now);
+			_numbers[i].SmallDecimals = decimals == "small";
+			_numbers[i].Text = TimerState.WithDecimals(TimerState.Slot(countdown, slots[i][0], slots[i][1], now), decimals);
 			string show = TimerState.ShowNames[Array.IndexOf(TimerState.Shows, slots[i][0])];
-			_captions[i].Text = slots[i][0] is "done" or "remain" ? show : $"{show} · {slots[i][1]}";
+			_captions[i].Text = slots[i][0] is "done" or "remain" ? show : $"{show} · {TimerState.FormatShown(slots[i][1], decimals)}";
 		}
 		double left = (countdown.Due - now).TotalSeconds;
 		bool done = left <= 0 && !_dismissed;
@@ -204,6 +206,14 @@ internal sealed class CountdownPage : UserControl
 			{
 				menu.Items.Add(new ToolStripMenuItem(format, null, (_, _) => slots[slot][1] = format) { Checked = slots[slot][1] == format });
 			}
+		}
+		// owner 2026-11-29: the decimals of all three numbers, for this kind
+		string kind = _countdown.Kind;
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add(new ToolStripLabel("Decimals (all three)") { ForeColor = SystemColors.GrayText });
+		foreach (var (mode, name) in new[] { ("show", "Show"), ("small", "Small"), ("hide", "Hide") })
+		{
+			menu.Items.Add(new ToolStripMenuItem(name, null, (_, _) => _state.SetDecimals(kind, mode)) { Checked = _state.DecimalsOf(kind) == mode });
 		}
 		menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
 		menu.Show(under, new Point(under.Width / 2 - 80, under.Height / 2));
@@ -300,7 +310,9 @@ internal sealed class CountdownPage : UserControl
 // Text that grows and shrinks to fill its box, never cut (owner 2026-11-28: big numbers on a narrow window)
 internal sealed class FitText : Control
 {
+	private const float SmallShare = 0.55f;    // owner 2026-11-29: the decimals at about half the height
 	private bool _bold;
+	private bool _small;
 
 	public FitText()
 	{
@@ -325,6 +337,21 @@ internal sealed class FitText : Control
 		}
 	}
 
+	/// <summary>Draw the decimals (TimerState.SplitDecimals) smaller, on the same baseline.</summary>
+	[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+	public bool SmallDecimals
+	{
+		get => _small;
+		set
+		{
+			if (value != _small)
+			{
+				_small = value;
+				Invalidate();
+			}
+		}
+	}
+
 	protected override void OnTextChanged(EventArgs e)
 	{
 		base.OnTextChanged(e);
@@ -342,13 +369,40 @@ internal sealed class FitText : Control
 			| TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
 		var style = _bold ? FontStyle.Bold : FontStyle.Regular;
 		// a sample of the same length in 0s, so the size holds still while the digits change
-		string sample = new string(Text.Select(c => char.IsDigit(c) ? '0' : c).ToArray());
+		static string Zeros(string text) => new string(text.Select(c => char.IsDigit(c) ? '0' : c).ToArray());
+		var (before, fraction, after) = _small ? TimerState.SplitDecimals(Text) : (Text, "", "");
 		float size = Height * 0.62f;
-		using var probe = new Font("Consolas", 100f, style, GraphicsUnit.Pixel);
-		var at100 = TextRenderer.MeasureText(e.Graphics, sample, probe, Size.Empty, flags);
-		size = Math.Min(size, 100f * (Width - 8) / Math.Max(1, at100.Width));
+		using (var probe = new Font("Consolas", 100f, style, GraphicsUnit.Pixel))
+		using (var probeSmall = new Font("Consolas", 100f * SmallShare, style, GraphicsUnit.Pixel))
+		{
+			float at100 = Measure(e.Graphics, Zeros(before + after), probe) + Measure(e.Graphics, Zeros(fraction), probeSmall);
+			size = Math.Min(size, 100f * (Width - 8) / Math.Max(1, at100));
+		}
 		size = Math.Max(6f, size);
 		using var font = new Font("Consolas", size, style, GraphicsUnit.Pixel);
-		TextRenderer.DrawText(e.Graphics, Text, font, ClientRectangle, ForeColor, flags);
+		if (fraction.Length == 0)
+		{
+			TextRenderer.DrawText(e.Graphics, Text, font, ClientRectangle, ForeColor, flags);
+			return;
+		}
+		// three runs left to right, centred together; the small one's baseline on the big one's
+		using var small = new Font("Consolas", size * SmallShare, style, GraphicsUnit.Pixel);
+		const TextFormatFlags run = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+		float wBefore = Measure(e.Graphics, before, font), wFraction = Measure(e.Graphics, fraction, small);
+		float wAfter = Measure(e.Graphics, after, font);
+		float x = (Width - wBefore - wFraction - wAfter) / 2;
+		int top = (Height - font.Height) / 2;
+		var family = font.FontFamily;
+		float ascent = family.GetCellAscent(style) / (float)family.GetEmHeight(style);
+		int smallTop = top + (int)Math.Round(ascent * (font.Size - small.Size));
+		TextRenderer.DrawText(e.Graphics, before, font, new Point((int)x, top), ForeColor, run);
+		TextRenderer.DrawText(e.Graphics, fraction, small, new Point((int)(x + wBefore), smallTop), ForeColor, run);
+		TextRenderer.DrawText(e.Graphics, after, font, new Point((int)(x + wBefore + wFraction), top), ForeColor, run);
+	}
+
+	private static float Measure(IDeviceContext graphics, string text, Font font)
+	{
+		const TextFormatFlags run = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+		return text.Length == 0 ? 0 : TextRenderer.MeasureText(graphics, text, font, Size.Empty, run).Width;
 	}
 }

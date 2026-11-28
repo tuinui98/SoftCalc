@@ -66,6 +66,41 @@ function slotsFrom(stored: unknown, kind: string): Slot[]
 	return good ? (stored as Slot[]).map(([a, b]) => [a, b] as Slot) : defaultSlots(kind);
 }
 
+export const DECIMAL_MODES = ["show", "small", "hide"] as const;
+export type DecimalMode = typeof DECIMAL_MODES[number];
+
+// A number's text around its decimals (TimerState.SplitDecimals): "45.3 %" -> ["45", ".3", " %"]; the last
+// '.' with digits after it and a digit before it (a date's dots come earlier); none -> [text, "", ""]
+export function splitDecimals(text: string): [string, string, string]
+{
+	for (let dot = text.length - 2; dot > 0; dot--)
+	{
+		if (text[dot] === "." && /\d/.test(text[dot - 1]) && /\d/.test(text[dot + 1]))
+		{
+			let end = dot + 1;
+			while (end < text.length && /\d/.test(text[end]))
+				end++;
+			return [text.slice(0, dot), text.slice(dot, end), text.slice(end)];
+		}
+	}
+	return [text, "", ""];
+}
+
+// The text as the mode shows it: hide cuts the decimals off (45.9 % -> 45 %)
+export function withDecimals(text: string, mode: string): string
+{
+	if (mode !== "hide")
+		return text;
+	const [before, , after] = splitDecimals(text);
+	return before + after;
+}
+
+// A format as the mode shows it: hide drops its .s
+export function formatShown(format: string, mode: string): string
+{
+	return mode === "hide" && format.endsWith(".s") ? format.slice(0, -2) : format;
+}
+
 export interface TimerState
 {
 	before: number;               // seconds measured before the current run
@@ -78,12 +113,16 @@ export interface TimerState
 	timerSlots: Slot[];
 	alarmSlots: Slot[];
 	quietCountdown: boolean;      // no ticks in the last 10 seconds
+	// owner 2026-11-29: the three numbers' decimals, show, small (the default) or hide (cut), per kind
+	timerDecimals: DecimalMode;
+	alarmDecimals: DecimalMode;
 }
 
 export function newTimers(): TimerState
 {
 	return { before: 0, runningSince: null, laps: [], pauses: [], lastRun: null, countdowns: [], sound: "once",
-		timerSlots: defaultSlots("timer"), alarmSlots: defaultSlots("alarm"), quietCountdown: false };
+		timerSlots: defaultSlots("timer"), alarmSlots: defaultSlots("alarm"), quietCountdown: false,
+		timerDecimals: "small", alarmDecimals: "small" };
 }
 
 // A stored state, checked: anything odd starts afresh
@@ -110,6 +149,8 @@ export function timersFrom(stored: unknown): TimerState
 		timerSlots: slotsFrom(s.timerSlots, "timer"),
 		alarmSlots: slotsFrom(s.alarmSlots, "alarm"),
 		quietCountdown: s.quietCountdown === true,
+		timerDecimals: (DECIMAL_MODES as readonly unknown[]).includes(s.timerDecimals) ? s.timerDecimals as DecimalMode : "small",
+		alarmDecimals: (DECIMAL_MODES as readonly unknown[]).includes(s.alarmDecimals) ? s.alarmDecimals as DecimalMode : "small",
 	};
 }
 

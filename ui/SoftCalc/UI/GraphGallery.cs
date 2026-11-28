@@ -101,6 +101,7 @@ internal sealed class GraphGallery : Form
 		_list.ItemActivate += (_, _) => Use();
 		_use.Click += (_, _) => Use();
 		Shown += async (_, _) => await DrawThumbnailsAsync();
+		WindowMemory.Remember(this, "graph_gallery");    // owner 2026-11-29: its size and place kept
 	}
 
 	public static string AngleName(string angle)

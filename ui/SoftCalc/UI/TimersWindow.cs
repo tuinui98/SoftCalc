@@ -59,6 +59,7 @@ internal sealed class TimersWindow : Form
 		Controls.Add(tabs);
 		Controls.Add(_page);
 		Controls.Add(bottom);
+		WindowMemory.Remember(this, "timers");    // owner 2026-11-29: its size and place kept
 	}
 
 	// A timer or alarm on its own page (owner 2026-11-28), from a double-click or Enter in its list

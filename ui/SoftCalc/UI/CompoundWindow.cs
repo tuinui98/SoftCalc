@@ -120,6 +120,7 @@ internal sealed class CompoundWindow : Form
 		_delay.Tick += async (_, _) => await RecalculateAsync();
 		Shown += async (_, _) => await RecalculateAsync();
 		FormClosed += (_, _) => _delay.Dispose();
+		WindowMemory.Remember(this, "compound");    // owner 2026-11-29: its size and place kept
 	}
 
 	private bool IsGoal => _prefs.Mode == "goal";

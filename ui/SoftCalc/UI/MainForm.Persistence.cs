@@ -127,6 +127,11 @@ internal sealed partial class MainForm
 		{
 			_randomWindow.SavePrefs();
 		}
+		if (_cryptoWindow != null && !_cryptoWindow.IsDisposed)
+		{
+			_cryptoWindow.SavePrefs();    // owner 2026-11-29: also when it is still open
+		}
+		WindowMemory.KeepOpen();
 		try
 		{
 			CaptureSettings();

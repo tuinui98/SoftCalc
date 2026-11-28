@@ -130,6 +130,7 @@ internal sealed class DefinitionEditor : Form
 			_hint.Visible = hint != null;
 		}
 		Shown += (_, _) => (_editing == null && preset == null ? _name : _body).Focus();
+		WindowMemory.Remember(this, "definition_editor");    // owner 2026-11-29: its size and place kept
 	}
 
 	private static void AddRow(TableLayoutPanel table, string label, Control box)
