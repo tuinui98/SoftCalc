@@ -116,7 +116,13 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
   Android 12 and later need **Alarms & reminders** turned on for
   SoftCalc; the app offers to open that setting, and after **Cancel**
   does not ask again until it is next started (Settings > Apps >
-  SoftCalc > Alarms & reminders turns it on later). In a browser,
+  SoftCalc > Alarms & reminders turns it on later). If one shows only
+  when the app is opened again, the phone holds it back: allow it in
+  Settings > Apps > SoftCalc > Notifications (the **Timers and alarms**
+  category, also during Do not disturb), and on phones that stop apps
+  in the background (vivo, iQOO, Xiaomi and others) let SoftCalc run in
+  the background (battery, autostart). With the screen off a phone may
+  ring some seconds late. In a browser,
   nothing sounds while the page is away; the line shows when it comes
   back.
 <!-- /web -->
