@@ -215,7 +215,8 @@
 							{:else}
 								<span class="num">{parts.join("")}</span>
 							{/if}
-							<span class="what">{caption(slots[which], mode)}</span>
+							<!-- version: a choice changes the slot in place, so the same array would not redraw it -->
+							<span class="what">{(void version, caption(slots[which], mode))}</span>
 						</button>
 					{/each}
 				</div>
