@@ -905,11 +905,12 @@ ends 1:1, the drag insert line is visible enough on dark.
       during Do not disturb), though DND was not on.
 - [ ] Bug (owner 2026-11-29): countdown page, after Change time... with a
       new value, the info lines **Set** and **Ends** keep the old values;
-      a big number showing Ends follows correctly. Which app is not said
-      yet. Likely the web page: those lines read the countdown, which is
-      changed in place, and unlike the big numbers they do not read the
-      ticking clock, so they do not redraw (as the captions before
-      b020e1f); the desktop sets them on every tick.
+      a big number showing Ends follows correctly. Web/APK only (owner:
+      the desktop is right); closing the page and opening it again draws
+      them right. Those lines read the countdown, which is changed in
+      place, and unlike the big numbers they do not read the ticking
+      clock, so they do not redraw (as the captions before b020e1f):
+      read `version` there too, and bump it after Change time.
 - [x] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
