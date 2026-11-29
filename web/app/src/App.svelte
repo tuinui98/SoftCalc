@@ -12,6 +12,7 @@
 	import RandomView from "./components/RandomView.svelte";
 	import GraphView from "./components/GraphView.svelte";
 	import HelpView from "./components/HelpView.svelte";
+	import AboutView from "./components/AboutView.svelte";
 	import NamesSheet from "./components/NamesSheet.svelte";
 	import Sheet from "./components/Sheet.svelte";
 	import { Calculator, CRYPTO_GROUP, cryptoTargets, functionItems, stepDecimals, SUBMENU, submenuItems } from "./lib/calc";
@@ -123,6 +124,7 @@
 	let showHints = $state(calc.showHints);
 	let textSize = $state(loadTextSize());
 	let namesOpen = $state(false);
+	let aboutOpen = $state(false);    // ⋮ > About (owner 2026-11-29)
 	let helpOpen = $state(false);
 	let graphOpen = $state(false);
 	let compoundOpen = $state(false);
@@ -311,7 +313,7 @@
 
 	async function openMore()
 	{
-		const choice = await pick("SoftCalc", ["Functions", "Conversions", "Variables", "Graph", "Compound", "Random", "Timers", "Settings", "Export", "Import", "Help", "Clear History"]);
+		const choice = await pick("SoftCalc", ["Functions", "Conversions", "Variables", "Graph", "Compound", "Random", "Timers", "Settings", "Export", "Import", "Help", "About", "Clear History"]);
 		if (choice === "Functions") await openFunctions();
 		else if (choice === "Conversions") await openConversions();
 		else if (choice === "Variables") namesOpen = true;
@@ -321,6 +323,7 @@
 		else if (choice === "Random") randomOpen = true;
 		else if (choice === "Timers") timersOpen = true;
 		else if (choice === "Help") { helpTopic = null; helpOpen = true; }
+		else if (choice === "About") { aboutOpen = true; }
 		else if (choice === "Export") await exportFiles();
 		else if (choice === "Import") await importFiles();
 		else if (choice === "Clear History") calc.clearHistory();
@@ -833,6 +836,10 @@
 	</div>
 
 	{#if sheet}<Sheet title={sheet.title} items={sheet.items} onpick={item => sheet?.done(item)} />{/if}
+
+	{#if aboutOpen}
+		<AboutView version={calc.version} onclose={() => { aboutOpen = false; focusInput(); }} />
+	{/if}
 
 	{#if helpOpen}
 		<HelpView bind:topic={helpTopic} bind:query={helpQuery} onclose={() => { helpOpen = false; focusInput(); }}

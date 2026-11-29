@@ -128,6 +128,7 @@ export class Calculator
 	startTimes = "";           // how long each start step took (Settings), "" until started
 	ready = false;
 	catalog: Catalog = { functions: {}, conversions: {} };
+	version = "";    // the engine's, which is SoftCalc's (About)
 	onhelp?: (query: string) => void;    // ?word in Input (owner 2026-11-26): the app opens Help
 	ondone?: (countdown: Countdown, late: boolean) => void;    // a timer or alarm is done: the app sounds it
 	timers: TimerState = clocks.newTimers();    // stopwatch, timers, alarms (owner 2026-11-28; timers.ts)
@@ -168,6 +169,7 @@ export class Calculator
 		this.started = this.start().then(version =>
 		{
 			this.ready = true;
+			this.version = String(version);
 			this.loading = "done";
 			const done = performance.now();
 			this.status = `Engine ${version} ready in ${(done / 1000).toFixed(1)} s`;
