@@ -894,6 +894,15 @@ ends 1:1, the drag insert line is visible enough on dark.
       notifications built (alerts.ts, @capacitor/local-notifications
       8.3.1): countdowns go to Android when the app goes away, back on
       return; Alarms & reminders offered, Cancel kept until restart.
+- [ ] To decide later (owner 2026-11-29): APK alarms exact with the screen
+      off. Now Android's notification can come ~10 s late on the owner's
+      iQOO with the screen off (on time with it on; the Lenovo tablet on
+      time). Native code with AlarmManager.setAlarmClock (as alarm clock
+      apps) would ring on the second but shows the alarm icon in the
+      status bar while one is set; a small Capacitor plugin of our own.
+      Also noted: the iQOO held notifications until the app was opened
+      until the owner allowed the app's notification categories (also
+      during Do not disturb), though DND was not on.
 - [ ] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
