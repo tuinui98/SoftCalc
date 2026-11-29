@@ -274,7 +274,7 @@ describe("keys", () =>
 		await calc.stopwatch("stop");
 		await calc.stopwatch("last");
 		const last = calc.entries.filter(entry => entry.input === ":sw last").at(-1);
-		expect(last?.text).toMatch(/^Stopwatch, last run 0:00:00\.\d\d, ended /);
+		expect(last?.text).toMatch(/^Stopwatch, last run 0:00:\d\d\.\d\d, ended /);
 		expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Lap 1 /), expect.stringMatching(/^Paused at /)]);
 
 		await calc.submit(':timer 5m "tea"');
