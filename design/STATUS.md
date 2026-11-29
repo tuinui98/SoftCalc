@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-11-28: version 1.12.0 released (stopwatch, timers and alarms with a countdown page; keypad keys around a selection, = on the Sci page). Everything below is committed on `main` and
+Updated 2026-11-29: version 1.13.0 released (Compound Interest units, Goal mode and Copy for Excel; countdown decimals; windows keep their size; APK notifications for timers and alarms). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
@@ -208,6 +208,19 @@ Input says how long each line took ("Took 0.23 s", "Working... 1.4 s").
 Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
+
+Version 1.13.0 (2026-11-29): Compound Interest takes the rate per day,
+week, month or year and the length in any of them (weekly too); a Goal
+mode works out the field set longest ago from the other four (a length
+may end in a part period); its own decimal places; Copy result and Copy
+for Excel (engine compound_sheet.py, `schedule_sheet`); table rows come
+when shown (`row_limit`, `schedule_rows`) and fill in the background;
+the splitter redraws live. The countdown page's decimals show, small or
+hide. Every resizable window keeps its size and place (WindowMemory).
+The APK hands timers and alarms to Android
+(@capacitor/local-notifications 8.3.1, alerts.ts). The web app and APK
+have third-party notices (tools/make_web_notices.py, ⋮ > About). Help
+01, 08, 09, 13, web 01.
 
 Version 1.12.0 (2026-11-28): stopwatch, timers and alarms (engine
 timers.py and `record`; desktop TimerState, MainForm.Timers,
