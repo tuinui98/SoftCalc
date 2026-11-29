@@ -85,4 +85,7 @@ goes back. SoftCalc remembers the choice.
 - **View > Always on Top** (ribbon: **On top**): keep SoftCalc above
   other windows.
 
-SoftCalc remembers the view, size, place and these settings.
+SoftCalc remembers the view, size, place and these settings. The other
+windows that can be resized (Graph, Compound Interest, Stopwatch &
+Timers, Random, Cryptocurrency, Help and the editors) also open at
+their last size and place.
