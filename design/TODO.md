@@ -903,7 +903,14 @@ ends 1:1, the drag insert line is visible enough on dark.
       Also noted: the iQOO held notifications until the app was opened
       until the owner allowed the app's notification categories (also
       during Do not disturb), though DND was not on.
-- [ ] The web/APK build has no third-party notices list (Pyodide,
+- [ ] Bug (owner 2026-11-29): countdown page, after Change time... with a
+      new value, the info lines **Set** and **Ends** keep the old values;
+      a big number showing Ends follows correctly. Which app is not said
+      yet. Likely the web page: those lines read the countdown, which is
+      changed in place, and unlike the big numbers they do not read the
+      ticking clock, so they do not redraw (as the captions before
+      b020e1f); the desktop sets them on every tick.
+- [x] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
 - [x] Countdown page, the main number (owner 2026-11-28; built 2026-11-29 on branch countdown-decimals, default Small): the decimals
