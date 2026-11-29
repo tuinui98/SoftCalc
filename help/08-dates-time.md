@@ -108,8 +108,23 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 <!-- web -->
 - A phone also buzzes. On a keyboard, **F8** starts or stops the
   stopwatch, **Shift+F8** takes a lap, **Ctrl+F8** pauses or goes on,
-  **Ctrl+Shift+F8** resets it. While the app is closed or in the
-  background, nothing sounds; the line shows when it comes back.
+  **Ctrl+Shift+F8** resets it (also a keyboard on a phone or tablet).
+- In the Android app, a timer or an alarm still rings while the app is
+  in the background or closed: Android shows a notification when it is
+  done, and the History line shows when the app comes back. The first
+  one asks leave to notify. For the notification to come on time,
+  Android 12 and later need **Alarms & reminders** turned on for
+  SoftCalc; the app offers to open that setting, and after **Cancel**
+  does not ask again until it is next started (Settings > Apps >
+  SoftCalc > Alarms & reminders turns it on later). If one shows only
+  when the app is opened again, the phone holds it back: allow it in
+  Settings > Apps > SoftCalc > Notifications (the **Timers and alarms**
+  category, also during Do not disturb), and on phones that stop apps
+  in the background (vivo, iQOO, Xiaomi and others) let SoftCalc run in
+  the background (battery, autostart). With the screen off a phone may
+  ring some seconds late. In a browser,
+  nothing sounds while the page is away; the line shows when it comes
+  back.
 <!-- /web -->
 
 ### The Timers window

@@ -14,6 +14,10 @@ The Python engine running in the browser on [Pyodide](https://pyodide.org)
 - `package.json`: pins `pyodide` 314.0.7 (2026-09-14; Python 3.14.2,
   mpmath 1.4.1, the same as the desktop engine). It is served from
   `node_modules/`, not a CDN, so the page can work offline later.
+  `@capacitor/local-notifications` 8.3.1 (MIT, 2026-08-19; owner
+  2026-11-29): the APK hands timers and alarms to Android while it is
+  in the background (`app/src/lib/alerts.ts`); its status bar icon is
+  `android/app/src/main/res/drawable/ic_stat_timer.xml`.
 
 ## Run
 Once, in `web/`: `npm install` (gets the pinned Pyodide into `node_modules/`).

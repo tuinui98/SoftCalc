@@ -16,6 +16,7 @@
 import type { Answer } from "./engine";
 import { PriceSource } from "./prices";
 import { RatesSource } from "./rates";
+import { beforeDue, countdownSet, sync as syncAlerts } from "./alerts";
 import { inputsFrom, request as compoundRequest, type CompoundInputs, type Schedule, type ScheduleRow } from "./compound";
 import { cardsFrom, engineDecks, type CardsState, type Deck } from "./cards";
 import { pictureName, READY_PICTURE, readyPictureUrl } from "./covers";
@@ -568,6 +569,8 @@ export class Calculator
 			if (kind === "alarm")
 				seconds = clocks.secondsTo(action.at, seconds, now);    // on the second it names
 			const { countdown, changed } = clocks.add(this.timers, kind as Countdown["kind"], label, name, seconds, now);
+			// the app: leave to notify, and ringing on time (owner 2026-11-29); a failure shows in History
+			void countdownSet().catch(error => this.notifyProblem(String(error)));
 			if (changed)    // a name in use: that one's time is set again (owner 2026-11-28)
 			{
 				const due = clocks.at(countdown.due, kind === "alarm");
@@ -623,6 +626,18 @@ export class Calculator
 	private notice(title: string, detail: string)
 	{
 		this.add({ kind: "notice", input: title, display: title, text: detail });
+	}
+
+	// The app: Android's notifications follow the countdowns (alerts.ts); also at the start
+	syncNotifications()
+	{
+		void syncAlerts(this.timers.countdowns).catch(error => this.notifyProblem(String(error)));
+	}
+
+	// The app's Android notifications failed (alerts.ts): said in History, not lost (owner 2026-11-29)
+	notifyProblem(detail: string)
+	{
+		this.notice("Notifications", `not set: ${detail}`);
 	}
 
 	// does: toggle, start, go, pause, stop, lap, reset; input: the line History shows
@@ -761,6 +776,8 @@ export class Calculator
 	// (timers.ts readout), so the tick does not notify and Input's selection is left alone.
 	tick(now = Date.now())
 	{
+		// the app: one about to be due rings here, so Android's notification is taken back (alerts.ts)
+		void beforeDue(this.timers.countdowns, now).catch(error => this.notifyProblem(String(error)));
 		const due = clocks.takeDue(this.timers, now);
 		for (const countdown of due)
 		{
@@ -778,6 +795,7 @@ export class Calculator
 
 	private timersChanged()
 	{
+		this.syncNotifications();
 		this.save(this.store.put("timers", JSON.parse(JSON.stringify(this.timers))));
 		this.save(this.store.saveEntries(this.entries.filter(entry => entry.kind !== "notice")));
 		this.notify();

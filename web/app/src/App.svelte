@@ -399,6 +399,7 @@
 	onMount(() =>
 	{
 		applyTheme(theme);
+		calc.syncNotifications();    // the app: Android rings while it is away (owner 2026-11-29)
 		const unsubscribe = calc.subscribe(async () =>
 		{
 			const before = view.entries.length;
