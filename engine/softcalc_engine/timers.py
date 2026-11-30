@@ -15,7 +15,10 @@ both give the seconds from now. A timer takes `5m`, `90s`, `1h30m` too
 (`5:00` would be five hours as a duration), a duration, or a date (the
 time until it); a plain number is refused (days or seconds?). An alarm
 takes a date with its time, or a duration under 24 hours as a time of day
-(`:alarm 14:30`: the next 14:30). A name in quotes may follow.
+(`:alarm 14:30`: the next 14:30). A name in quotes may follow, and the
+word `exact` last (owner 2026-11-30): the Android app then rings it on the
+second (AlarmManager); the desktop and a browser take the word and ring as
+always. The action carries `exact`.
 """
 
 import re
@@ -36,6 +39,7 @@ OFF = ("off", "cancel")
 MAX_SECONDS = 366 * 86400    # a year and a day: longer is a slip
 SHORT = re.compile(r"^\s*(?:(\d+(?:\.\d+)?)\s*h)?\s*(?:(\d+(?:\.\d+)?)\s*m(?:in)?)?\s*(?:(\d+(?:\.\d+)?)\s*s)?\s*$",
                    re.IGNORECASE)
+EXACT = re.compile(r"\s+exact\s*$", re.IGNORECASE)
 NAMED = re.compile(r'^(.*?)\s*"([^"]*)"\s*$', re.DOTALL)
 TIMER_USAGE = 'write :timer 5m, 90s, 1h30m, 0:05:00 or a sum giving one (0:05*3), a name in quotes after it'
 ALARM_USAGE = 'write :alarm 14:30, 29.11.2026 7:00 or now+0:15, a name in quotes after it'
@@ -72,7 +76,12 @@ def parse(text, value_of, clock=datetime.now):
             raise CalcError(f"Unknown ':sw {rest}'; :sw alone starts or stops, or :sw {', '.join(STOPWATCH_DOES)}")
         return {"kind": "stopwatch", "do": does}, "Stopwatch"
     kind = "timer" if word in TIMER else "alarm"
+    rest, exact = exact_word(rest)
     rest, name = named(rest)
+    if not exact:
+        rest, exact = exact_word(rest)    # `:timer 5m exact "tea"` too
+    if exact and (rest == "" or rest.lower() in OFF):
+        raise CalcError(f"'exact' goes after a {kind}'s time")
     if rest == "":
         return {"kind": kind, "do": "show", "name": name}, kind.capitalize() + "s"
     if rest.lower() in OFF:
@@ -90,8 +99,9 @@ def parse(text, value_of, clock=datetime.now):
     if seconds > MAX_SECONDS:
         raise CalcError(f"The {kind} is more than a year away ({label})")
     action = {"kind": kind, "do": "start", "seconds": seconds, "at": at.strftime("%d.%m.%Y %H:%M:%S"),
-              "label": label, "name": name}
+              "label": label, "name": name, "exact": exact}
     quoted = f' "{name}"' if name else ""
+    quoted += ", exact" if exact else ""
     if kind == "timer":
         said = f"Timer {label}{quoted}, done at {at.strftime('%H:%M:%S')}"
     else:
@@ -102,6 +112,14 @@ def parse(text, value_of, clock=datetime.now):
 def span(seconds):
     """0:15:00 for 900 seconds."""
     return DurationValue(mpmath.mpf(seconds)).text()
+
+
+def exact_word(rest):
+    """(rest, exact): the word `exact` at the end comes off (` exact`, or the whole rest)."""
+    if rest.lower() == "exact":
+        return "", True
+    match = EXACT.search(rest)
+    return (rest[:match.start()], True) if match else (rest, False)
 
 
 def named(rest):
@@ -157,9 +175,9 @@ def hint(left):
     """The hint line for a stopwatch, timer or alarm line."""
     word = first_word(left)
     if word in TIMER:
-        return 'timer: :timer 5m, 90s, 0:05*3, now+0:15; "name" sets it again; off; * all'
+        return 'timer: :timer 5m, 90s, 0:05*3, now+0:15; "name" sets it again; exact; off; * all'
     if word in ALARM:
-        return 'alarm: :alarm 14:30, 29.11.2026 7:00, now+0:15; "name" sets it again; off; * all'
+        return 'alarm: :alarm 14:30, 29.11.2026 7:00, now+0:15; "name" again; exact; off; * all'
     if word in STOPWATCH + LAP:
         return "stopwatch: :sw starts or stops; :sw pause, go, lap, reset, last; * lists all; F8"
     return HINT

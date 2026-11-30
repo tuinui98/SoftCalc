@@ -22,6 +22,7 @@ export interface Countdown
 	name: string | null;
 	due: number;            // ms
 	set: number;            // ms, when it was set
+	exact?: boolean;        // the Android app rings it on the second (owner 2026-11-30; alerts.ts)
 }
 
 // A finished stopwatch run, kept so `:sw *` shows it after a restart (owner 2026-11-28)
@@ -116,13 +117,16 @@ export interface TimerState
 	// owner 2026-11-29: the three numbers' decimals, show, small (the default) or hide (cut), per kind
 	timerDecimals: DecimalMode;
 	alarmDecimals: DecimalMode;
+	// owner 2026-11-30: the Exact check box beside Start keeps its last choice, per tab (the Android app)
+	timerExact: boolean;
+	alarmExact: boolean;
 }
 
 export function newTimers(): TimerState
 {
 	return { before: 0, runningSince: null, laps: [], pauses: [], lastRun: null, countdowns: [], sound: "once",
 		timerSlots: defaultSlots("timer"), alarmSlots: defaultSlots("alarm"), quietCountdown: false,
-		timerDecimals: "small", alarmDecimals: "small" };
+		timerDecimals: "small", alarmDecimals: "small", timerExact: false, alarmExact: false };
 }
 
 // A stored state, checked: anything odd starts afresh
@@ -151,6 +155,8 @@ export function timersFrom(stored: unknown): TimerState
 		quietCountdown: s.quietCountdown === true,
 		timerDecimals: (DECIMAL_MODES as readonly unknown[]).includes(s.timerDecimals) ? s.timerDecimals as DecimalMode : "small",
 		alarmDecimals: (DECIMAL_MODES as readonly unknown[]).includes(s.alarmDecimals) ? s.alarmDecimals as DecimalMode : "small",
+		timerExact: s.timerExact === true,
+		alarmExact: s.alarmExact === true,
 	};
 }
 
