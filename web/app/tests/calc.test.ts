@@ -15,6 +15,15 @@ class FakeEngine implements EngineLike
 	sent: { op: string; args: Record<string, unknown> }[] = [];
 	settings: Record<string, unknown> = { precision: 32, angle: "rad", base: "dec", rpn: false };
 	definitions = "";
+	formatsLeft = 0;    // :fmt on: the seconds left the engine says (number_formats.py)
+	formatsEnded = false;
+
+	private formats()
+	{
+		const ended = this.formatsEnded;
+		this.formatsEnded = false;
+		return { on: this.formatsLeft > 0 ? ["words", "si", "bin"] : [], minutes: 10, left: this.formatsLeft, ended };
+	}
 
 	async send(op: string, args: Record<string, unknown> = {}): Promise<Answer>
 	{
@@ -56,7 +65,11 @@ class FakeEngine implements EngineLike
 				return ok({ text: text.slice(0, caret) + piece + text.slice(caret), caret: caret + piece.length - 1 });
 			}
 			case "eval":
-				return ok(this.evaluate(String(args.input)));
+				return ok({ ...this.evaluate(String(args.input)), formats: this.formats() });
+			case "formats":
+				if (args.off)
+					this.formatsLeft = 0;
+				return ok(this.formats());
 			case "record":    // a stopwatch's measure (engine timers): the value is the line
 				return ok({ kind: "result", input: args.value, display_input: `${args.label}, ${args.note}`, text: args.value });
 			case "hint":
@@ -79,6 +92,11 @@ class FakeEngine implements EngineLike
 				: timer[1] === "sw" ? { kind: "stopwatch", do: "toggle" }
 				: { kind: "timer", do: "start", seconds: Number(timer[2].slice(0, -1)) * 60, label: timer[2], name: timer[3] ?? null };
 			return { kind: "definition", input, display_input: input, text: "Timer", timer: action };
+		}
+		if (input === ":fmt")
+		{
+			this.formatsLeft = 0.05;
+			return { kind: "definition", input, display_input: input, text: "Number formats on" };
 		}
 		const typed = /^:prec (\d+)$/.exec(input);    // a settings line, as the engine's commands.py
 		if (typed)
@@ -800,5 +818,33 @@ describe("Functions > Matrix in submenus (owner 2026-11-25)", () =>
 		expect(submenuItems(catalog, "Matrix", "Build ›")).toEqual(["zeros", "fill"]);
 		expect(submenuItems(catalog, "Matrix", "det")).toBeNull();
 		expect(submenuItems(catalog, "Rounding", "Build ›")).toBeNull();
+	});
+});
+
+describe("Number formats, :fmt (owner 2026-11-30)", () =>
+{
+	it("shows the mark while on, and says in History when the time is up", async () =>
+	{
+		const { calc, engine } = await started();
+		await calc.submit("1+1");
+		expect(calc.formatsOn).toBe(false);
+		await calc.submit(":fmt");
+		expect(calc.formatsOn).toBe(true);
+		engine.formatsLeft = 0;
+		engine.formatsEnded = true;
+		await new Promise(resolve => setTimeout(resolve, 400));
+		expect(calc.formatsOn).toBe(false);
+		expect(calc.entries.at(-1)).toMatchObject({ kind: "notice", input: "Number formats off", text: "10 min without use" });
+	});
+
+	it("turns off with a tap on the mark", async () =>
+	{
+		const { calc, engine } = await started();
+		await calc.submit(":fmt");
+		engine.formatsLeft = 600;
+		await calc.formatsOff();
+		expect(calc.formatsOn).toBe(false);
+		expect(engine.sent.at(-1)).toEqual({ op: "formats", args: { off: true } });
+		expect(calc.entries.at(-1)).toMatchObject({ kind: "notice", input: "Number formats off" });
 	});
 });

@@ -154,3 +154,4 @@
 	}
 	.keys { border-left: 1px solid var(--line); }
 }
+.readout.fmt:not(:last-child) { padding-right: 0; }
