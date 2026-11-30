@@ -1033,7 +1033,7 @@ a separate window shows the running numbers, the laps and buttons.
       release (SplitContainer shows a ghost line; set SplitterDistance in
       SplitterMoving). Resizing the window already redraws live.
 
-## Widgets (owner 2026-11-27; to think about later, nothing chosen)
+## Widgets (owner 2026-11-27; dropped by the owner 2026-11-30)
 A widget cannot run the engine (Pyodide in a WebView; desktop engine in
 its own process), so it can show a value or open the app, not calculate.
 - Android, ways found:
