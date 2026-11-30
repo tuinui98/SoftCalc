@@ -894,7 +894,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       notifications built (alerts.ts, @capacitor/local-notifications
       8.3.1): countdowns go to Android when the app goes away, back on
       return; Alarms & reminders offered, Cancel kept until restart.
-- [ ] To decide later (owner 2026-11-29): APK alarms exact with the screen
+- [x] Built 2026-11-30 (branch exact-alarms; owner's phone and tablet 2026-12-01: app away + screen off, exact and plain 1-3 s late; app closed + screen off, exact 1-3 s, plain 5-10 s): APK alarms exact with the screen
       off. Now Android's notification can come ~10 s late on the owner's
       iQOO with the screen off (on time with it on; the Lenovo tablet on
       time). Native code with AlarmManager.setAlarmClock (as alarm clock
