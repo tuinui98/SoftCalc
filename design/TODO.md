@@ -947,7 +947,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       "Allow notifications" prompt closes, History is not scrolled to its
       last line (the `:timer` line's message is below the edge until
       scrolled). Fix only if it shows on a real device.
-- [ ] Timers window opens on the tab that matters (owner 2026-12-01):
+- [x] Built 2026-12-01 (with ✎ and ✕ on each list row, ✎ editing in the Start fields): Timers window opens on the tab that matters (owner 2026-12-01):
       from the menu or the readout at the right of Input, the tab of the
       timer or alarm running (only timers: Timer tab); timers and alarms
       both running: the tab of the one nearest to done; nothing running,
