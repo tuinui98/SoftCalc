@@ -514,6 +514,7 @@ internal sealed class EngineSession : IDisposable
 
 	private async Task RestartAsync(string reason)
 	{
+		var clock = Stopwatch.StartNew();
 		// Under the gate: a request waiting for it (the hint line's) then takes the new engine,
 		// not the one just closed, which would count as lost and restart it again (owner 2026-11-30)
 		await _gate.WaitAsync();
@@ -546,8 +547,15 @@ internal sealed class EngineSession : IDisposable
 			var array = new JsonArray(texts.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
 			await RequestAsync("restore_results", new JsonObject { ["texts"] = array }, QuickTimeout);
 		}
+		LastRestart = clock.Elapsed;
 		Restarted?.Invoke(this, reason);
 	}
+
+	// How long the last restart took, to the restored state (owner 2026-11-30)
+	public TimeSpan LastRestart { get; private set; }
+
+	// The engine's version (its ready line), "" before it starts
+	public string Version => _client?.Version ?? "";
 
 	// `:restart` (owner 2026-11-30): a new engine with the settings, definitions and $n back
 	public Task RestartNowAsync(string reason) => RestartAsync(reason);

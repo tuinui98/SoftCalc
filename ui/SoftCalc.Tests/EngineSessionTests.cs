@@ -79,6 +79,8 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Session.Restarted += (_, reason) => said = reason;
 		await Session.RestartNowAsync("typed :restart");
 		Assert.Equal("typed :restart", said);
+		Assert.True(Session.LastRestart > TimeSpan.Zero);
+		Assert.Matches(@"^\d+\.\d+\.\d+", Session.Version);
 		Assert.Equal(128, (int?)Session.Settings["precision"]);
 		Assert.Equal("27", (await Session.EvalAsync("y+answer")).Text);
 		Assert.Equal("17", (await Session.EvalAsync("y+$3")).Text);    // $1 is the newest (27)
