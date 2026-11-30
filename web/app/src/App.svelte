@@ -110,6 +110,7 @@
 	const snap = () => ({
 		text: calc.text, hint: calc.hint, entries: [...calc.entries], highlight: calc.highlight, settings: { ...calc.settings },
 		second: calc.second, status: calc.status, loading: calc.loading, startTimes: calc.startTimes, definitions: calc.definitions, graph: [...calc.graph],
+		formatsOn: calc.formatsOn,
 	});
 	let view = $state(snap());
 	let input: HTMLInputElement;
@@ -805,10 +806,15 @@
 				onkeyup={event => calc.moveCaret(event.currentTarget.selectionStart ?? 0)} />
 			<button bind:this={backBox} class="backspace" aria-label="Delete one character">⌫</button>
 		</div>
-		{#if showHints || readout}
+		{#if showHints || readout || view.formatsOn}
 			<div class="hint-row">
 				<div bind:this={hintBox} class="input-hint" class:open={hintOpen} class:two={hintTwo} role="button" tabindex="-1"
 					onclick={() => { hintOpen = !hintOpen; focusInput(); }} onkeydown={() => {}}>{showHints ? view.hint : ""}</div>
+				{#if view.formatsOn}
+					<!-- the number formats are on (:fmt, owner 2026-11-30); a tap turns them off -->
+					<button class="readout fmt" onpointerdown={event => event.preventDefault()} onclick={() => void calc.formatsOff()}
+						title="Number formats on (20k, 4.7u, 3Gi, 2.5 billion): tap to turn off">fmt</button>
+				{/if}
 				{#if readout}
 					<!-- the running stopwatch, the nearest timer or alarm; a tap opens Timers (owner 2026-11-28) -->
 					<button class="readout" onpointerdown={event => event.preventDefault()} onclick={() => { timersOpen = true; }}>{readout}</button>

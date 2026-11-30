@@ -32,6 +32,7 @@ from .rpn import parse_rpn
 from .units import RNW_NAMES, canonical, convert, rnw_text, rnw_value
 from . import crypto
 from . import commands
+from . import number_formats
 from . import timers
 from . import currency
 from . import fastplot
@@ -128,6 +129,8 @@ class EvalResult:
     settings_changed: a `:` line changed the settings (commands.py); the
     server then sends them with the reply.
     timer: a stopwatch, timer or alarm line's action for the UI (timers.py).
+    formats_ended: the number formats went off by themselves before this
+    line (number_formats.py); the UI says so in History.
     """
 
     kind: str
@@ -138,6 +141,7 @@ class EvalResult:
     note: str = ""
     settings_changed: bool = False
     timer: dict = None
+    formats_ended: bool = False
 
 
 @dataclass
@@ -170,6 +174,7 @@ class Engine:
         self.random = random.Random()    # rand(); seeded from the system until rands(seed)
         self.draws = {}    # id of a rand() node in the current line -> its value, for History
         self.decks = {}    # card()'s decks by lower-case name (server `decks`, cards.py)
+        self.formats = number_formats.Formats()    # `:fmt` (owner 2026-11-30)
         if load_defaults:
             for line in DEFAULT_FUNCTIONS:
                 self.evaluate(line)
@@ -188,12 +193,36 @@ class Engine:
         self.draws = {}
         matrix.lost.update(digits=0, of=self.settings.precision)
         stats.ties.clear()
-        result = self.evaluate_line(text)
+        ended = self.formats.expire()
+        result = self.formatted_line(text)
+        result.formats_ended = ended
         if result.kind in ("result", "definition"):
             notes = [self.rates.note()] if self.used_rates else []
             notes += [self.prices.note()] if self.used_prices else []
             notes += [matrix.lost_note()] if matrix.lost_note() else []
             result.note = "; ".join(notes) if notes else result.note
+        return result
+
+    def formatted_line(self, text):
+        """A line read with the number formats (`:fmt` on, or `[fmt]` before it): the numbers
+        written out first. History keeps the written-out line, shows the typed one, marked."""
+        if commands.is_command(text):
+            return self.evaluate_line(text)
+        try:
+            prefixed, rest = number_formats.split_prefix(text)
+        except CalcError as exc:
+            return EvalResult("error", text, f"ERROR:{exc}", text)
+        if not prefixed and not self.formats.on:
+            return self.evaluate_line(text)
+        expanded, count = number_formats.expand(rest)
+        if count == 0:
+            return self.evaluate_line(rest)
+        if not prefixed:
+            self.formats.used()
+        result = self.evaluate_line(expanded)
+        if result.kind in ("result", "definition", "error"):
+            result.display_input = text
+            result.note = "; ".join(n for n in (number_formats.NOTE, result.note) if n)
         return result
 
     def evaluate_line(self, text):
@@ -232,6 +261,12 @@ class Engine:
         """
         if timers.is_timer(text):
             return self.timer_command(text)
+        if number_formats.is_command(text):
+            try:
+                said = self.formats.command(text)
+            except CalcError as exc:
+                return EvalResult("error", text, f"ERROR:{exc}", text)
+            return EvalResult("definition", text, said, text)
         try:
             changes = commands.parse(text)
         except CalcError as exc:
@@ -747,12 +782,22 @@ class Engine:
         A literal at the caret that the output base shows differently wins
         (`0x1F = 31`); otherwise the plain hint.
         """
+        formatted = self.format_hint(text, caret)
+        if formatted is not None:
+            return formatted
         literal = hints.literal_at(text, caret)
         if literal is not None:
             converted = self.literal_hint(literal)
             if converted is not None:
                 return f"{literal} = {converted}"
         return hints.hint_for(text, caret, self.describe_user)
+
+    def format_hint(self, text, caret):
+        """`20k = 20000` while the number formats are on or the line starts with `[fmt]`."""
+        if commands.is_command(text) or not (self.formats.on or number_formats.PREFIX.match(text)):
+            return None
+        found = number_formats.at_caret(text, caret)
+        return None if found is None else f"{found[0]} = {found[1]} (number formats)"
 
     def describe_user(self, name):
         """A user function shows its definition, a variable its value."""

@@ -141,6 +141,8 @@ export class Calculator
 	cards: CardsState = cardsFrom(null);    // Random > Cards: own decks, unticked cards, piles
 	pictures: Pictures = {};    // the own decks' pictures by name (decks.ts), kept for Export Decks
 	hint = "";                 // the line under Input (engine `hint`), "" for none
+	formatsOn = false;         // `:fmt` (owner 2026-11-30, engine number_formats.py): `fmt` on the hint line
+	private formatsTimer: ReturnType<typeof setTimeout> | undefined;
 	showHints = true;
 	private hintAsked = 0;     // newest hint request; older replies are dropped
 	private hintFor = "";      // text and caret of the last request, so a redraw does not ask again
@@ -506,6 +508,7 @@ export class Calculator
 		const answer = await this.evaluate(toRun);
 		this.highlight = -1;
 		this.draft = "";
+		this.showFormats(answer.ok ? answer.formats : undefined);
 		if (answer.ok && answer.timer && typeof answer.timer === "object")
 		{
 			await this.timerLine(toRun, answer.timer as Record<string, unknown>, String(answer.text ?? ""));
@@ -628,6 +631,46 @@ export class Calculator
 	private notice(title: string, detail: string)
 	{
 		this.add({ kind: "notice", input: title, display: title, text: detail });
+	}
+
+	//==================================================================
+	//  Number formats typed in Input (`:fmt`, owner 2026-11-30)
+	//==================================================================
+	// The state an eval reply carries: the mark, a notice when they went off, and a check when their time is up
+	private showFormats(state: unknown)
+	{
+		clearTimeout(this.formatsTimer);
+		this.formatsTimer = undefined;
+		if (!state || typeof state !== "object")
+		{
+			return;
+		}
+		const { on, minutes, left, ended } = state as { on?: unknown[]; minutes?: number; left?: number; ended?: boolean };
+		if (ended)
+		{
+			this.notice("Number formats off", `${minutes ?? 10} min without use`);
+		}
+		this.formatsOn = Array.isArray(on) && on.length > 0;
+		if (this.formatsOn)
+		{
+			this.formatsTimer = setTimeout(() => void this.formatsDue(), Math.max(0, (left ?? 0) * 1000) + 250);
+		}
+	}
+
+	private async formatsDue()
+	{
+		const answer = await this.engine.send("formats", {});
+		this.showFormats(answer.ok ? answer : undefined);
+		this.changed();
+	}
+
+	// A tap on the hint line's `fmt`
+	async formatsOff()
+	{
+		const answer = await this.engine.send("formats", { off: true });
+		this.showFormats(answer.ok ? answer : undefined);
+		this.notice("Number formats off", "");
+		this.changed();
 	}
 
 	// The app: Android's notifications follow the countdowns (alerts.ts); also at the start

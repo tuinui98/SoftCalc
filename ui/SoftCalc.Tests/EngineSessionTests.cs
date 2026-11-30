@@ -52,6 +52,22 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Assert.Equal("0:01:22.4", (await Session.EvalAsync("answer*2")).Text);
 	}
 
+	// :fmt over the real pipe (owner 2026-11-30): the state comes with every reply, `formats` turns them off
+	[Fact]
+	public async Task NumberFormatsStateComesWithTheReply()
+	{
+		var off = await Session.EvalAsync("1+1");
+		Assert.False(off.Formats!.IsOn);
+		var on = await Session.EvalAsync(":fmt");
+		Assert.Equal((true, 10, false), (on.Formats!.IsOn, on.Formats.Minutes, on.Formats.Ended));
+		Assert.True(on.Formats.Left > 590);
+		var line = await Session.EvalAsync("20k/2500");
+		Assert.Equal(("8", "20000/2500", "20k/2500", "fmt"), (line.Text, line.Input, line.DisplayInput, line.Note));
+		var state = await Session.FormatsAsync(off: true);
+		Assert.False(state!.IsOn);
+		Assert.Equal("error", (await Session.EvalAsync("2k")).Kind);
+	}
+
 	// card() (owner 2026-11-24): the decks go to the engine before a line when they changed
 	[Fact]
 	public async Task CardDrawsFromTheDecksHandedOver()

@@ -114,6 +114,7 @@ class Dispatcher:
             "record": self.op_record,
             "clear_history": self.op_clear_history,
             "settings": self.op_settings,
+            "formats": self.op_formats,
             "state": lambda request: self.engine.state(),
             "delete": self.op_delete,
             "catalog": lambda request: CATALOG,
@@ -164,7 +165,17 @@ class Dispatcher:
             reply["settings"] = self.current_settings()    # a `:` line (commands.py); the UI keeps them
         if result.timer is not None:
             reply["timer"] = result.timer    # a stopwatch, timer or alarm line (timers.py); the UI acts
+        reply["formats"] = self.engine.formats.state(result.formats_ended)    # `:fmt` (number_formats.py)
         return reply
+
+    def op_formats(self, request):
+        """The number formats' state for the hint line; `off: true` turns them off (a click on
+        the mark), and a check after their time says they ended."""
+        formats = self.engine.formats
+        if argument(request, "off", bool, False, required=False):
+            formats.on = False
+            return formats.state()
+        return formats.state(formats.expire())
 
     def op_record(self, request):
         """A stopwatch's measure into History: {label, value, note}, kept as answer and $n;
