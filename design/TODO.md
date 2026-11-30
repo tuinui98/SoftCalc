@@ -941,9 +941,17 @@ ends 1:1, the drag insert line is visible enough on dark.
       minutes without use by default; words with or without a space
       (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
       stay free for names).
-- [ ] APK (emulator 2026-11-30): after Android's "Allow notifications"
-      prompt closes, History is not scrolled to its last line (the
-      `:timer` line's message is below the edge until scrolled).
+- [ ] Low priority (owner 2026-12-01: not seen on his devices): seen
+      only on the emulator (2026-11-30), twice, both times on the first
+      timer after the notification leave was taken away: when Android's
+      "Allow notifications" prompt closes, History is not scrolled to its
+      last line (the `:timer` line's message is below the edge until
+      scrolled). Fix only if it shows on a real device.
+- [ ] Timers window opens on the tab that matters (owner 2026-12-01):
+      from the menu or the readout at the right of Input, the tab of the
+      timer or alarm running (only timers: Timer tab); timers and alarms
+      both running: the tab of the one nearest to done; nothing running,
+      or only the stopwatch: Stopwatch.
 - [ ] Flaky web test (noticed 2026-11-30): calc.test.ts "keys > :sw last,
       no lap while paused, and Change time" failed once in four runs
       (got `Paused at 0:00:00.0` before `Lap 1`); a timing race, not
