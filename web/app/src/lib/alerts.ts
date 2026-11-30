@@ -80,8 +80,15 @@ export function countdownSet(confirmAsk: (text: string) => boolean = text => win
 		return Promise.resolve();
 	if (asking === null)
 	{
-		asking = askOnce(confirmAsk);
-		return asking;
+		// failed (the leave not given): asked again with the next one, not stuck until a restart
+		const round: Promise<void> = askOnce(confirmAsk).catch(error =>
+		{
+			if (asking === round)
+				asking = null;
+			throw error;
+		});
+		asking = round;
+		return round;
 	}
 	if (exact)
 		asking = asking.catch(() => undefined).then(() => offerExact(confirmAsk));    // one offer at a time
@@ -120,13 +127,17 @@ export function sync(countdowns: readonly Countdown[], now = Date.now()): Promis
 		return Promise.resolve();
 	const coming = countdowns.filter(countdown => countdown.due > now + TAKE_BACK_MS && !takenBack.has(key(countdown)))
 		.map(countdown => ({ ...countdown }));
-	queue = queue.catch(() => undefined).then(() => scheduleOnly(coming, now));
+	// after the permission round: the plugin's schedule asks for leave too, and two asks at once
+	// failed both (owner 2026-11-30, iQOO and Lenovo: Allow, then "Notifications are not enabled")
+	queue = queue.catch(() => undefined).then(() => asking?.catch(() => undefined)).then(() => scheduleOnly(coming, now));
 	return queue;
 }
 
 async function scheduleOnly(coming: Countdown[], now: number)
 {
 	await ready();
+	if ((await native.checkPermissions()).display !== "granted")
+		return;    // no leave to notify: nothing to hand over, and no second ask from the plugin
 	// Those to come go and are set again; one about to ring stays (owner 2026-11-30, emulator: with
 	// the app away its page still ticks, and a sync on the second the next one was due cancelled
 	// that one before Android showed it)

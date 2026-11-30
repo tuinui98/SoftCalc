@@ -48,11 +48,13 @@ describe("alerts in the app", () =>
 		Object.values(native).forEach(mock => mock.mockClear());
 		Object.values(exact).forEach(mock => mock.mockClear());
 		native.checkExactNotificationSetting.mockImplementation(async () => ({ exact_alarm: "denied" }));
+		native.checkPermissions.mockImplementation(async () => ({ display: "granted" }));
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("asks once a run, also when two are set at once (owner: the offer came twice)", async () =>
 	{
+		native.checkPermissions.mockImplementation(async () => ({ display: "prompt" }));
 		const alerts = await fresh();
 		const ask = vi.fn(() => false);
 		await Promise.all([alerts.countdownSet(ask), alerts.countdownSet(ask)]);
@@ -150,6 +152,38 @@ describe("alerts in the app", () =>
 		await alerts.countdownSet(ask, true);
 		await alerts.countdownSet(ask, true);
 		expect(ask).toHaveBeenCalledTimes(3);
+	});
+
+	it("waits for the leave to notify before scheduling, and asks again after a failure (owner 2026-11-30)", async () =>
+	{
+		native.checkPermissions.mockImplementation(async () => ({ display: "prompt" }));
+		const alerts = await fresh();
+		let allow: () => void = () => undefined;
+		native.requestPermissions.mockImplementationOnce(() => new Promise(resolve => { allow = () => resolve({ display: "granted" }); }));
+		const set = alerts.countdownSet(() => false);
+		const synced = alerts.sync([tea], NOW);
+		await new Promise(resolve => setTimeout(resolve, 10));
+		expect(native.schedule).not.toHaveBeenCalled();    // not while Android asks
+		native.checkPermissions.mockImplementation(async () => ({ display: "granted" }));
+		allow();
+		await Promise.all([set, synced]);
+		expect(native.schedule).toHaveBeenCalledTimes(1);
+		native.checkPermissions.mockImplementation(async () => ({ display: "prompt" }));
+
+		const again = await fresh();
+		native.requestPermissions.mockImplementationOnce(async () => { throw new Error("Notifications are not enabled on this device."); });
+		await expect(again.countdownSet(() => false)).rejects.toThrow("not enabled");
+		native.requestPermissions.mockClear();
+		await again.countdownSet(() => false);
+		expect(native.requestPermissions).toHaveBeenCalledTimes(1);    // asked again, not stuck
+	});
+
+	it("no leave to notify: nothing scheduled, so the plugin does not ask on its own", async () =>
+	{
+		native.checkPermissions.mockImplementation(async () => ({ display: "denied" }));
+		const alerts = await fresh();
+		await alerts.sync([tea], NOW);
+		expect(native.schedule).not.toHaveBeenCalled();
 	});
 
 	it("an app away keeps Android's", async () =>

@@ -941,6 +941,9 @@ ends 1:1, the drag insert line is visible enough on dark.
       minutes without use by default; words with or without a space
       (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
       stay free for names).
+- [ ] APK (emulator 2026-11-30): after Android's "Allow notifications"
+      prompt closes, History is not scrolled to its last line (the
+      `:timer` line's message is below the edge until scrolled).
 - [ ] Flaky web test (noticed 2026-11-30): calc.test.ts "keys > :sw last,
       no lap while paused, and Change time" failed once in four runs
       (got `Paused at 0:00:00.0` before `Lap 1`); a timing race, not
