@@ -203,7 +203,8 @@
 			{@const mode = (void version, decimalsOf(c.kind))}
 			<div class="cd" class:last10={left > 0 && left <= 10} class:done={left <= 0 && !dismissed}>
 				<div class="cd-head">
-					<span class="cd-name"><b>{c.kind === "alarm" ? "Alarm" : "Timer"}:</b> {c.name ?? c.label}</span>
+					<!-- version: Change time changes the countdown in place (owner 2026-11-29) -->
+					<span class="cd-name"><b>{c.kind === "alarm" ? "Alarm" : "Timer"}:</b> {(void version, c.name ?? c.label)}</span>
 					<span class="cd-now">{clocks.stamp(now)}</span>
 				</div>
 				<div class="dash">
@@ -251,9 +252,9 @@
 						<button onclick={() => { dismissed = true; closePage(); }}>Dismiss</button></div>
 				{/if}
 				<dl class="info">
-					<dt>Set</dt><dd>{clocks.length((c.due - c.set) / 1000)}{c.kind === "alarm" ? "  (waited from when it was set)" : ""}</dd>
-					<dt>Started</dt><dd>{clocks.stamp(c.set)}</dd>
-					<dt>Ends</dt><dd>{clocks.stamp(c.due)}</dd>
+					<dt>Set</dt><dd>{(void version, clocks.length((c.due - c.set) / 1000))}{c.kind === "alarm" ? "  (waited from when it was set)" : ""}</dd>
+					<dt>Started</dt><dd>{(void version, clocks.stamp(c.set))}</dd>
+					<dt>Ends</dt><dd>{(void version, clocks.stamp(c.due))}</dd>
 				</dl>
 				{#if editing}
 					<form class="edit" onsubmit={event => { event.preventDefault(); void applyEdit(); }}>
