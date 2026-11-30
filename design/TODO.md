@@ -900,6 +900,14 @@ ends 1:1, the drag insert line is visible enough on dark.
       time). Native code with AlarmManager.setAlarmClock (as alarm clock
       apps) would ring on the second but shows the alarm icon in the
       status bar while one is set; a small Capacitor plugin of our own.
+      Decided (owner 2026-11-30): optional, per timer or alarm. Default
+      as now; a word after the line turns it on (`:timer 5m exact`,
+      word to confirm), and a check box beside Start on the Timer and
+      Alarm tabs. Work: a small Capacitor plugin in the app module
+      (AlarmManager.setAlarmClock, a receiver that posts on the Timers
+      and alarms channel, rescheduling after a reboot from a saved
+      list), alerts.ts sends exact ones there; the engine's action
+      carries `exact`; desktop and browser take the word and ignore it.
       Also noted: the iQOO held notifications until the app was opened
       until the owner allowed the app's notification categories (also
       during Do not disturb), though DND was not on.
