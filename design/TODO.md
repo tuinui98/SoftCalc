@@ -941,7 +941,11 @@ ends 1:1, the drag insert line is visible enough on dark.
       minutes without use by default; words with or without a space
       (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
       stay free for names).
-- [ ] Commands typed in Input (owner 2026-11-30): one that **closes the
+- [ ] Flaky web test (noticed 2026-11-30): calc.test.ts "keys > :sw last,
+      no lap while paused, and Change time" failed once in four runs
+      (got `Paused at 0:00:00.0` before `Lap 1`); a timing race, not
+      seen again.
+- [x] Built 2026-11-30 (branch exit-restart-commands; the desktop's hint line also says Engine x ready / restarted in n s): Commands typed in Input (owner 2026-11-30): one that **closes the
       program** (exit) and one that **restarts the engine**. Decided
       (owner 2026-11-30): `:exit` and `:quit` both, `:restart`; exit asks
       nothing and closes as the close button does (saves as usual);
