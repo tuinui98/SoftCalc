@@ -6,7 +6,7 @@
      or an alarm opens its countdown page (owner 2026-11-28, the desktop's CountdownPage): three
      numbers chosen with a tap, Set / Started / Ends, Change time, ticks in the last 10 s. -->
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import * as clocks from "../lib/timers";
 	import type { Countdown } from "../lib/timers";
@@ -48,11 +48,48 @@
 		version++;
 	}
 
+	// ✎ (owner 2026-12-01): the fields above the list hold that one until Set or Cancel
+	let listEdit: Countdown | null = $state.raw(null);
+	let editNote = $state("");
+	let entryBox: HTMLInputElement | undefined = $state();
+
+	function beginEdit(countdown: Countdown)
+	{
+		listEdit = countdown;
+		entry = countdown.label;
+		name = countdown.name ?? "";
+		editNote = "";
+		void tick().then(() => { entryBox?.focus(); entryBox?.select(); });
+	}
+
+	function endEdit()
+	{
+		listEdit = null;
+		entry = "";
+		name = "";
+		editNote = "";
+	}
+
 	async function startOne()
 	{
 		const text = entry.trim();
 		if (text.length === 0)
 			return;
+		if (listEdit)
+		{
+			const error = await calc.changeTime(listEdit, text, false);
+			if (error)
+			{
+				editNote = error;
+				return;
+			}
+			const renamed = name.trim().replaceAll("\"", "");
+			listEdit.name = renamed.length > 0 ? renamed : null;
+			calc.saveTimers();
+			endEdit();
+			version++;
+			return;
+		}
 		const named = name.trim().length > 0 ? ` "${name.trim().replaceAll("\"", "")}"` : "";
 		const exact = inApp() && (tab === "alarm" ? calc.timers.alarmExact : calc.timers.timerExact) ? " exact" : "";
 		await calc.runTimerLine(`:${tab} ${text}${named}${exact}`);
@@ -63,6 +100,8 @@
 
 	function cancel(countdown: Countdown)
 	{
+		if (listEdit === countdown)
+			endEdit();
 		calc.cancelCountdown(countdown);
 		version++;
 	}
@@ -211,7 +250,7 @@
 		<h2 class="name">Timers</h2>
 		<div class="tabs" class:hidden={opened !== null}>
 			{#each [["stopwatch", "Stopwatch"], ["timer", "Timer"], ["alarm", "Alarm"]] as [id, label]}
-				<button class:on={tab === id} onclick={() => { tab = id as Tab; }}>{label}</button>
+				<button class:on={tab === id} onclick={() => { tab = id as Tab; endEdit(); }}>{label}</button>
 			{/each}
 		</div>
 	</div>
@@ -326,28 +365,35 @@
 		{:else}
 			{@const list = s().countdowns.filter(c => c.kind === tab)}
 			<div class="add">
-				<input bind:value={entry} placeholder={EXAMPLES[tab]} autocomplete="off" autocapitalize="off" spellcheck="false"
-					onkeydown={event => { if (event.key === "Enter") void startOne(); }} />
+				<input bind:this={entryBox} bind:value={entry} placeholder={EXAMPLES[tab]} autocomplete="off" autocapitalize="off" spellcheck="false"
+					onkeydown={event => { if (event.key === "Enter") void startOne(); else if (event.key === "Escape" && listEdit) endEdit(); }} />
 				<input class="short" bind:value={name} placeholder="name" autocomplete="off" />
-				<button class="main" onclick={startOne}>Start</button>
-				{#if inApp()}
+				<button class="main" onclick={startOne}>{listEdit ? "Set" : "Start"}</button>
+				{#if listEdit}
+					<button onclick={endEdit}>Cancel</button>
+				{:else if inApp()}
 					<label class="exact" title="Ring on the second, with the screen off too (Android shows the alarm icon while it is set)">
 						<input type="checkbox" checked={exactOn()}
 							onchange={event => setExact(event.currentTarget.checked)} /> Exact</label>
 				{/if}
 			</div>
 			<table class="list">
-				<thead><tr><th>Name</th><th>Left</th><th>{tab === "alarm" ? "At" : "Done at"}</th><th></th></tr></thead>
+				<thead><tr><th>Name</th><th>Left</th><th>{tab === "alarm" ? "At" : "Done at"}</th><th></th><th></th></tr></thead>
 				<tbody>
 					{#each list as countdown (countdown)}
 						<tr class="item" onclick={() => openPage(countdown)}>
-							<td>{countdown.exact && inApp() ? "⏰ " : ""}{countdown.name ?? countdown.label}</td><td>{clocks.left(countdown, now)}</td>
-							<td>{clocks.at(countdown.due, tab === "alarm")}</td>
+							<!-- version: ✎ changes one in place -->
+							<td>{countdown.exact && inApp() ? "⏰ " : ""}{(void version, countdown.name ?? countdown.label)}</td><td>{clocks.left(countdown, now)}</td>
+							<td>{(void version, clocks.at(countdown.due, tab === "alarm"))}</td>
+							<td><button class="cancel" onclick={event => { event.stopPropagation(); beginEdit(countdown); }} aria-label="Edit">✎</button></td>
 							<td><button class="cancel" onclick={event => { event.stopPropagation(); cancel(countdown); }} aria-label="Cancel">✕</button></td>
 						</tr>
 					{/each}
 				</tbody>
 			</table>
+			{#if listEdit}
+				<p class="note" class:err={editNote !== ""}>{editNote || `Editing ${clocks.title(listEdit)}: Set changes it, Cancel leaves it`}</p>
+			{/if}
 			<p class="note">Tap one for its countdown. In Input: {tab === "alarm" ? ":alarm 14:30 \"name\", :alarm off" : ":timer 5m \"name\", :timer off"}{inApp() ? "; exact after it rings on the second" : ""}</p>
 		{/if}
 	</div>
@@ -461,6 +507,7 @@
 	}
 	.edit small { color: var(--faint); }
 	.edit small.err { color: var(--error); }
+	.note.err { color: var(--error); }
 	.cd-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.cd-bar button
 	{

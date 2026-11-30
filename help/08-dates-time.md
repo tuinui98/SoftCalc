@@ -149,7 +149,10 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
 - **Stopwatch**: the time large; Start / Stop, Pause / Go on, Lap,
   Reset; the laps and pauses of this run, or of the last one.
 - **Timer** and **Alarm**: a field for the length or time and one for a
-  name, Start, and the list with time left; Cancel (✕) takes one off.
+  name, Start, and the list with time left; ✕ takes one off. ✎ puts
+  one in the fields above to change: its time is selected, ready to
+  type over, and Start reads **Set** (the new time runs from now, and a
+  new name renames it); **Cancel** or Esc leaves it as it was.
 <!-- web -->
   In the Android app, **Exact** beside Start makes the next ones exact;
   each tab keeps its last choice.

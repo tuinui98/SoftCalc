@@ -18,6 +18,7 @@ internal sealed class TimersWindow : Form
 	private readonly Action<string> _runLine;
 	private readonly Action<Countdown> _cancel;
 	private readonly Action _quiet;
+	private readonly Func<Countdown, string, bool, Task<string?>> _change;
 	private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
 	private readonly CountdownPage _page;
 	private readonly Label _clock = new() { AutoSize = false, Dock = DockStyle.Top, Height = 70, TextAlign = ContentAlignment.MiddleCenter };
@@ -33,7 +34,7 @@ internal sealed class TimersWindow : Form
 	public TimersWindow(TimerState state, Action<string> stopwatch, Action<string> runLine, Action<Countdown> cancel, Action quiet,
 		Func<Countdown, string, bool, Task<string?>> change)
 	{
-		(_state, _stopwatch, _runLine, _cancel, _quiet) = (state, stopwatch, runLine, cancel, quiet);
+		(_state, _stopwatch, _runLine, _cancel, _quiet, _change) = (state, stopwatch, runLine, cancel, quiet, change);
 		_page = new CountdownPage(state, CloseCountdown, cancel, change) { Visible = false };
 		Text = "Stopwatch & Timers";
 		Size = new Size(460, 440);
@@ -135,7 +136,8 @@ internal sealed class TimersWindow : Form
 	private TabPage CountdownPage(string kind, string title, string examples)
 	{
 		var page = new TabPage(title);
-		var list = Table(("Name", 110), ("Left", 80), (kind == "alarm" ? "At" : "Done at", 150));
+		// ✎ and ✕ at the end of each row (owner 2026-12-01): edit it in the fields above, cancel it
+		var list = Table(("Name", 110), ("Left", 80), (kind == "alarm" ? "At" : "Done at", 150), ("", 26), ("", 26));
 		list.MultiSelect = false;
 		_lists[kind] = list;
 		list.ItemActivate += (_, _) =>    // double-click or Enter
@@ -148,16 +150,83 @@ internal sealed class TimersWindow : Form
 		var entry = new TextBox { Width = 170, PlaceholderText = examples };
 		var name = new TextBox { Width = 80, PlaceholderText = "name" };
 		var start = new Button { Text = "&Start", AutoSize = true };
-		start.Click += (_, _) =>
+		var cancel = new Button { Text = "&Cancel", AutoSize = true };
+		var note = Footnote(kind == "alarm" ? "In Input: :alarm 14:30 \"name\", :alarm off" : "In Input: :timer 5m \"name\", :timer off");
+		string usual = note.Text;
+		Countdown? editing = null;    // ✎: the fields hold this one until Set or Cancel
+
+		void EndEdit()
+		{
+			editing = null;
+			start.Text = "&Start";
+			entry.Clear();
+			name.Clear();
+			note.Text = usual;
+		}
+
+		void BeginEdit(Countdown countdown)
+		{
+			editing = countdown;
+			start.Text = "&Set";
+			entry.Text = countdown.Label;
+			name.Text = countdown.Name ?? "";
+			note.Text = $"Editing {TimerState.Title(countdown)}: Set to change it, Cancel to leave it";
+			entry.Focus();
+			entry.SelectAll();
+		}
+
+		start.Click += async (_, _) =>
 		{
 			if (entry.Text.Trim().Length == 0)
 			{
+				return;
+			}
+			if (editing is { } countdown)
+			{
+				string? error = await _change(countdown, entry.Text.Trim(), false);
+				if (error != null)
+				{
+					note.Text = error;
+					return;
+				}
+				string renamed = name.Text.Trim().Replace("\"", "");
+				countdown.Name = renamed.Length > 0 ? renamed : null;
+				EndEdit();
 				return;
 			}
 			string named = name.Text.Trim().Length > 0 ? $" \"{name.Text.Trim().Replace("\"", "")}\"" : "";
 			_runLine($":{kind} {entry.Text.Trim()}{named}");
 			entry.Clear();
 			name.Clear();
+		};
+		list.MouseClick += (_, e) =>
+		{
+			var hit = list.HitTest(e.Location);
+			if (hit.Item?.Tag is not Countdown countdown || hit.SubItem == null)
+			{
+				return;
+			}
+			int column = hit.Item.SubItems.IndexOf(hit.SubItem);
+			if (column == 3)
+			{
+				BeginEdit(countdown);
+			}
+			else if (column == 4)
+			{
+				if (ReferenceEquals(editing, countdown))
+				{
+					EndEdit();
+				}
+				_cancel(countdown);
+			}
+		};
+		list.KeyDown += (_, e) =>
+		{
+			if (e.KeyCode == Keys.Delete && list.SelectedItems.Count > 0 && list.SelectedItems[0].Tag is Countdown countdown)
+			{
+				_cancel(countdown);
+				e.Handled = true;
+			}
 		};
 		entry.KeyDown += (_, e) =>
 		{
@@ -167,20 +236,30 @@ internal sealed class TimersWindow : Form
 				e.SuppressKeyPress = true;
 			}
 		};
-		var cancel = new Button { Text = "&Cancel", AutoSize = true };
 		cancel.Click += (_, _) =>
 		{
-			if (list.SelectedItems.Count > 0 && list.SelectedItems[0].Tag is Countdown countdown)
+			if (editing != null)
+			{
+				EndEdit();    // leaves it as it was
+			}
+			else if (list.SelectedItems.Count > 0 && list.SelectedItems[0].Tag is Countdown countdown)
 			{
 				_cancel(countdown);
 			}
 		};
+		entry.KeyDown += (_, e) =>
+		{
+			if (e.KeyCode == Keys.Escape && editing != null)
+			{
+				EndEdit();
+				e.SuppressKeyPress = true;
+			}
+		};
 		var row = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4) };
 		row.Controls.AddRange(new Control[] { entry, name, start, cancel });
-		var help = Footnote(kind == "alarm" ? "In Input: :alarm 14:30 \"name\", :alarm off" : "In Input: :timer 5m \"name\", :timer off");
 		page.Controls.Add(list);
 		page.Controls.Add(row);
-		page.Controls.Add(help);
+		page.Controls.Add(note);
 		return page;
 	}
 
@@ -261,13 +340,21 @@ internal sealed class TimersWindow : Form
 				{
 					string title = countdown.Name ?? countdown.Label;
 					string at = countdown.Due.ToLocalTime().ToString(kind == "alarm" ? "dd.MM.yyyy HH:mm:ss" : "HH:mm:ss");
-					list.Items.Add(new ListViewItem(new[] { title, "", at }) { Tag = countdown });
+					list.Items.Add(new ListViewItem(new[] { title, "", at, "✎", "✕" }) { Tag = countdown });
 				}
 				list.EndUpdate();
 			}
 			foreach (ListViewItem item in list.Items)
 			{
-				item.SubItems[1].Text = TimerState.Left((Countdown)item.Tag!, now);
+				var countdown = (Countdown)item.Tag!;
+				item.SubItems[1].Text = TimerState.Left(countdown, now);
+				// ✎ changes one in place: its name and end follow
+				string title = countdown.Name ?? countdown.Label;
+				string at = countdown.Due.ToLocalTime().ToString(kind == "alarm" ? "dd.MM.yyyy HH:mm:ss" : "HH:mm:ss");
+				if (item.SubItems[0].Text != title)
+					item.SubItems[0].Text = title;
+				if (item.SubItems[2].Text != at)
+					item.SubItems[2].Text = at;
 			}
 		}
 	}
