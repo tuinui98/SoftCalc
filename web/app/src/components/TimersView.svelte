@@ -20,7 +20,9 @@
 	} = $props();
 
 	type Tab = "stopwatch" | "timer" | "alarm";
-	let tab: Tab = $state("stopwatch");
+	// owner 2026-12-01: opens on the one that matters; only the first value is meant
+	// svelte-ignore state_referenced_locally
+	let tab: Tab = $state(clocks.openingTab(calc.timers));
 	let now = $state(Date.now());
 	let entry = $state("");
 	let name = $state("");

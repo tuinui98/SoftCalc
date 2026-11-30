@@ -164,6 +164,14 @@ export const running = (s: TimerState) => s.runningSince !== null;
 export const started = (s: TimerState) => running(s) || s.before > 0 || s.laps.length > 0 || s.pauses.length > 0;    // paused at 0 is still started
 export const active = (s: TimerState) => started(s) || s.countdowns.length > 0;
 
+// The Timers view's first tab (owner 2026-12-01): the kind of the timer or alarm nearest to done,
+// else the stopwatch (nothing running, or only it)
+export function openingTab(s: TimerState): "stopwatch" | "timer" | "alarm"
+{
+	const nearest = [...s.countdowns].sort((a, b) => a.due - b.due)[0];
+	return nearest?.kind ?? "stopwatch";
+}
+
 export function elapsed(s: TimerState, now: number): number
 {
 	return s.before + (s.runningSince !== null ? Math.max(0, (now - s.runningSince) / 1000) : 0);

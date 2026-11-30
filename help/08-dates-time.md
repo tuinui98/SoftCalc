@@ -156,6 +156,9 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
 <!-- /web -->
 - **Sound when done**: once, repeat or off; **Quiet** stops a sound.
 
+It opens on the tab of the timer or alarm nearest to done; with none
+running, on Stopwatch. Opened again while it is open, it keeps its tab.
+
 ### A countdown page
 
 <!-- desktop -->

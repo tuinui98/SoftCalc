@@ -141,6 +141,10 @@ internal sealed class TimerState
 	[JsonIgnore]
 	public bool Active => Started || Countdowns.Count > 0;
 
+	// The Timers window's first tab (owner 2026-12-01): the kind of the timer or alarm nearest to
+	// done, else the stopwatch (nothing running, or only it)
+	public string OpeningTab() => Countdowns.MinBy(c => c.Due)?.Kind ?? "stopwatch";
+
 	public double Elapsed(DateTime now) => Before + (RunningSince is DateTime since ? Math.Max(0, (now - since).TotalSeconds) : 0);
 
 	public void Start(DateTime now)

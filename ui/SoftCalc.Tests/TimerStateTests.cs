@@ -222,4 +222,18 @@ public class TimerStateTests
 		Assert.Equal("tea", back.Countdowns[0].Name);
 		Assert.Single(back.Laps);
 	}
+
+	// owner 2026-12-01: the window opens on the timer or alarm nearest to done, else the stopwatch
+	[Fact]
+	public void OpeningTabIsTheNearestCountdown()
+	{
+		var state = new TimerState();
+		Assert.Equal("stopwatch", state.OpeningTab());
+		state.Start(T0);
+		Assert.Equal("stopwatch", state.OpeningTab());
+		state.Add("alarm", "7:10", null, 600, T0);
+		Assert.Equal("alarm", state.OpeningTab());
+		state.Add("timer", "5m", null, 300, T0);
+		Assert.Equal("timer", state.OpeningTab());
+	}
 }
