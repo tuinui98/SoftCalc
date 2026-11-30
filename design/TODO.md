@@ -911,6 +911,19 @@ ends 1:1, the drag insert line is visible enough on dark.
       place, and unlike the big numbers they do not read the ticking
       clock, so they do not redraw (as the captions before b020e1f):
       read `version` there too, and bump it after Change time.
+- [ ] Plan (owner 2026-11-30, to finish deciding): **number formats typed
+      in Input** (`:fmt`), so `20k`, `4.7u`, `2.5 billion`, `3 GiB`-style
+      numbers read as numbers only while a format is on (`2k` is 2*k
+      otherwise). One pack, on together: **words** (thousand, million,
+      billion, trillion), **si** (k M G T P, m u n p f), **bin** (Ki Mi
+      Gi Ti); extras later (thai, lakh, pct) always bring the pack.
+      Off after a time without use (from the last line that used one),
+      said in History; the hint line shows it is on (click: off). A
+      one-line form before the line: `[fmt] 20k/2500` (owner: in front,
+      not behind like the unit tags). History shows the line as typed
+      with a faint mark, and keeps the expanded line to work out again.
+      A suffix only right after a number (no space; words may take one);
+      `1E3` stays an exponent (no exa), `101b` stays binary.
 - [x] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
