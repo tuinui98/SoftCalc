@@ -84,6 +84,20 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Assert.Equal("17", (await Session.EvalAsync("y+$3")).Text);    // $1 is the newest (27)
 	}
 
+	// A request waiting while :restart runs takes the new engine, so there is one restart, not two (owner 2026-11-30)
+	[Fact]
+	public async Task ARequestDuringRestartDoesNotRestartAgain()
+	{
+		int restarts = 0;
+		Session.Restarted += (_, _) => restarts++;
+		var restart = Session.RestartNowAsync("typed :restart");
+		var line = Session.EvalAsync("1+2");
+		await Task.WhenAll(restart, line);
+		Assert.Equal("3", line.Result.Text);
+		Assert.Equal("3", (await Session.EvalAsync("1+2")).Text);
+		Assert.Equal(1, restarts);
+	}
+
 	// card() (owner 2026-11-24): the decks go to the engine before a line when they changed
 	[Fact]
 	public async Task CardDrawsFromTheDecksHandedOver()
