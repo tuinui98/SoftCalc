@@ -288,19 +288,37 @@ describe("keys", () =>
 	it(":sw last, no lap while paused, and Change time (owner 2026-11-28)", async () =>
 	{
 		const { calc } = await started();
-		await calc.stopwatch("last");
-		expect(calc.entries.at(-1)?.text).toBe("No stopwatch record");
-		await calc.stopwatch("start");
-		await calc.stopwatch("pause");
-		await calc.stopwatch("lap");
-		expect(calc.entries.at(-1)?.text).toBe("The stopwatch is paused; :sw go goes on");
-		await calc.stopwatch("go");
-		await calc.stopwatch("lap");
-		await calc.stopwatch("stop");
-		await calc.stopwatch("last");
-		const last = calc.entries.filter(entry => entry.input === ":sw last").at(-1);
-		expect(last?.text).toMatch(/^Stopwatch, last run 0:00:\d\d\.\d\d, ended /);
-		expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Lap 1 /), expect.stringMatching(/^Paused at /)]);
+		// The clock goes by hand (owner 2026-12-01): on the real one the pause and the lap shared
+		// a total only when no millisecond passed between them, so the order of the two marks
+		// below changed when the machine was busy (failed about one run in four)
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try
+		{
+			vi.setSystemTime(Date.UTC(2026, 10, 28, 7, 0, 0));
+			const step = async (does: string, seconds: number) =>
+			{
+				vi.setSystemTime(Date.now() + seconds * 1000);
+				await calc.stopwatch(does);
+			};
+			await step("last", 0);
+			expect(calc.entries.at(-1)?.text).toBe("No stopwatch record");
+			await step("start", 0);
+			await step("pause", 3);
+			await step("lap", 1);
+			expect(calc.entries.at(-1)?.text).toBe("The stopwatch is paused; :sw go goes on");
+			await step("go", 5);
+			await step("lap", 2);
+			await step("stop", 4);
+			await step("last", 1);
+			const last = calc.entries.filter(entry => entry.input === ":sw last").at(-1);
+			expect(last?.text).toMatch(/^Stopwatch, last run 0:00:09\.00, ended /);
+			// in the order they came: paused at 3 s, the lap at 5 s
+			expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Paused at 0:00:03/), expect.stringMatching(/^Lap 1 /)]);
+		}
+		finally
+		{
+			vi.useRealTimers();
+		}
 
 		await calc.submit(':timer 5m "tea"');
 		const tea = calc.timers.countdowns[0];

@@ -952,7 +952,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       timer or alarm running (only timers: Timer tab); timers and alarms
       both running: the tab of the one nearest to done; nothing running,
       or only the stopwatch: Stopwatch.
-- [ ] Flaky web test (noticed 2026-11-30): calc.test.ts "keys > :sw last,
+- [x] Fixed 2026-12-01 (the test assumed no millisecond passed between pause and the lap after go: then both totals were 0 and the tie put the lap first; a millisecond later the pause came first, as it should; the test now drives the clock by hand): Flaky web test (noticed 2026-11-30): calc.test.ts "keys > :sw last,
       no lap while paused, and Change time" failed once in four runs
       (got `Paused at 0:00:00.0` before `Lap 1`); a timing race, not
       seen again.
