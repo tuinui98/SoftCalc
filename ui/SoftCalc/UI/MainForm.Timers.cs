@@ -362,6 +362,7 @@ internal sealed partial class MainForm
 					_history.Append(new HistoryEntry("notice", "", TimerState.Title(countdown) + " off", ""));
 				},
 				QuietTimers, ChangeTimeAsync);
+			_timersWindow.ShowTab(Timers.OpeningTab());    // owner 2026-12-01; an open window keeps its tab
 			_timersWindow.Show(this);
 		}
 		else

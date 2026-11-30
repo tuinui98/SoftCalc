@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	add, addLap, cancel, clock, elapsed, left, length, marks, nameHint, newTimers, pause, readout, slot, span, start, started, stop,
-	takeDue, timersFrom, secondsTo, splitDecimals, withDecimals, formatShown,
+	takeDue, timersFrom, secondsTo, splitDecimals, withDecimals, formatShown, openingTab,
 } from "../src/lib/timers";
 
 const T0 = Date.UTC(2026, 10, 28, 7, 0, 0);
@@ -188,5 +188,19 @@ describe("countdown decimals (owner 2026-11-29): show, small or hide (cut)", () 
 		const state = timersFrom({ alarmDecimals: "hide", timerDecimals: "odd" });
 		expect([state.timerDecimals, state.alarmDecimals]).toEqual(["small", "hide"]);
 		expect(timersFrom(null).timerDecimals).toBe("small");
+	});
+});
+describe("the Timers view's first tab (owner 2026-12-01)", () =>
+{
+	it("is the timer or alarm nearest to done, else the stopwatch", () =>
+	{
+		const s = newTimers();
+		expect(openingTab(s)).toBe("stopwatch");
+		start(s, 0);
+		expect(openingTab(s)).toBe("stopwatch");
+		add(s, "alarm", "7:10", null, 600, 0);
+		expect(openingTab(s)).toBe("alarm");
+		add(s, "timer", "5m", null, 300, 0);
+		expect(openingTab(s)).toBe("timer");
 	});
 });

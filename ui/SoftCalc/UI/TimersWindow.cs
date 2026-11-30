@@ -62,6 +62,12 @@ internal sealed class TimersWindow : Form
 		WindowMemory.Remember(this, "timers");    // owner 2026-11-29: its size and place kept
 	}
 
+	// "stopwatch", "timer" or "alarm" (TimerState.OpeningTab)
+	public void ShowTab(string kind)
+	{
+		_tabs.SelectedIndex = kind switch { "timer" => 1, "alarm" => 2, _ => 0 };
+	}
+
 	// A timer or alarm on its own page (owner 2026-11-28), from a double-click or Enter in its list
 	private void OpenCountdown(Countdown countdown)
 	{
