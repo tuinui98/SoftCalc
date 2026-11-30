@@ -95,7 +95,7 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		var restart = Session.RestartNowAsync("typed :restart");
 		var line = Session.EvalAsync("1+2");
 		await Task.WhenAll(restart, line);
-		Assert.Equal("3", line.Result.Text);
+		Assert.Equal("3", (await line).Text);
 		Assert.Equal("3", (await Session.EvalAsync("1+2")).Text);
 		Assert.Equal(1, restarts);
 	}
