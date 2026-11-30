@@ -4,7 +4,7 @@
 // Pyodide; the real engine has its own tests (test_engine.mjs).
 
 import { describe, expect, it, vi } from "vitest";
-import { AUTO_ANSWER_HINT, Calculator, clearEntry, dropAutoAnswer, cryptoTargets, functionItems, memoryAdd, stepDecimals, submenuItems, type EngineLike } from "../src/lib/calc";
+import { AUTO_ANSWER_HINT, Calculator, appCommand, clearEntry, dropAutoAnswer, cryptoTargets, functionItems, memoryAdd, stepDecimals, submenuItems, type EngineLike } from "../src/lib/calc";
 import type { Answer } from "../src/lib/engine";
 import { MemoryStore } from "../src/lib/store";
 import { pcfBytes } from "../src/lib/transfer";
@@ -23,6 +23,13 @@ class FakeEngine implements EngineLike
 		const ended = this.formatsEnded;
 		this.formatsEnded = false;
 		return { on: this.formatsLeft > 0 ? ["words", "si", "bin"] : [], minutes: 10, left: this.formatsLeft, ended };
+	}
+
+	restarts = 0;
+	async restart(): Promise<string>
+	{
+		this.restarts++;
+		return "test";
 	}
 
 	async send(op: string, args: Record<string, unknown> = {}): Promise<Answer>
@@ -846,5 +853,44 @@ describe("Number formats, :fmt (owner 2026-11-30)", () =>
 		expect(calc.formatsOn).toBe(false);
 		expect(engine.sent.at(-1)).toEqual({ op: "formats", args: { off: true } });
 		expect(calc.entries.at(-1)).toMatchObject({ kind: "notice", input: "Number formats off" });
+	});
+});
+
+describe(":exit, :quit, :restart (owner 2026-11-30)", () =>
+{
+	it("reads the lines as the desktop does", () =>
+	{
+		expect([":exit", " :Quit ", ": restart", ":exit now", "exit", ":deg"].map(appCommand))
+			.toEqual(["exit", "exit", "restart", null, null, null]);
+	});
+
+	it("restart: a new engine gets the settings, definitions and History's results", async () =>
+	{
+		const { calc, engine } = await started();
+		await calc.submit("1+2");
+		await calc.submit("y=7");
+		engine.sent.length = 0;
+		await calc.submit(":restart");
+		expect(engine.restarts).toBe(1);
+		const ops = engine.sent.map(sent => sent.op);
+		expect(ops).toContain("settings");
+		expect(engine.sent.find(sent => sent.op === "pcf_import")?.args.text).toContain("y=7");
+		expect(engine.sent.find(sent => sent.op === "restore_results")?.args.texts).toEqual(["3"]);
+		expect(ops).not.toContain("eval");
+		expect(calc.entries.at(-1)).toMatchObject({ kind: "notice", input: "(engine restarted)" });
+		expect(calc.ready).toBe(true);
+	});
+
+	it("exit: the app closes; a browser says so in History", async () =>
+	{
+		const { calc, engine } = await started();
+		let closed = false;
+		calc.onexit = () => { closed = true; return true; };
+		await calc.submit(":quit");
+		expect(closed).toBe(true);
+		calc.onexit = () => false;
+		await calc.submit(":exit");
+		expect(calc.entries.at(-1)).toMatchObject({ kind: "notice", input: ":exit" });
+		expect(engine.sent.some(sent => sent.op === "eval" && String(sent.args.input).includes("exit"))).toBe(false);
 	});
 });

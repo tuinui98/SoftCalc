@@ -98,7 +98,13 @@ internal sealed partial class MainForm : Form
 			.Where(entry => entry.Kind != "notice")
 			.Select(entry => entry.Input)
 			.ToList());
-		_session.Restarted += (_, reason) => { AddNotice("(engine restarted)", reason); ShowFormats(null); };
+		_session.ResultTexts = () => _history.Entries.Where(entry => entry.Kind == "result").Select(entry => entry.Text).ToList();
+		_session.Restarted += (_, reason) =>
+		{
+			AddNotice("(engine restarted)", $"{reason}, ready in {LineTime.Seconds(_session.LastRestart)} s");
+			_lineTime = LineTime.Ready(_session.Version, _session.LastRestart, restarted: true);
+			ShowFormats(null);
+		};
 		_session.DefinitionsChanged += (_, text) => OnDefinitionsChanged(text);
 		_rates = new RatesSource(folder.RatesPath);
 		_session.RatesProvider = FetchRatesAsync;
@@ -924,6 +930,10 @@ internal sealed partial class MainForm : Form
 			ShowSettingChecks();
 			_input.Enabled = true;
 			_input.Focus();
+			// from the program's start, as the web app's status line counts from the page's (owner 2026-11-30)
+			var started = DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime;
+			_lineTime = LineTime.Ready(_session.Version, started, restarted: false);
+			UpdateHint();
 		}
 		catch (Exception ex)
 		{
@@ -973,6 +983,19 @@ internal sealed partial class MainForm : Form
 			{
 				HelpWindow.OpenAt(HelpFind.Query(_input.Text), this);
 				_input.Clear();
+				return;
+			}
+			// :exit / :quit closes as the close button does, :restart starts a new engine (owner 2026-11-30)
+			if (AppCommands.Of(_input.Text) is { } command)
+			{
+				_input.Clear();
+				if (command == AppCommands.Exit)
+					BeginInvoke(Close);    // after this handler is done with Input
+				else
+				{
+					_hint.Text = "Restarting the engine...";
+					await _session.RestartNowAsync("typed :restart");
+				}
 				return;
 			}
 			string? lastInput = _history.Entries.LastOrDefault(entry => entry.Kind != "notice")?.Input;

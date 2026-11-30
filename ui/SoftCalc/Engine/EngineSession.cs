@@ -3,7 +3,8 @@
 // Wraps EngineClient with the operations the UI needs. If the engine
 // dies or stops answering, the session starts a new one and restores
 // the settings and user definitions (from the last pcf_export), then
-// raises Restarted. `answer` and $n do not survive a restart. Currency
+// rebuilds answer and $n from History (ResultTexts), and raises Restarted.
+// `:restart` in Input asks for one (RestartNowAsync, owner 2026-11-30). Currency
 // rates come from RatesProvider when the engine asks for them (M8).
 
 using System.Diagnostics;
@@ -85,6 +86,9 @@ internal sealed class EngineSession : IDisposable
 	private JsonObject? _decks;
 
 	public event EventHandler<string>? Restarted;
+
+	// History's result texts, oldest first: answer and $n come back from them after a restart
+	public Func<IEnumerable<string>>? ResultTexts { get; set; }
 
 	// Raised with the full definitions text after it changed (definition, delete, import)
 	public event EventHandler<string>? DefinitionsChanged;
@@ -465,12 +469,12 @@ internal sealed class EngineSession : IDisposable
 
 	private async Task<JsonObject> RequestAsync(string op, JsonObject? arguments, TimeSpan timeout)
 	{
-		// Not started yet is not a lost engine: no restart for it
-		var client = _client ?? throw new EngineNotStartedException();
 		// One request at a time keeps restarts and snapshots consistent
 		await _gate.WaitAsync();
 		try
 		{
+			// Not started yet is not a lost engine: no restart for it. Read under the gate (RestartAsync)
+			var client = _client ?? throw new EngineNotStartedException();
 			return await client.RequestAsync(op, arguments, timeout);
 		}
 		finally
@@ -510,8 +514,19 @@ internal sealed class EngineSession : IDisposable
 
 	private async Task RestartAsync(string reason)
 	{
-		_client?.Dispose();
-		_client = await EngineClient.StartAsync(_startInfo);
+		var clock = Stopwatch.StartNew();
+		// Under the gate: a request waiting for it (the hint line's) then takes the new engine,
+		// not the one just closed, which would count as lost and restart it again (owner 2026-11-30)
+		await _gate.WaitAsync();
+		try
+		{
+			_client?.Dispose();
+			_client = await EngineClient.StartAsync(_startInfo);
+		}
+		finally
+		{
+			_gate.Release();
+		}
 		var restore = _settings.DeepClone().AsObject();
 		await RequestAsync("settings", restore, QuickTimeout);
 		await RequestAsync("pcf_import", new JsonObject { ["text"] = _definitions }, QuickTimeout);
@@ -527,8 +542,23 @@ internal sealed class EngineSession : IDisposable
 		{
 			await RequestAsync("decks", _decks.DeepClone().AsObject(), QuickTimeout);
 		}
+		if (ResultTexts?.Invoke() is { } texts)
+		{
+			var array = new JsonArray(texts.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
+			await RequestAsync("restore_results", new JsonObject { ["texts"] = array }, QuickTimeout);
+		}
+		LastRestart = clock.Elapsed;
 		Restarted?.Invoke(this, reason);
 	}
+
+	// How long the last restart took, to the restored state (owner 2026-11-30)
+	public TimeSpan LastRestart { get; private set; }
+
+	// The engine's version (its ready line), "" before it starts
+	public string Version => _client?.Version ?? "";
+
+	// `:restart` (owner 2026-11-30): a new engine with the settings, definitions and $n back
+	public Task RestartNowAsync(string reason) => RestartAsync(reason);
 
 	private static List<NamedValue> NamedValues(JsonNode? node)
 	{

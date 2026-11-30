@@ -68,6 +68,38 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Assert.Equal("error", (await Session.EvalAsync("2k")).Kind);
 	}
 
+	// :restart (owner 2026-11-30): a new engine keeps settings and definitions, and answer and $n come back from History
+	[Fact]
+	public async Task RestartBringsBackDefinitionsAndResults()
+	{
+		await Session.ChangeSettingsAsync(new System.Text.Json.Nodes.JsonObject { ["precision"] = 128 });
+		await Session.EvalAsync("y=7");
+		Session.ResultTexts = () => ["10", "20"];
+		string? said = null;
+		Session.Restarted += (_, reason) => said = reason;
+		await Session.RestartNowAsync("typed :restart");
+		Assert.Equal("typed :restart", said);
+		Assert.True(Session.LastRestart > TimeSpan.Zero);
+		Assert.Matches(@"^\d+\.\d+\.\d+", Session.Version);
+		Assert.Equal(128, (int?)Session.Settings["precision"]);
+		Assert.Equal("27", (await Session.EvalAsync("y+answer")).Text);
+		Assert.Equal("17", (await Session.EvalAsync("y+$3")).Text);    // $1 is the newest (27)
+	}
+
+	// A request waiting while :restart runs takes the new engine, so there is one restart, not two (owner 2026-11-30)
+	[Fact]
+	public async Task ARequestDuringRestartDoesNotRestartAgain()
+	{
+		int restarts = 0;
+		Session.Restarted += (_, _) => restarts++;
+		var restart = Session.RestartNowAsync("typed :restart");
+		var line = Session.EvalAsync("1+2");
+		await Task.WhenAll(restart, line);
+		Assert.Equal("3", line.Result.Text);
+		Assert.Equal("3", (await Session.EvalAsync("1+2")).Text);
+		Assert.Equal(1, restarts);
+	}
+
 	// card() (owner 2026-11-24): the decks go to the engine before a line when they changed
 	[Fact]
 	public async Task CardDrawsFromTheDecksHandedOver()

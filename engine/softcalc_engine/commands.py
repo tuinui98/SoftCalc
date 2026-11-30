@@ -117,7 +117,7 @@ def whole(text):
 
 
 # The hint for ':' itself: short enough not to be cut off (the values come after a word)
-SHORT_HINT = ":deg rad grad  :dec hex bin oct  :prec  :digits  :pad  :rpn  :word  :fmt  (: alone shows them)"
+SHORT_HINT = ":deg rad grad  :dec hex bin oct  :prec  :digits  :pad  :rpn  :word  :fmt  :restart  :exit  (: alone shows them)"
 # What a word's value can be, for the hint line
 CHOICES = {PRECISION: "32 64 128 512", DECIMALS: "0 to 512, or all", WORD: "8 16 32 64",
            RPN: "on off", PAD: "on off (zeros up to the decimal places)", ANGLE: "deg rad grad",

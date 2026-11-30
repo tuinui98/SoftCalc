@@ -4,10 +4,11 @@ export type Answer = Record<string, any> & { id: number; ok: boolean; error?: st
 
 export class Engine
 {
-	private worker: Worker;
+	private worker!: Worker;
 	private waiting = new Map<number, (answer: Answer) => void>();
 	private nextId = 1;
-	readonly ready: Promise<string>;
+	ready!: Promise<string>;
+	private readonly url: string;
 	// When each start step ended, in ms on the page's clock (performance.now):
 	// "page" (the page loaded up to here), then the worker's steps
 	readonly marks: { name: string; at: number }[] = [{ name: "page", at: performance.now() }];
@@ -15,7 +16,26 @@ export class Engine
 
 	constructor(url: string)
 	{
-		this.worker = new Worker(url, { type: "module" });
+		this.url = url;
+		this.boot();
+	}
+
+	// `:restart` (owner 2026-11-30): a new worker; requests still waiting answer an error
+	restart(): Promise<string>
+	{
+		this.worker.terminate();
+		for (const resolve of this.waiting.values())
+			resolve({ id: 0, ok: false, error: "The engine was restarted" });
+		this.waiting.clear();
+		this.marks.length = 0;
+		this.marks.push({ name: "page", at: performance.now() });
+		this.boot();
+		return this.ready;
+	}
+
+	private boot()
+	{
+		this.worker = new Worker(this.url, { type: "module" });
 		let started: (version: string) => void;
 		let failed: (error: Error) => void;
 		this.ready = new Promise((resolve, reject) => { started = resolve; failed = reject; });
