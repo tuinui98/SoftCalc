@@ -121,3 +121,60 @@ sin(30)               => 0.5
   copy it to put the same settings back later.
 - While you type, the hint line lists the commands, then what a command
   takes (`:prec` shows `32 64 128 512`).
+
+### Number formats
+
+`:fmt` turns on number formats for a while, so numbers written with a
+suffix or a word read as numbers:
+
+```calc
+:fmt                  => Number formats on: words, si, bin (off after 10 min without use)
+20k/2500              => 8
+4.7u*2                => 0.0000094
+3Gi                   => 3221225472
+2.5 billion+1         => 2500000001
+1.5m*1k               => 1.5
+:fmt off              => Number formats off
+2k                    => ERROR:Unknown name 'k'
+[fmt] 1.5M/3          => 500000
+```
+
+| kind | written | value |
+|---|---|---|
+| words | `thousand` `million` `billion` `trillion` | 10^3, 10^6, 10^9, 10^12 |
+| si, up | `k` `M` (or `meg`) `G` `T` `P` | 10^3 to 10^15 |
+| si, down | `m` `u` `n` `p` `f` | 10^-3 to 10^-15 |
+| bin | `Ki` `Mi` `Gi` `Ti` | 2^10, 2^20, 2^30, 2^40 |
+
+- The three come on together. Letter case matters for the suffixes: `m`
+  is milli and `M` mega (`meg` too, as in circuit tools); words take any
+  case, with or without a space (`2.5 billion`, `2.5billion`), and only
+  in full (`bn` stays free for a name).
+- A suffix counts only right after a number, with no letter after it:
+  `3kg` is still `3*kg`, `1E3` is still an exponent, `101b` still binary.
+- `:fmt off` turns them off; `:fmt 30m` (or `:fmt 2h`) turns them on for
+  that long without use. They go off by themselves after 10 minutes in
+  which no line used one, and History says so. `:fmt` while they are on
+  says how long is left.
+- `[fmt]` in front of a line uses them for that line only.
+- History shows the line as typed, with `fmt` faint on the right; a
+  click on it brings back the line with plain numbers (`20000/2500`).
+- While they are on, the hint line shows the value of the number at the
+  caret (`2k = 2000`), and `fmt` at its right; a click or tap on that
+  turns them off.
+
+### Restart and exit
+
+- `:restart` starts a new engine, as if SoftCalc were opened again: the
+  settings, variables and functions come back, and so do `answer` and
+  `$1`, `$2`... from History; number formats go off. History says
+  `(engine restarted)` with how long it took. Use it when a calculation
+  seems stuck or the engine misbehaves.
+<!-- desktop -->
+- `:exit` or `:quit` closes SoftCalc, as the window's close button does
+  (everything is saved as usual).
+<!-- /desktop -->
+<!-- web -->
+- `:exit` or `:quit` closes the Android app. A browser tab cannot be
+  closed this way: History says to close the tab.
+<!-- /web -->
