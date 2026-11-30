@@ -924,6 +924,12 @@ ends 1:1, the drag insert line is visible enough on dark.
       with a faint mark, and keeps the expanded line to work out again.
       A suffix only right after a number (no space; words may take one);
       `1E3` stays an exponent (no exa), `101b` stays binary.
+      Decided (owner 2026-11-30): `m` milli, `M` or `meg` mega (as SPICE);
+      `:fmt` turns the pack on (on already: says so and the time left),
+      `:fmt off`, `:fmt 30m` the time, `:fmt thai` adds one; off after 10
+      minutes without use by default; words with or without a space
+      (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
+      stay free for names).
 - [x] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
