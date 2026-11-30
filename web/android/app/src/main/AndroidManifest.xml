@@ -24,6 +24,16 @@
 
         </activity>
 
+        <!-- Exact timers and alarms (ExactAlarmsPlugin, owner 2026-11-30): due, and set again after a reboot or an update -->
+        <receiver
+            android:name=".ExactAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

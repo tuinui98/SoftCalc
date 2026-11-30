@@ -116,3 +116,23 @@ def test_hints():
 def test_star_lists_all_three(line, kind):
     """Owner 2026-11-28: * after any of them lists the stopwatch, timers and alarms together."""
     assert action(line)[0] == {"kind": kind, "do": "list"}
+
+
+@pytest.mark.parametrize("line, name", [
+    (":timer 5m exact", None), (':timer 5m "tea" exact', "tea"), (':timer 5m exact "tea"', "tea"),
+    (":alarm 14:30 EXACT", None), (":timer 0:05*3 exact", None),
+])
+def test_exact(line, name):
+    """Owner 2026-11-30: the word exact last; the Android app rings it on the second."""
+    found, said = action(line)
+    assert found["exact"] is True and found["name"] == name and ", exact" in said
+
+
+def test_not_exact_by_default():
+    assert action(":timer 5m")[0]["exact"] is False
+
+
+@pytest.mark.parametrize("line", [":timer exact", ":alarm off exact", ':timer "tea" exact'])
+def test_exact_needs_a_time(line):
+    with pytest.raises(CalcError, match="exact"):
+        action(line)

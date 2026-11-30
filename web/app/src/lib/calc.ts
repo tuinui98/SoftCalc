@@ -636,8 +636,11 @@ export class Calculator
 			if (kind === "alarm")
 				seconds = clocks.secondsTo(action.at, seconds, now);    // on the second it names
 			const { countdown, changed } = clocks.add(this.timers, kind as Countdown["kind"], label, name, seconds, now);
-			// the app: leave to notify, and ringing on time (owner 2026-11-29); a failure shows in History
-			void countdownSet().catch(error => this.notifyProblem(String(error)));
+			countdown.exact = action.exact === true;    // `exact` (owner 2026-11-30): the app rings it on the second
+			// the app: leave to notify, and ringing on time (owner 2026-11-29); a failure shows in History.
+			// Then the countdowns go to Android again: the setting may have been turned on meanwhile
+			void countdownSet(undefined, countdown.exact).then(() => this.syncNotifications(),
+				error => this.notifyProblem(String(error)));
 			if (changed)    // a name in use: that one's time is set again (owner 2026-11-28)
 			{
 				const due = clocks.at(countdown.due, kind === "alarm");

@@ -83,6 +83,7 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 | `:timer 5m` | a timer: `90s`, `1h30m`, `1.5m`, `0:05:00`, or a sum such as `0:05*3` or `now+0:15` |
 | `:alarm 14:30` | an alarm at the next 14:30; `30.11.2026 7:00`, `today+1+7:00`, `now+0:15` |
 | `"name"` after either | names it; a name in use sets that one's time again |
+| `exact` last | the Android app rings it on the second (`:timer 5m "tea" exact`); elsewhere it rings as always |
 | `:timer`, `:alarm` | what is left of each |
 | `:timer off`, `:alarm off "call"` | cancels all, or the one named |
 | `*` after any of them | lists what is going: the stopwatch, every timer and alarm |
@@ -116,7 +117,16 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
   Android 12 and later need **Alarms & reminders** turned on for
   SoftCalc; the app offers to open that setting, and after **Cancel**
   does not ask again until it is next started (Settings > Apps >
-  SoftCalc > Alarms & reminders turns it on later). If one shows only
+  SoftCalc > Alarms & reminders turns it on later).
+- An **exact** one (`exact` after the line, or the **Exact** box beside
+  Start) is handed to Android as an alarm clock is: it rings within a
+  second or so also with the screen off and the app closed, where a
+  plain one may come some seconds late. While one is set, Android shows
+  the alarm icon in the status bar, and the lists and its countdown page
+  show ⏰. It needs Alarms & reminders: setting one while that is off
+  offers the setting every time, and until it is on the exact one rings
+  as a plain one. Exact ones are set again after the phone restarts.
+- If one shows only
   when the app is opened again, the phone holds it back: allow it in
   Settings > Apps > SoftCalc > Notifications (the **Timers and alarms**
   category, also during Do not disturb), and on phones that stop apps
@@ -140,6 +150,10 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
   Reset; the laps and pauses of this run, or of the last one.
 - **Timer** and **Alarm**: a field for the length or time and one for a
   name, Start, and the list with time left; Cancel (✕) takes one off.
+<!-- web -->
+  In the Android app, **Exact** beside Start makes the next ones exact;
+  each tab keeps its last choice.
+<!-- /web -->
 - **Sound when done**: once, repeat or off; **Quiet** stops a sound.
 
 ### A countdown page

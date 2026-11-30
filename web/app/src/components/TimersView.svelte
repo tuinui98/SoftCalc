@@ -10,6 +10,7 @@
 	import type { Calculator } from "../lib/calc";
 	import * as clocks from "../lib/timers";
 	import type { Countdown } from "../lib/timers";
+	import { inApp } from "../lib/files";
 
 	let { calc, sounding, onquiet, onclose }: {
 		calc: Calculator;
@@ -51,7 +52,8 @@
 		if (text.length === 0)
 			return;
 		const named = name.trim().length > 0 ? ` "${name.trim().replaceAll("\"", "")}"` : "";
-		await calc.runTimerLine(`:${tab} ${text}${named}`);
+		const exact = inApp() && (tab === "alarm" ? calc.timers.alarmExact : calc.timers.timerExact) ? " exact" : "";
+		await calc.runTimerLine(`:${tab} ${text}${named}${exact}`);
 		entry = "";
 		name = "";
 		version++;
@@ -60,6 +62,23 @@
 	function cancel(countdown: Countdown)
 	{
 		calc.cancelCountdown(countdown);
+		version++;
+	}
+
+	// owner 2026-11-30: the Exact check box keeps its last choice, per tab; the Android app only
+	function exactOn(): boolean
+	{
+		void version;    // a choice changes calc.timers in place
+		return tab === "alarm" ? calc.timers.alarmExact : calc.timers.timerExact;
+	}
+
+	function setExact(on: boolean)
+	{
+		if (tab === "alarm")
+			calc.timers.alarmExact = on;
+		else
+			calc.timers.timerExact = on;
+		calc.saveTimers();
 		version++;
 	}
 
@@ -204,7 +223,7 @@
 			<div class="cd" class:last10={left > 0 && left <= 10} class:done={left <= 0 && !dismissed}>
 				<div class="cd-head">
 					<!-- version: Change time changes the countdown in place (owner 2026-11-29) -->
-					<span class="cd-name"><b>{c.kind === "alarm" ? "Alarm" : "Timer"}:</b> {(void version, c.name ?? c.label)}</span>
+					<span class="cd-name"><b>{c.kind === "alarm" ? "Alarm" : "Timer"}:</b> {(void version, c.name ?? c.label)}{c.exact && inApp() ? " ⏰" : ""}</span>
 					<span class="cd-now">{clocks.stamp(now)}</span>
 				</div>
 				<div class="dash">
@@ -309,20 +328,25 @@
 					onkeydown={event => { if (event.key === "Enter") void startOne(); }} />
 				<input class="short" bind:value={name} placeholder="name" autocomplete="off" />
 				<button class="main" onclick={startOne}>Start</button>
+				{#if inApp()}
+					<label class="exact" title="Ring on the second, with the screen off too (Android shows the alarm icon while it is set)">
+						<input type="checkbox" checked={exactOn()}
+							onchange={event => setExact(event.currentTarget.checked)} /> Exact</label>
+				{/if}
 			</div>
 			<table class="list">
 				<thead><tr><th>Name</th><th>Left</th><th>{tab === "alarm" ? "At" : "Done at"}</th><th></th></tr></thead>
 				<tbody>
 					{#each list as countdown (countdown)}
 						<tr class="item" onclick={() => openPage(countdown)}>
-							<td>{countdown.name ?? countdown.label}</td><td>{clocks.left(countdown, now)}</td>
+							<td>{countdown.exact && inApp() ? "⏰ " : ""}{countdown.name ?? countdown.label}</td><td>{clocks.left(countdown, now)}</td>
 							<td>{clocks.at(countdown.due, tab === "alarm")}</td>
 							<td><button class="cancel" onclick={event => { event.stopPropagation(); cancel(countdown); }} aria-label="Cancel">✕</button></td>
 						</tr>
 					{/each}
 				</tbody>
 			</table>
-			<p class="note">Tap one for its countdown. In Input: {tab === "alarm" ? ":alarm 14:30 \"name\", :alarm off" : ":timer 5m \"name\", :timer off"}</p>
+			<p class="note">Tap one for its countdown. In Input: {tab === "alarm" ? ":alarm 14:30 \"name\", :alarm off" : ":timer 5m \"name\", :timer off"}{inApp() ? "; exact after it rings on the second" : ""}</p>
 		{/if}
 	</div>
 
@@ -373,6 +397,8 @@
 		background: none; color: var(--ink); font: inherit; font-size: 15px;
 	}
 	.add input.short { flex: 0 0 90px; }
+	.add .exact { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--faint); font-size: 14px; }
+	.add .exact input { flex: none; width: auto; height: auto; padding: 0; }
 	.list { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 	.list th { text-align: left; color: var(--faint); font-weight: normal; font-size: 13px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 	.list td { padding: 6px; border-bottom: 1px solid var(--line); }
