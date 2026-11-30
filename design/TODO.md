@@ -942,13 +942,15 @@ ends 1:1, the drag insert line is visible enough on dark.
       (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
       stay free for names).
 - [ ] Commands typed in Input (owner 2026-11-30): one that **closes the
-      program** (exit) and one that **restarts the engine**. To decide:
-      the words (`:exit` / `:quit`, `:restart`), whether exit asks first
-      or saves as the close button does, what they do on the web and the
-      APK (exit: close the app on Android, nothing or a reload in a
-      browser; restart: a new Pyodide worker), and what restart keeps
-      (settings and definitions come back as after a crash restart;
-      `answer`, `$n` and `:fmt` do not).
+      program** (exit) and one that **restarts the engine**. Decided
+      (owner 2026-11-30): `:exit` and `:quit` both, `:restart`; exit asks
+      nothing and closes as the close button does (saves as usual);
+      Android: exit closes the app, a browser: nothing or a reload;
+      restart on the web/APK: a new Pyodide worker. Restart brings back
+      the settings and definitions, and `answer` and `$n` from History
+      (restore_results, as at a start); `:fmt` ends. Also: the restart
+      after a crash does not rebuild `$n` from History now
+      (EngineSession.RestartAsync): do the same there.
 - [x] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
