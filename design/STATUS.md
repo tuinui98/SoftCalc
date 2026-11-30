@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-11-29: version 1.13.0 released (Compound Interest units, Goal mode and Copy for Excel; countdown decimals; windows keep their size; APK notifications for timers and alarms). Everything below is committed on `main` and
+Updated 2026-12-01: version 1.14.0 released (number formats typed in Input, :exit and :restart, exact APK timers and alarms, Timers list edit). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
@@ -208,6 +208,18 @@ Input says how long each line took ("Took 0.23 s", "Working... 1.4 s").
 Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
+
+Version 1.14.0 (2026-12-01): number formats typed in Input (`:fmt`,
+`[fmt]`; engine number_formats.py, protocol `formats`, the hint line's
+`fmt` mark). `:exit`, `:quit`, `:restart` read by the UI before the
+engine (AppCommands); a restart, typed or after a crash, rebuilds
+`answer` and `$n` from History, and the desktop's hint line says when
+the engine is ready. The APK rings `exact` timers and alarms on the
+second (ExactAlarmsPlugin, ExactAlarmReceiver; AlarmManager
+.setAlarmClock), waits for the leave to notify before scheduling, and
+no longer opens Alarms & reminders on its own. The Timers window opens
+on the tab that matters; ✎ and ✕ on each list row. Countdown page
+Set/Ends redraw on the web. Help 05, 08.
 
 Version 1.13.0 (2026-11-29): Compound Interest takes the rate per day,
 week, month or year and the length in any of them (weekly too); a Goal
