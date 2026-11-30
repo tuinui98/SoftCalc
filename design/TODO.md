@@ -901,9 +901,12 @@ ends 1:1, the drag insert line is visible enough on dark.
       apps) would ring on the second but shows the alarm icon in the
       status bar while one is set; a small Capacitor plugin of our own.
       Decided (owner 2026-11-30): optional, per timer or alarm. Default
-      as now; a word after the line turns it on (`:timer 5m exact`,
-      word to confirm), and a check box beside Start on the Timer and
-      Alarm tabs. Work: a small Capacitor plugin in the app module
+      as now; the word `exact` after the line turns it on (`:timer 5m
+      exact`, `:timer 5m "tea" exact`), and a check box beside Start on
+      the Timer and Alarm tabs that keeps its last choice (per tab). An
+      exact one shows ⏰ in the lists and on its countdown page. Asking
+      for exact while Alarms & reminders is off always offers the
+      setting, even after a Cancel this run. Work: a small Capacitor plugin in the app module
       (AlarmManager.setAlarmClock, a receiver that posts on the Timers
       and alarms channel, rescheduling after a reboot from a saved
       list), alerts.ts sends exact ones there; the engine's action
