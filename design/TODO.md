@@ -914,7 +914,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       Also noted: the iQOO held notifications until the app was opened
       until the owner allowed the app's notification categories (also
       during Do not disturb), though DND was not on.
-- [ ] Bug (owner 2026-11-29): countdown page, after Change time... with a
+- [x] Fixed 2026-11-30 (6497f22): Bug (owner 2026-11-29): countdown page, after Change time... with a
       new value, the info lines **Set** and **Ends** keep the old values;
       a big number showing Ends follows correctly. Web/APK only (owner:
       the desktop is right); closing the page and opening it again draws
