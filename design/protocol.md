@@ -57,6 +57,14 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
   may be a calculation (`:timer 0:05*3`, `:alarm now+0:15`); `seconds` is
   from the engine's now, so the UI adds it to its own clock. No `$n`, no
   answer; the stopwatch's message is a stand-in the UI replaces.
+- Number formats (owner 2026-11-30, `number_formats.py`): `:fmt` turns
+  them on (`20k`, `4.7u`, `3Gi`, `2.5 billion`), `:fmt off`, `:fmt 30m`;
+  `[fmt] 20k/2500` for one line. A line read with them answers `input` =
+  the line with plain numbers (`20000/2500`), `display_input` = the line
+  as typed, and `note` starting `fmt` (the faint mark). Every `eval`
+  reply carries `formats`: `{"on": ["words", "si", "bin"] | [],
+  "minutes": 10, "left": 599.8, "ended": false}`; `left` is seconds until
+  they go off without use, `ended` that they went off before this line.
 - `display_input` is the History expression line (extensions.md E10);
   `input` is what to put back in the Input box when the line is
   clicked; `text` is the result line (`ERROR:...` for errors).
@@ -67,6 +75,11 @@ the `eval` reply with `input` = the value (a click in History brings back
 a line that calculates) and `display_input` = `Lap 2, total 0:01:23.4`.
 The stopwatch's measure (owner 2026-11-28): `value` is evaluated and
 kept as `answer` and `$n`, as a typed line is.
+
+### `formats`
+`{}` or `{"off": true}` -> the `formats` object of `eval`. The UI asks
+when its own count of `left` runs out (`ended` true: say so in History)
+and sends `off` for a click on the hint line's mark.
 
 ### `clear_history`
 `{}` -> `{}`. Forgets `$n` results; `answer` survives.
