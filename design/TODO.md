@@ -941,6 +941,14 @@ ends 1:1, the drag insert line is visible enough on dark.
       minutes without use by default; words with or without a space
       (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
       stay free for names).
+- [ ] Commands typed in Input (owner 2026-11-30): one that **closes the
+      program** (exit) and one that **restarts the engine**. To decide:
+      the words (`:exit` / `:quit`, `:restart`), whether exit asks first
+      or saves as the close button does, what they do on the web and the
+      APK (exit: close the app on Android, nothing or a reload in a
+      browser; restart: a new Pyodide worker), and what restart keeps
+      (settings and definitions come back as after a crash restart;
+      `answer`, `$n` and `:fmt` do not).
 - [x] The web/APK build has no third-party notices list (Pyodide,
       mpmath, Svelte, Capacitor and its plugins); the desktop has
       THIRD-PARTY-NOTICES.txt (noticed 2026-11-29).
