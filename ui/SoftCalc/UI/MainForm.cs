@@ -98,6 +98,7 @@ internal sealed partial class MainForm : Form
 			.Where(entry => entry.Kind != "notice")
 			.Select(entry => entry.Input)
 			.ToList());
+		_session.ResultTexts = () => _history.Entries.Where(entry => entry.Kind == "result").Select(entry => entry.Text).ToList();
 		_session.Restarted += (_, reason) => { AddNotice("(engine restarted)", reason); ShowFormats(null); };
 		_session.DefinitionsChanged += (_, text) => OnDefinitionsChanged(text);
 		_rates = new RatesSource(folder.RatesPath);
@@ -973,6 +974,16 @@ internal sealed partial class MainForm : Form
 			{
 				HelpWindow.OpenAt(HelpFind.Query(_input.Text), this);
 				_input.Clear();
+				return;
+			}
+			// :exit / :quit closes as the close button does, :restart starts a new engine (owner 2026-11-30)
+			if (AppCommands.Of(_input.Text) is { } command)
+			{
+				_input.Clear();
+				if (command == AppCommands.Exit)
+					BeginInvoke(Close);    // after this handler is done with Input
+				else
+					await _session.RestartNowAsync("typed :restart");
 				return;
 			}
 			string? lastInput = _history.Entries.LastOrDefault(entry => entry.Kind != "notice")?.Input;

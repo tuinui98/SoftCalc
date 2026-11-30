@@ -37,6 +37,14 @@ export interface EngineLike
 	readonly marks?: { name: string; at: number }[];
 	onstep?: ((name: string) => void) | null;   // called as each start step ends
 	send(op: string, args?: Record<string, unknown>): Promise<Answer>;
+	restart?(): Promise<string>;    // `:restart`: a new engine (engine.ts)
+}
+
+// `:exit`, `:quit`, `:restart` (owner 2026-11-30): read before the engine, as the desktop's AppCommands
+export function appCommand(text: string): "exit" | "restart" | null
+{
+	const match = /^\s*:\s*(exit|quit|restart)\s*$/i.exec(text);
+	return !match ? null : match[1].toLowerCase() === "restart" ? "restart" : "exit";
 }
 
 // The status line while the engine loads, by the step just done
@@ -130,6 +138,7 @@ export class Calculator
 	catalog: Catalog = { functions: {}, conversions: {} };
 	version = "";    // the engine's, which is SoftCalc's (About)
 	onhelp?: (query: string) => void;    // ?word in Input (owner 2026-11-26): the app opens Help
+	onexit?: () => boolean;    // `:exit` (owner 2026-11-30): the Android app closes; false in a browser
 	ondone?: (countdown: Countdown, late: boolean) => void;    // a timer or alarm is done: the app sounds it
 	timers: TimerState = clocks.newTimers();    // stopwatch, timers, alarms (owner 2026-11-28; timers.ts)
 	private timersCaughtUp = false;
@@ -213,13 +222,20 @@ export class Calculator
 		this.changed();
 		const version = await this.engine.ready;
 		const wanted = { angle: "deg", ...pick(saved.settings, ["precision", "angle", "base", "rpn", "decimals", "pad_zeros", "word_size"]) };
-		this.settings = settingsOf(await this.engine.send("settings", wanted));
+		await this.fillEngine(wanted, saved.definitions, saved.entries);
+		return version;
+	}
+
+	// The saved state into a new engine: at the start, and after `:restart`
+	private async fillEngine(settings: Record<string, unknown>, definitions: string, entries: Entry[])
+	{
+		this.settings = settingsOf(await this.engine.send("settings", settings));
 		// Kept rates and prices go in first; they are fetched only when a line needs newer ones
 		await this.engine.send("set_rates", { ...await this.rates.loadKept() });
 		await this.engine.send("set_prices", { ...await this.prices.loadKept() });
-		if (saved.definitions.trim().length > 0)
+		if (definitions.trim().length > 0)
 		{
-			const imported = await this.engine.send("pcf_import", { text: saved.definitions });
+			const imported = await this.engine.send("pcf_import", { text: definitions });
 			const skipped = (imported.skipped ?? []) as unknown[];
 			if (skipped.length > 0)
 			{
@@ -227,7 +243,7 @@ export class Calculator
 					text: `${skipped.length} line(s)` });
 			}
 		}
-		const results = saved.entries.filter(entry => entry.kind === "result").map(entry => entry.text);
+		const results = entries.filter(entry => entry.kind === "result").map(entry => entry.text);
 		if (results.length > 0)
 		{
 			await this.engine.send("restore_results", { texts: results });
@@ -235,7 +251,36 @@ export class Calculator
 		await this.sendDecks();
 		await this.refreshDefinitions();
 		this.catalog = (await this.engine.send("catalog")) as unknown as Catalog;
-		return version;
+	}
+
+	// `:restart` (owner 2026-11-30): a new engine with the settings, definitions, answer and $n back
+	async restartEngine()
+	{
+		if (!this.engine.restart)
+		{
+			return;
+		}
+		const exported = await this.engine.send("pcf_export");
+		const definitions = exported.ok ? String(exported.text ?? "") : (await this.store.load()).definitions;
+		this.ready = false;
+		this.status = "Restarting the engine...";
+		this.changed();
+		try
+		{
+			const version = await this.engine.restart();
+			this.decksSent = "";
+			await this.fillEngine({ ...this.settings }, definitions, this.entries);
+			this.showFormats(undefined);
+			this.formatsOn = false;
+			this.ready = true;
+			this.status = `Engine ${version} restarted`;
+			this.notice("(engine restarted)", "typed :restart");
+		}
+		catch (error)
+		{
+			this.status = "Engine failed to load: " + (error instanceof Error ? error.message : String(error));
+		}
+		this.changed();
 	}
 
 	// Variables show in the current precision and base, so this follows settings too
@@ -486,6 +531,23 @@ export class Calculator
 		{
 			this.setText("");
 			this.onhelp?.(helpQuery(line));
+			this.notify();
+			return;
+		}
+		// :exit / :quit, :restart (owner 2026-11-30): never sent to the engine
+		const command = appCommand(line);
+		if (command)
+		{
+			this.setText("");
+			if (command === "restart")
+			{
+				await this.restartEngine();
+			}
+			else if (!this.onexit?.())
+			{
+				this.notice(":exit", "closes the Android app; in a browser, close the tab");
+				this.changed();
+			}
 			this.notify();
 			return;
 		}

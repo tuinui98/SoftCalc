@@ -35,6 +35,14 @@
 	// svelte-ignore state_referenced_locally
 	const calc = new Calculator(engine, store);
 	// ?word in Input opens Help at it; a bare ? opens Help (owner 2026-11-26)
+	// :exit (owner 2026-11-30): the Android app closes as a second Back closes it; a browser tab stays
+	calc.onexit = () =>
+	{
+		if (!inApp())
+			return false;
+		void import("@capacitor/app").then(({ App: Native }) => Native.exitApp());
+		return true;
+	};
 	calc.onhelp = query =>
 	{
 		helpQuery = query.length > 0 ? query : null;

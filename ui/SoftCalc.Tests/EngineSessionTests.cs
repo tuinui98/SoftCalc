@@ -68,6 +68,22 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Assert.Equal("error", (await Session.EvalAsync("2k")).Kind);
 	}
 
+	// :restart (owner 2026-11-30): a new engine keeps settings and definitions, and answer and $n come back from History
+	[Fact]
+	public async Task RestartBringsBackDefinitionsAndResults()
+	{
+		await Session.ChangeSettingsAsync(new System.Text.Json.Nodes.JsonObject { ["precision"] = 128 });
+		await Session.EvalAsync("y=7");
+		Session.ResultTexts = () => ["10", "20"];
+		string? said = null;
+		Session.Restarted += (_, reason) => said = reason;
+		await Session.RestartNowAsync("typed :restart");
+		Assert.Equal("typed :restart", said);
+		Assert.Equal(128, (int?)Session.Settings["precision"]);
+		Assert.Equal("27", (await Session.EvalAsync("y+answer")).Text);
+		Assert.Equal("17", (await Session.EvalAsync("y+$3")).Text);    // $1 is the newest (27)
+	}
+
 	// card() (owner 2026-11-24): the decks go to the engine before a line when they changed
 	[Fact]
 	public async Task CardDrawsFromTheDecksHandedOver()

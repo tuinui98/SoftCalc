@@ -3,7 +3,8 @@
 // Wraps EngineClient with the operations the UI needs. If the engine
 // dies or stops answering, the session starts a new one and restores
 // the settings and user definitions (from the last pcf_export), then
-// raises Restarted. `answer` and $n do not survive a restart. Currency
+// rebuilds answer and $n from History (ResultTexts), and raises Restarted.
+// `:restart` in Input asks for one (RestartNowAsync, owner 2026-11-30). Currency
 // rates come from RatesProvider when the engine asks for them (M8).
 
 using System.Diagnostics;
@@ -85,6 +86,9 @@ internal sealed class EngineSession : IDisposable
 	private JsonObject? _decks;
 
 	public event EventHandler<string>? Restarted;
+
+	// History's result texts, oldest first: answer and $n come back from them after a restart
+	public Func<IEnumerable<string>>? ResultTexts { get; set; }
 
 	// Raised with the full definitions text after it changed (definition, delete, import)
 	public event EventHandler<string>? DefinitionsChanged;
@@ -527,8 +531,16 @@ internal sealed class EngineSession : IDisposable
 		{
 			await RequestAsync("decks", _decks.DeepClone().AsObject(), QuickTimeout);
 		}
+		if (ResultTexts?.Invoke() is { } texts)
+		{
+			var array = new JsonArray(texts.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
+			await RequestAsync("restore_results", new JsonObject { ["texts"] = array }, QuickTimeout);
+		}
 		Restarted?.Invoke(this, reason);
 	}
+
+	// `:restart` (owner 2026-11-30): a new engine with the settings, definitions and $n back
+	public Task RestartNowAsync(string reason) => RestartAsync(reason);
 
 	private static List<NamedValue> NamedValues(JsonNode? node)
 	{
