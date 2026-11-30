@@ -922,7 +922,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       place, and unlike the big numbers they do not read the ticking
       clock, so they do not redraw (as the captions before b020e1f):
       read `version` there too, and bump it after Change time.
-- [ ] Plan (owner 2026-11-30, to finish deciding): **number formats typed
+- [x] Built 2026-11-30 (branch input-number-formats; help still to write once the owner has tried it all; thai/lakh/pct later): **number formats typed
       in Input** (`:fmt`), so `20k`, `4.7u`, `2.5 billion`, `3 GiB`-style
       numbers read as numbers only while a format is on (`2k` is 2*k
       otherwise). One pack, on together: **words** (thousand, million,
