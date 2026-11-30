@@ -14,7 +14,23 @@ namespace SoftCalc.Engine;
 
 // SettingsChanged: a `:` line changed the settings (owner 2026-11-26); Settings already holds them
 internal sealed record EvalReply(string Kind, string Input, string DisplayInput, string Text, string Note = "",
-	bool SettingsChanged = false, JsonObject? Timer = null);    // Timer: a :sw/:timer/:alarm line's action (engine timers.py)
+	bool SettingsChanged = false, JsonObject? Timer = null,    // Timer: a :sw/:timer/:alarm line's action (engine timers.py)
+	FormatsState? Formats = null);
+
+// The number formats (`:fmt`, owner 2026-11-30, engine number_formats.py): those on (none: off),
+// the minutes without use before they go off, the seconds left, and whether they just went off
+internal sealed record FormatsState(IReadOnlyList<string> On, int Minutes, double Left, bool Ended)
+{
+	public bool IsOn => On.Count > 0;
+
+	public static FormatsState? From(JsonNode? node)
+	{
+		if (node is not JsonObject state)
+			return null;
+		var on = (state["on"] as JsonArray)?.Select(item => (string?)item ?? "").ToList() ?? [];
+		return new FormatsState(on, (int?)state["minutes"] ?? 10, (double?)state["left"] ?? 0, (bool?)state["ended"] == true);
+	}
+}
 
 internal sealed record NamedValue(string Name, string Value);
 
@@ -138,7 +154,7 @@ internal sealed class EngineSession : IDisposable
 		var result = new EvalReply(
 			(string?)reply["kind"] ?? "error", (string?)reply["input"] ?? input,
 			(string?)reply["display_input"] ?? input, (string?)reply["text"] ?? "", (string?)reply["note"] ?? "",
-			reply["settings"] is JsonObject, reply["timer"]?.DeepClone() as JsonObject);
+			reply["settings"] is JsonObject, reply["timer"]?.DeepClone() as JsonObject, FormatsState.From(reply["formats"]));
 		if (reply["settings"] is JsonObject changed)
 		{
 			foreach (var (key, value) in changed)
@@ -221,6 +237,13 @@ internal sealed class EngineSession : IDisposable
 	}
 
 	public JsonObject Settings => _settings;
+
+	// The number formats' state (protocol `formats`); off: turn them off
+	public async Task<FormatsState?> FormatsAsync(bool off)
+	{
+		var reply = await GuardedAsync("formats", off ? new JsonObject { ["off"] = true } : null);
+		return FormatsState.From(reply);
+	}
 
 	public async Task ClearHistoryAsync()
 	{

@@ -98,7 +98,7 @@ internal sealed partial class MainForm : Form
 			.Where(entry => entry.Kind != "notice")
 			.Select(entry => entry.Input)
 			.ToList());
-		_session.Restarted += (_, reason) => AddNotice("(engine restarted)", reason);
+		_session.Restarted += (_, reason) => { AddNotice("(engine restarted)", reason); ShowFormats(null); };
 		_session.DefinitionsChanged += (_, text) => OnDefinitionsChanged(text);
 		_rates = new RatesSource(folder.RatesPath);
 		_session.RatesProvider = FetchRatesAsync;
@@ -122,6 +122,7 @@ internal sealed partial class MainForm : Form
 		BuildLayout();
 		BuildMenus();
 		InitTimers();
+		InitFormats();
 		_ribbonLayout = _prefs.Ribbon != null ? RibbonLayout.Clone(_prefs.Ribbon) : RibbonLayout.Default();
 		RebuildRibbon();
 		_history.EntryClicked += (_, entry) => RecallEntry(entry);
@@ -982,6 +983,7 @@ internal sealed partial class MainForm : Form
 			}
 			var reply = await _session.EvalAsync(line);
 			_lineTime = LineTime.Took(clock.Elapsed);
+			ShowFormats(reply.Formats);    // :fmt (MainForm.Formats.cs)
 			if (reply.Kind == "empty")
 			{
 				return;

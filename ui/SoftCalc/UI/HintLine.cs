@@ -6,7 +6,8 @@
 // text itself: from the top, word-wrapped into as many lines as it is
 // tall, the last one cut with "...". A running stopwatch, timer or alarm
 // shows at the right of the first line (Readout, owner 2026-11-28); a click
-// on it raises ReadoutClick.
+// on it raises ReadoutClick. The number formats' mark (`fmt`, owner
+// 2026-11-30) shows left of it; a click on it raises BadgeClick.
 
 namespace SoftCalc.UI;
 
@@ -22,8 +23,25 @@ internal sealed class HintLine : Control
 
 	private string _readout = "";
 	private Rectangle _readoutArea;
+	private string _badge = "";
+	private Rectangle _badgeArea;
 
 	public event EventHandler? ReadoutClick;
+	public event EventHandler? BadgeClick;
+
+	[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+	public string Badge
+	{
+		get => _badge;
+		set
+		{
+			if (value != _badge)
+			{
+				_badge = value;
+				Invalidate();
+			}
+		}
+	}
 
 	[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
 	public string Readout
@@ -48,7 +66,8 @@ internal sealed class HintLine : Control
 	protected override void OnMouseMove(MouseEventArgs e)
 	{
 		base.OnMouseMove(e);
-		Cursor = _readout.Length > 0 && _readoutArea.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+		bool over = (_readout.Length > 0 && _readoutArea.Contains(e.Location)) || (_badge.Length > 0 && _badgeArea.Contains(e.Location));
+		Cursor = over ? Cursors.Hand : Cursors.Default;
 	}
 
 	protected override void OnMouseClick(MouseEventArgs e)
@@ -57,6 +76,10 @@ internal sealed class HintLine : Control
 		if (_readout.Length > 0 && _readoutArea.Contains(e.Location))
 		{
 			ReadoutClick?.Invoke(this, EventArgs.Empty);
+		}
+		else if (_badge.Length > 0 && _badgeArea.Contains(e.Location))
+		{
+			BadgeClick?.Invoke(this, EventArgs.Empty);
 		}
 	}
 
@@ -72,6 +95,15 @@ internal sealed class HintLine : Control
 			_readoutArea = new Rectangle(area.Right - size.Width, area.Top, size.Width, size.Height);
 			TextRenderer.DrawText(e.Graphics, _readout, Font, _readoutArea, ForeColor, flags);
 			area.Width = Math.Max(0, area.Width - size.Width - Font.Height);    // the hint stops short of it
+		}
+		_badgeArea = Rectangle.Empty;
+		if (_badge.Length > 0)
+		{
+			var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+			var size = TextRenderer.MeasureText(e.Graphics, _badge, Font, Size.Empty, flags);
+			_badgeArea = new Rectangle(area.Right - size.Width, area.Top, size.Width, size.Height);
+			TextRenderer.DrawText(e.Graphics, _badge, Font, _badgeArea, ForeColor, flags);
+			area.Width = Math.Max(0, area.Width - size.Width - Font.Height);
 		}
 		TextRenderer.DrawText(e.Graphics, Text, Font, area, ForeColor,
 			TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis
