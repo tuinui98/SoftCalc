@@ -97,7 +97,7 @@ internal sealed class GraphWindow : Form
 
 	private MenuStrip BuildMenu()
 	{
-		var menu = new MenuStrip();
+		var menu = new ClickThroughMenu();
 		var file = new ToolStripMenuItem("&File");
 		file.DropDownItems.Add(new ToolStripMenuItem("&Save as bitmap...", null, (_, _) => SaveBitmap()));
 		var view = new ToolStripMenuItem("&View");
