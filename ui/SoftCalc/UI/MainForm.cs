@@ -50,7 +50,7 @@ internal sealed partial class MainForm : Form
 	private readonly SplitContainer _sidebar = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal };
 	private GroupBox _graphBox = null!, _variablesBox = null!;
 	private readonly InputRecall _recall;
-	private readonly MenuStrip _menu = new();
+	private readonly MenuStrip _menu = new ClickThroughMenu();
 	private readonly ToolStripMenuItem _functionsMenu = new("F&unctions");
 	private bool _functionsFromKeypad;    // Functions opened by the keypad's func key: a pick wraps the selection
 	private readonly ToolStripMenuItem _conversionsMenu = new("&Conversions");

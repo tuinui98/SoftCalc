@@ -320,7 +320,7 @@ internal sealed class Ribbon : FlowLayoutPanel
 
 	private Control Group(string caption, int columns, ToolStripItem[] items)
 	{
-		var strip = new ToolStrip
+		var strip = new ClickThroughStrip
 		{
 			GripStyle = ToolStripGripStyle.Hidden, LayoutStyle = ToolStripLayoutStyle.Table, Dock = DockStyle.None,
 			AutoSize = true, BackColor = SystemColors.Control, RenderMode = ToolStripRenderMode.System,

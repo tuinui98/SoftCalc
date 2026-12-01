@@ -65,7 +65,7 @@ internal sealed class GraphGallery : Form
 			_examples.Add(example);
 		}
 		_list.DrawItem += DrawTile;
-		var kinds = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
+		var kinds = new ClickThroughStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
 		kinds.Items.AddRange(new ToolStripItem[] { _functionsButton, _equationsButton });
 		_functionsButton.Click += (_, _) => ShowKind(equations: false);
 		_equationsButton.Click += (_, _) => ShowKind(equations: true);

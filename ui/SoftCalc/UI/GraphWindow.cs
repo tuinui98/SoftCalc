@@ -97,7 +97,7 @@ internal sealed class GraphWindow : Form
 
 	private MenuStrip BuildMenu()
 	{
-		var menu = new MenuStrip();
+		var menu = new ClickThroughMenu();
 		var file = new ToolStripMenuItem("&File");
 		file.DropDownItems.Add(new ToolStripMenuItem("&Save as bitmap...", null, (_, _) => SaveBitmap()));
 		var view = new ToolStripMenuItem("&View");
@@ -127,7 +127,7 @@ internal sealed class GraphWindow : Form
 	// Buttons for the View menu's commands (owner 2026-11-07)
 	private ToolStrip BuildToolbar()
 	{
-		var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(4, 2, 4, 2) };
+		var bar = new ClickThroughStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(4, 2, 4, 2) };
 		_xyButton.Click += (_, _) => SetMode(GraphMode.XY);
 		_polarButton.Click += (_, _) => SetMode(GraphMode.Polar);
 		_gridButton.Click += (_, _) =>
