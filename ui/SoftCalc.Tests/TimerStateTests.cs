@@ -153,7 +153,8 @@ public class TimerStateTests
 		var run = state.LastRun!;
 		Assert.Equal((50.0, 2, 1), (run.Total, run.Laps.Count, run.Pauses.Count));
 		Assert.Empty(state.Pauses);
-		Assert.Equal(new[] { "Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20", "Stop  0:00:08.50" },
+		string start = T0.ToLocalTime().ToString("HH:mm:ss");
+		Assert.Equal(new[] { $"Started {start}", "Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20", "Stop  0:00:08.50" },
 			TimerState.Marks(TimerState.Rows(run)).Select(m => m.Title));
 	}
 
@@ -182,7 +183,7 @@ public class TimerStateTests
 		Assert.Equal(($"Started {At(0)}", "warm up"), marks[0]);
 		Assert.Equal(($"total 0:00:10.00, {At(10)} · one"), marks[1].Detail);
 		Assert.Equal(($"{At(15)} · phone call"), marks[2].Detail);
-		Assert.Equal(("Stop  0:00:12.00", "total 0:00:37.00"), marks[^1]);
+		Assert.Equal(("Stop  0:00:12.00", $"total 0:00:37.00, {At(42)}"), marks[^1]);
 	}
 
 	[Fact]

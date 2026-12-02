@@ -388,22 +388,22 @@ export function add(s: TimerState, kind: Countdown["kind"], label: string, name:
 	return { countdown, changed: found !== undefined };
 }
 
-// A run's rows as History lists them: ["Lap 1  0:00:12.30", "total 0:00:12.30, 14:02:22 · note"]. The start only with
-// a note; the stop (the time after the last lap) only after laps, its note being on the Stopwatch line
+// A run's rows as History lists them: ["Lap 1  0:00:12.30", "total 0:00:12.30, 14:02:22 · note"], from the start (its
+// clock time) to the stop (the time after the last lap, the total, its clock time; owner 2026-12-02: all of it right
+// after Stop, no :sw last needed). The stop's note is on the Stopwatch line.
 export function marks(list: RunRow[]): [string, string][]
 {
-	const laps = list.some(r => r.kind === "lap");
 	const out: [string, string][] = [];
 	for (const row of list)
 	{
-		if (row.kind === "start" && row.note !== null)
-			out.push([`Started ${row.at}`.trimEnd(), row.note]);
+		if (row.kind === "start")
+			out.push([`Started ${row.at}`.trimEnd(), row.note ?? ""]);
 		else if (row.kind === "lap")
 			out.push([`Lap ${row.mark}  ${row.time}`, withNote(`total ${row.total}` + (row.at ? `, ${row.at}` : ""), row.note)]);
 		else if (row.kind === "pause")
 			out.push([`Paused at ${row.total}`, withNote(row.at, row.note)]);
-		else if (row.kind === "stop" && laps)
-			out.push([`Stop  ${row.time}`, `total ${row.total}`]);
+		else if (row.kind === "stop")
+			out.push([`Stop  ${row.time}`, `total ${row.total}` + (row.at ? `, ${row.at}` : "")]);
 	}
 	return out;
 }

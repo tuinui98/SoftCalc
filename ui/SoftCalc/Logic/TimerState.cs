@@ -481,19 +481,18 @@ internal sealed class TimerState
 		return $"{hours}:{minutes:00}:{secondsText}";
 	}
 
-	/// <summary>A run's rows as History lists them: ("Lap 1  0:00:12.30", "total 0:00:12.30, 14:02:22 · note"). The start
-	/// only with a note; the stop (the time after the last lap) only after laps, its note being on the Stopwatch line.</summary>
+	/// <summary>A run's rows as History lists them: ("Lap 1  0:00:12.30", "total 0:00:12.30, 14:02:22 · note"), from the
+	/// start (its clock time) to the stop (the time after the last lap, the total, its clock time; owner 2026-12-02: all
+	/// of it right after Stop, no :sw last needed). The stop's note is on the Stopwatch line.</summary>
 	public static List<(string Title, string Detail)> Marks(IEnumerable<RunRow> rows)
 	{
 		var marks = new List<(string, string)>();
-		var list = rows.ToList();
-		bool laps = list.Any(r => r.Kind == "lap");
-		foreach (var row in list)
+		foreach (var row in rows)
 		{
 			switch (row.Kind)
 			{
-				case "start" when row.Note != null:
-					marks.Add(($"Started {row.At}".TrimEnd(), row.Note));
+				case "start":
+					marks.Add(($"Started {row.At}".TrimEnd(), row.Note ?? ""));
 					break;
 				case "lap":
 					marks.Add(($"Lap {row.Mark}  {row.Time}", WithNote($"total {row.Total}" + (row.At.Length > 0 ? $", {row.At}" : ""), row.Note)));
@@ -501,8 +500,8 @@ internal sealed class TimerState
 				case "pause":
 					marks.Add(($"Paused at {row.Total}", WithNote(row.At, row.Note)));
 					break;
-				case "stop" when laps:
-					marks.Add(($"Stop  {row.Time}", $"total {row.Total}"));
+				case "stop":
+					marks.Add(($"Stop  {row.Time}", $"total {row.Total}" + (row.At.Length > 0 ? $", {row.At}" : "")));
 					break;
 			}
 		}

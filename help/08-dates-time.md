@@ -94,9 +94,10 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 - Stop and Lap go to History as a value, `0:01:23.45`, with the label
   faint on the right (`Lap 2, total 0:01:23.45 · water`); it is
   `answer`, so `answer/12` works. Stop also says when the run started
-  and ended (`Stopwatch, 3 laps, 14:02:10 – 14:03:33`), then lists its
-  laps and pauses with the clock time of each, and after the last lap
-  `Stop` with the time since that lap.
+  and ended (`Stopwatch, 3 laps, 14:02:10 – 14:03:33`), then lists the
+  run from `Started 14:02:10` through its laps and pauses (each with its
+  clock time) to `Stop`: the time since the last lap, the total and the
+  clock time it stopped.
 - A note keeps 100 characters; quotes in it are dropped. Going on after
   a pause takes no note.
 - `5:00` is five hours as a duration, so write `5m` or `0:05`.

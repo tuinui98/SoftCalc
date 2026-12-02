@@ -107,7 +107,7 @@ describe("names, runs and the name hint (owner 2026-11-28)", () =>
 		stop(s, at(60));
 		expect([s.lastRun!.total, s.lastRun!.laps.length, s.lastRun!.pauses.length, s.pauses.length]).toEqual([50, 2, 1, 0]);
 		expect(marks(runRows(s.lastRun!)).map(m => m[0]))
-			.toEqual(["Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20", "Stop  0:00:08.50"]);
+			.toEqual([`Started ${clockAt(T0, false)}`, "Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20", "Stop  0:00:08.50"]);
 	});
 
 	// owner 2026-12-02: the start and end times, the time after the last lap, a note with each row
@@ -134,7 +134,7 @@ describe("names, runs and the name hint (owner 2026-11-28)", () =>
 		expect(m[0]).toEqual([`Started ${t(0)}`, "warm up"]);
 		expect(m[1][1]).toBe(`total 0:00:10.00, ${t(10)} · one`);
 		expect(m[2][1]).toBe(`${t(15)} · phone call`);
-		expect(m.at(-1)).toEqual(["Stop  0:00:12.00", "total 0:00:37.00"]);
+		expect(m.at(-1)).toEqual(["Stop  0:00:12.00", `total 0:00:37.00, ${t(42)}`]);
 	});
 
 	it("notes change and copy", () =>

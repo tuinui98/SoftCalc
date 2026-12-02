@@ -276,13 +276,16 @@ describe("keys", () =>
 		await calc.submit(':timer 9m "tea"');    // the name in use: set again, not a second one
 		expect(calc.entries.at(-1)?.text).toMatch(/^Timer "tea" set again to 9m, done at /);
 		await calc.submit(":sw *");
-		const listed = calc.entries.slice(-3).map(entry => entry.kind === "notice" ? entry.input : entry.text);
+		const listed = calc.entries.slice(-4).map(entry => entry.kind === "notice" ? entry.input : entry.text);
 		expect(listed[0]).toBe("stopwatch running, 1 timer");
 		expect(listed[1]).toMatch(/^Stopwatch 0:00:00\.\d$/);
-		expect(listed[2]).toBe('Timer 9m "tea"');
+		expect(listed[2]).toMatch(/^Started \d\d:\d\d:\d\d$/);
+		expect(listed[3]).toBe('Timer 9m "tea"');
 		await calc.submit(":sw");
-		expect(calc.entries.at(-1)?.kind).toBe("result");
-		expect(calc.entries.at(-1)?.display).toMatch(/^Stopwatch, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d$/);    // when it ran (owner 2026-12-02)
+		// the record, then the run from its start to its stop (owner 2026-12-02)
+		expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Started /), expect.stringMatching(/^Stop  /)]);
+		expect(calc.entries.at(-3)?.kind).toBe("result");
+		expect(calc.entries.at(-3)?.display).toMatch(/^Stopwatch, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d$/);    // when it ran (owner 2026-12-02)
 	});
 
 	it(":sw last, no lap while paused, and Change time (owner 2026-11-28)", async () =>
