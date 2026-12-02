@@ -679,7 +679,8 @@ ends 1:1, the drag insert line is visible enough on dark.
       Use as cover); pictures are kept at 512 px (was 128); the cover goes
       in the decks zip. Left: the web (it drops a deck's cover on its own
       export until then), Help 17 and its pictures, showing a drawn
-      card's picture (owner to decide).
+      card's picture (all done in 1.10.0: a drawn card's picture shows in
+      Results; noted 2026-12-03 so it is not listed as open again).
       Ready-made Playing cards has pictures (owner 2026-11-24): heratexx's
       four-colour deck (CC0) and jokers drawn to match, data/cards/playing/,
       tools/render_cards.py, embedded as ready:playing/*.png; Copy to my
