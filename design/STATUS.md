@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-12-01: version 1.14.0 released (number formats typed in Input, :exit and :restart, exact APK timers and alarms, Timers list edit). Everything below is committed on `main` and
+Updated 2026-12-03: version 1.15.0 released (stopwatch start and end times, Stop row and notes; closing with a timer set asks; first click on the Ribbon and menus). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
@@ -209,7 +209,7 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
-Since 1.14.0, not released yet: the Ribbon's and the menu bars' first
+Version 1.15.0 (2026-12-03): the Ribbon's and the menu bars' first
 click into an inactive SoftCalc window works (ClickThroughStrip.cs,
 WM_MOUSEACTIVATE). Stopwatch (owner 2026-12-02): the run keeps its start
 and end times and each lap's and pause's clock time; a stopped run ends
@@ -217,7 +217,9 @@ with a Stop row (the time after the last lap, the total; not a lap);
 a note with a start, lap, pause or stop (`:lap water`, `:sw pause
 "phone"`, the window's note field), ✎ changes it later; Copy all
 (tabs). Pauses are stored as objects now; a plain number from older
-settings still reads (PauseMarkJson, timers.ts pausesFrom). Help 08.
+settings still reads (PauseMarkJson, timers.ts pausesFrom). Closing
+with a timer or alarm set asks first (desktop TaskDialog, "Don't ask
+again" until SoftCalc closes; a browser tab's beforeunload). Help 05, 08.
 
 Version 1.14.0 (2026-12-01): number formats typed in Input (`:fmt`,
 `[fmt]`; engine number_formats.py, protocol `formats`, the hint line's
