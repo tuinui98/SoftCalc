@@ -153,8 +153,89 @@ public class TimerStateTests
 		var run = state.LastRun!;
 		Assert.Equal((50.0, 2, 1), (run.Total, run.Laps.Count, run.Pauses.Count));
 		Assert.Empty(state.Pauses);
-		Assert.Equal(new[] { "Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20" },
-			TimerState.Marks(run.Laps, run.Pauses).Select(m => m.Title));
+		Assert.Equal(new[] { "Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20", "Stop  0:00:08.50" },
+			TimerState.Marks(TimerState.Rows(run)).Select(m => m.Title));
+	}
+
+	// owner 2026-12-02: the start and end times, the time after the last lap, a note with each row
+	[Fact]
+	public void RunKeepsTimesNotesAndTheStop()
+	{
+		var state = new TimerState();
+		state.Start(T0, "warm \"up\"");
+		state.AddLap(T0.AddSeconds(10), "one");
+		state.Pause(T0.AddSeconds(15), "  phone   call ");
+		state.Start(T0.AddSeconds(20), "not kept");    // going on: the start keeps its note
+		state.AddLap(T0.AddSeconds(30));
+		state.Stop(T0.AddSeconds(42), "end");
+		var run = state.LastRun!;
+		Assert.Equal((T0, T0.AddSeconds(42), "warm up", "end"), (run.Started!.Value, run.Ended, run.StartNote, run.StopNote));
+		string At(double seconds) => T0.AddSeconds(seconds).ToLocalTime().ToString("HH:mm:ss");
+		var rows = TimerState.Rows(run);
+		Assert.Equal(new[] { "start", "lap", "pause", "lap", "stop" }, rows.Select(r => r.Kind));
+		Assert.Equal(new[] { "▶", "1", "⏸", "2", "■" }, rows.Select(r => r.Mark));
+		Assert.Equal(new[] { At(0), At(10), At(15), At(30), At(42) }, rows.Select(r => r.At));
+		Assert.Equal(new[] { "warm up", "one", "phone call", null, "end" }, rows.Select(r => r.Note));
+		Assert.Equal(("0:00:12.00", "0:00:37.00"), (rows[4].Time, rows[4].Total));    // after lap 2 (25 s), and the total
+		Assert.Equal($"{At(0)} – {At(42)}", TimerState.Span(run.Started, run.Ended));
+		var marks = TimerState.Marks(rows);
+		Assert.Equal(($"Started {At(0)}", "warm up"), marks[0]);
+		Assert.Equal(($"total 0:00:10.00, {At(10)} · one"), marks[1].Detail);
+		Assert.Equal(($"{At(15)} · phone call"), marks[2].Detail);
+		Assert.Equal(("Stop  0:00:12.00", "total 0:00:37.00"), marks[^1]);
+	}
+
+	[Fact]
+	public void NotesChangeAndCopy()
+	{
+		var state = new TimerState();
+		state.Start(T0);
+		state.AddLap(T0.AddSeconds(5));
+		var rows = state.Rows(T0.AddSeconds(6));
+		Assert.Equal(new[] { "start", "lap" }, rows.Select(r => r.Kind));    // running: no stop row
+		TimerState.SetNote(rows[0], "go");
+		TimerState.SetNote(rows[1], new string('x', 150));
+		Assert.Equal("go", state.StartNote);
+		Assert.Equal(TimerState.NoteMax, state.Laps[0].Note!.Length);
+		TimerState.SetNote(rows[1], "  ");
+		Assert.Null(state.Laps[0].Note);
+		state.Stop(T0.AddSeconds(8));
+		var ended = TimerState.Rows(state.LastRun!);
+		TimerState.SetNote(ended[^1], "done");
+		Assert.Equal("done", state.LastRun!.StopNote);
+		TimerState.SetNote(ended[0], "first");
+		Assert.Equal("first", state.LastRun.StartNote);
+		var lines = TimerState.CopyText(state.Rows(T0.AddSeconds(9))).TrimEnd().Split(Environment.NewLine);
+		Assert.Equal("Lap\tTime\tTotal\tAt\tNote", lines[0]);
+		Assert.Equal($"■\t0:00:03.00\t0:00:08.00\t{T0.AddSeconds(8).ToLocalTime():HH:mm:ss}\tdone", lines[^1]);
+	}
+
+	[Fact]
+	public void ARunOverMidnightShowsDates()
+	{
+		var start = new DateTime(2026, 12, 2, 23, 59, 0, DateTimeKind.Local).ToUniversalTime();
+		var state = new TimerState();
+		state.Start(start);
+		state.Stop(start.AddMinutes(2));
+		Assert.Equal("02.12.2026 23:59:00 – 03.12.2026 00:01:00", TimerState.Span(state.LastRun!.Started, state.LastRun.Ended));
+	}
+
+	// Settings from before 1.15 kept a pause as a plain number and no start time
+	[Fact]
+	public void OldSettingsStillRead()
+	{
+		string json = """{"before":20,"laps":[{"number":1,"seconds":5,"total":5}],"pauses":[20],"last_run":{"total":9,"laps":[],"pauses":[3.5],"ended":"2026-11-30T10:00:00Z"}}""";
+		var options = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower };
+		var state = System.Text.Json.JsonSerializer.Deserialize<TimerState>(json, options)!;
+		Assert.Equal(20, state.Pauses[0].Total);
+		Assert.Equal(3.5, state.LastRun!.Pauses[0].Total);
+		Assert.Null(state.StartedAt);
+		Assert.Equal(new[] { "lap", "pause" }, state.Rows(T0).Select(r => r.Kind));    // no start row without its time
+		Assert.Equal("", TimerState.Span(state.LastRun.Started, state.LastRun.Ended));
+		state.Pauses[0].Note = "n";
+		state.Pauses[0].At = T0;
+		var back = System.Text.Json.JsonSerializer.Deserialize<TimerState>(System.Text.Json.JsonSerializer.Serialize(state, options), options)!;
+		Assert.Equal((20.0, T0, "n"), (back.Pauses[0].Total, back.Pauses[0].At!.Value, back.Pauses[0].Note));
 	}
 
 	[Fact]

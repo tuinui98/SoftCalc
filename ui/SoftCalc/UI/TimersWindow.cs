@@ -14,7 +14,7 @@ namespace SoftCalc.UI;
 internal sealed class TimersWindow : Form
 {
 	private readonly TimerState _state;
-	private readonly Action<string> _stopwatch;
+	private readonly Action<string, string?> _stopwatch;    // does, note
 	private readonly Action<string> _runLine;
 	private readonly Action<Countdown> _cancel;
 	private readonly Action _quiet;
@@ -25,13 +25,19 @@ internal sealed class TimersWindow : Form
 	private readonly Button _startStop = new() { AutoSize = true };
 	private readonly Button _pause = new() { AutoSize = true };
 	private readonly Button _lapButton = new() { Text = "&Lap", AutoSize = true };
-	private readonly ListView _laps = Table(("Lap", 60), ("Time", 110), ("Total", 110));
+	// owner 2026-12-02: the clock of each row, ✎ to change its note, the note
+	private readonly ListView _laps = Table(("Lap", 44), ("Time", 90), ("Total", 90), ("At", 70), ("", 26), ("Note", 160));
+	private readonly Label _since = new() { AutoSize = false, Dock = DockStyle.Top, Height = 20, TextAlign = ContentAlignment.MiddleCenter,
+		ForeColor = SystemColors.GrayText };
+	private readonly TextBox _note = new() { Width = 150, PlaceholderText = "note", MaxLength = TimerState.NoteMax };
+	private readonly Button _cancelEdit = new() { Text = "Cancel", AutoSize = true, Visible = false };
+	private RunRow? _editing;    // ✎: the note box holds this row's note until Set or Cancel
+	private string _shownRows = "";
 	private readonly Dictionary<string, ListView> _lists = new();
 	private readonly ComboBox _sound = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
 	private readonly Button _quietButton = new() { Text = "&Quiet", AutoSize = true, Enabled = false };
-	private int _shownLaps = -1;
 
-	public TimersWindow(TimerState state, Action<string> stopwatch, Action<string> runLine, Action<Countdown> cancel, Action quiet,
+	public TimersWindow(TimerState state, Action<string, string?> stopwatch, Action<string> runLine, Action<Countdown> cancel, Action quiet,
 		Func<Countdown, string, bool, Task<string?>> change)
 	{
 		(_state, _stopwatch, _runLine, _cancel, _quiet, _change) = (state, stopwatch, runLine, cancel, quiet, change);
@@ -95,7 +101,7 @@ internal sealed class TimersWindow : Form
 		_quiet();
 		string? does = e.KeyData switch    // the main window's F8 keys work here too
 		{
-			Keys.F8 => "toggle",
+			Keys.F8 => _state.Running ? "stop" : _state.Started ? "go" : "start",
 			Keys.F8 | Keys.Shift => "lap",
 			Keys.F8 | Keys.Control => _state.Running ? "pause" : "go",
 			Keys.F8 | Keys.Control | Keys.Shift => "reset",
@@ -103,7 +109,7 @@ internal sealed class TimersWindow : Form
 		};
 		if (does != null)
 		{
-			_stopwatch(does);
+			Press(does);
 			e.Handled = e.SuppressKeyPress = true;
 			return;
 		}
@@ -118,19 +124,108 @@ internal sealed class TimersWindow : Form
 		var page = new TabPage("Stopwatch");
 		_clock.Font = new Font(Font.FontFamily, Font.Size * 3f);
 		var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4) };
-		_startStop.Click += (_, _) => _stopwatch(_state.Running ? "stop" : "start");
-		_pause.Click += (_, _) => _stopwatch(_state.Running ? "pause" : "go");
+		_startStop.Click += (_, _) => Press(_state.Running ? "stop" : _state.Started ? "go" : "start");
+		_pause.Click += (_, _) => Press(_state.Running ? "pause" : "go");
 		var lap = _lapButton;
-		lap.Click += (_, _) => _stopwatch("lap");
+		lap.Click += (_, _) =>
+		{
+			if (_editing != null)
+			{
+				SetNote();
+			}
+			else
+			{
+				Press("lap");
+			}
+		};
 		var reset = new Button { Text = "&Reset", AutoSize = true };
-		reset.Click += (_, _) => _stopwatch("reset");
-		buttons.Controls.AddRange(new Control[] { _startStop, _pause, lap, reset });
-		var keys = Footnote("F8 start / stop, Shift+F8 lap, Ctrl+F8 pause / go on, Ctrl+Shift+F8 reset. Stop and Lap go to History.");
+		reset.Click += (_, _) => Press("reset");
+		_cancelEdit.Click += (_, _) => EndEdit();
+		_note.KeyDown += (_, e) =>
+		{
+			if (e.KeyCode == Keys.Enter && (_editing != null || _state.Running))
+			{
+				lap.PerformClick();    // owner 2026-12-02: a note and Enter takes the lap
+				e.SuppressKeyPress = true;
+			}
+			else if (e.KeyCode == Keys.Escape && _editing != null)
+			{
+				EndEdit();
+				e.SuppressKeyPress = true;
+			}
+		};
+		buttons.Controls.AddRange(new Control[] { _startStop, _pause, lap, reset, _note, _cancelEdit });
+		_laps.MouseClick += (_, e) =>
+		{
+			var hit = _laps.HitTest(e.Location);
+			if (hit.Item?.Tag is RunRow row && hit.SubItem != null && hit.Item.SubItems.IndexOf(hit.SubItem) == 4)
+			{
+				BeginEdit(row);
+			}
+		};
+		var menu = new ContextMenuStrip();
+		menu.Items.Add("Copy &all", null, (_, _) =>
+		{
+			var rows = _state.Rows(DateTime.UtcNow);
+			if (rows.Count > 0)
+			{
+				Clipboard.SetText(TimerState.CopyText(rows));
+			}
+		});
+		_laps.ContextMenuStrip = menu;
+		var keys = Footnote("F8 start / stop, Shift+F8 lap, Ctrl+F8 pause / go on, Ctrl+Shift+F8 reset. Stop and Lap go to History. "
+			+ "A note typed beside the buttons goes with the start, lap, pause or stop; ✎ changes a row's note.");
 		page.Controls.Add(_laps);
 		page.Controls.Add(buttons);
+		page.Controls.Add(_since);
 		page.Controls.Add(_clock);
 		page.Controls.Add(keys);
 		return page;
+	}
+
+	// A button or key: start, lap, pause and stop take the note box's text (and empty it); going on takes none
+	private void Press(string does)
+	{
+		if (_editing != null && does is "lap")
+		{
+			SetNote();
+			return;
+		}
+		string? note = null;
+		if (_editing == null && does is "start" or "stop" or "pause" or "lap")
+		{
+			note = TimerState.CleanNote(_note.Text);
+			_note.Clear();
+		}
+		_stopwatch(does, note);
+	}
+
+	private void BeginEdit(RunRow row)
+	{
+		_editing = row;
+		_note.Text = row.Note ?? "";
+		_lapButton.Text = "&Set";
+		_lapButton.Enabled = true;
+		_cancelEdit.Visible = true;
+		_note.Focus();
+		_note.SelectAll();
+	}
+
+	private void EndEdit()
+	{
+		_editing = null;
+		_note.Clear();
+		_lapButton.Text = "&Lap";
+		_cancelEdit.Visible = false;
+	}
+
+	private void SetNote()
+	{
+		if (_editing != null)
+		{
+			TimerState.SetNote(_editing, _note.Text);
+		}
+		EndEdit();
 	}
 
 	private TabPage CountdownPage(string kind, string title, string examples)
@@ -307,23 +402,27 @@ internal sealed class TimersWindow : Form
 		_startStop.Text = state.Running ? "St&op" : "&Start";
 		_pause.Text = state.Running ? "&Pause" : "&Go on";
 		_pause.Enabled = state.Started;
-		_lapButton.Enabled = state.Running;    // a lap while paused would repeat the last time (owner 2026-11-28)
+		_lapButton.Enabled = _editing != null || state.Running;    // a lap while paused would repeat the last time (owner 2026-11-28)
 		_quietButton.Enabled = sounding;
-		// this run's laps and pauses, or the last run's when none is going (owner 2026-11-28)
-		var laps = state.Started || state.LastRun == null ? state.Laps : state.LastRun.Laps;
-		var pauses = state.Started || state.LastRun == null ? state.Pauses : state.LastRun.Pauses;
-		int shown = laps.Count * 1000 + pauses.Count + (ReferenceEquals(laps, state.Laps) ? 0 : 500);
-		if (_shownLaps != shown)
+		// owner 2026-12-02: when this run started, or when the last one ran
+		string since = state.Started ? (state.StartedAt != null ? "Started " + TimerState.AtText(state.StartedAt, TimerState.CrossesDays(state.StartedAt, now)) : "")
+			: state.LastRun is { Started: not null } run ? "Last run " + TimerState.Span(run.Started, run.Ended) : "";
+		if (_since.Text != since)
 		{
-			_shownLaps = shown;
+			_since.Text = since;
+		}
+		// this run's start, laps, pauses, or the last run's with its stop when none is going (owner 2026-11-28)
+		var rows = state.Rows(now);
+		string shown = string.Join("\n", rows.Select(r => $"{r.Kind}\t{r.Mark}\t{r.Time}\t{r.Total}\t{r.At}\t{r.Note}"));
+		if (_shownRows != shown)
+		{
+			_shownRows = shown;
 			_laps.BeginUpdate();
 			_laps.Items.Clear();
-			var marks = laps.Select(l => (l.Total, Row: new[] { l.Number.ToString(), TimerState.Clock(l.Seconds, 2), TimerState.Clock(l.Total, 2) }))
-				.Concat(pauses.Select(p => (Total: p, Row: new[] { "⏸", "paused", TimerState.Clock(p, 1) })))
-				.OrderByDescending(m => m.Total);    // the newest on top
-			foreach (var (_, row) in marks)
+			for (int i = rows.Count - 1; i >= 0; i--)    // the newest on top
 			{
-				_laps.Items.Add(new ListViewItem(row));
+				var row = rows[i];
+				_laps.Items.Add(new ListViewItem(new[] { row.Mark, row.Time, row.Total, row.At, "✎", row.Note ?? "" }) { Tag = row });
 			}
 			_laps.EndUpdate();
 		}

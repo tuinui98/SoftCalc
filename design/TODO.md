@@ -1104,8 +1104,21 @@ its own process), so it can show a value or open the app, not calculate.
       folding while dragging the Graph or with an editor open; then the
       foldable screenshots.
 
-## Lap notes (owner 2026-12-02; to discuss before building)
-- [ ] A note saved with a stopwatch lap. Proposal to discuss:
+## Lap notes (owner 2026-12-02; built 2026-12-02 on branch stopwatch-start-end)
+- [x] Built as proposed (owner 2026-12-02: all as proposed): `:lap water`
+      or `:lap "water"`, `"note"` after `:sw`, `:sw start`, `stop`,
+      `pause` (not after go, reset, last; going on after a pause keeps
+      none); 100 characters, the hint says when the rest is cut; a note
+      field beside the buttons (Enter takes a lap); ✎ on every row (the
+      note in the field, selected, Lap reads Set, Cancel / Esc); History
+      `total 0:00:41.20 · water`, earlier lines stay as they were; Copy
+      all with tabs (desktop right-click, web a button).
+- [x] Also (owner 2026-12-02): the start and end times (`Stopwatch, 3
+      laps, 14:02:10 – 14:03:33`, `Started 14:02:10` under the clock,
+      `:sw last`), an At column (each row's clock time, dates when the
+      run crosses midnight), and a Stop row after the last lap (the time
+      since it and the total; not counted as a lap).
+- Proposal as first written:
       `:lap "note"` as `:timer 5m "name"` does (now `:lap` takes nothing
       after it), and a note box beside Lap in the Timers window / countdown
       page; ✎ on a lap row to add or change its note afterwards. The note

@@ -617,7 +617,7 @@ export class Calculator
 		const does = String(action.do ?? "");
 		if (kind === "stopwatch" && does !== "list")    // :sw * lists all, as :timer * does
 		{
-			await this.stopwatch(does, input);
+			await this.stopwatch(does, input, typeof action.note === "string" ? action.note : null);
 			return;
 		}
 		const name = typeof action.name === "string" ? action.name : null;
@@ -676,8 +676,9 @@ export class Calculator
 		this.add({ kind: "definition", input, display: input, text: going.length > 0 ? going.join(", ") : "Nothing running" });
 		if (clocks.started(s))
 		{
-			this.notice(`Stopwatch ${clocks.clock(clocks.elapsed(s, now), 1)}`, clocks.running(s) ? "running" : "paused");
-			this.marks(s.laps, s.pauses);
+			const since = s.startedAt !== null ? `, started ${clocks.atText(s.startedAt, clocks.crossesDays(s.startedAt, now))}` : "";
+			this.notice(`Stopwatch ${clocks.clock(clocks.elapsed(s, now), 1)}`, (clocks.running(s) ? "running" : "paused") + since);
+			this.marks(clocks.rows(s, now));
 		}
 		for (const countdown of s.countdowns)
 		{
@@ -685,9 +686,9 @@ export class Calculator
 		}
 	}
 
-	private marks(laps: clocks.Lap[], pauses: number[])
+	private marks(rows: clocks.RunRow[])
 	{
-		for (const [title, detail] of clocks.marks(laps, pauses))
+		for (const [title, detail] of clocks.marks(rows))
 		{
 			this.notice(title, detail);
 		}
@@ -750,9 +751,12 @@ export class Calculator
 		this.notice("Notifications", `not set: ${detail}`);
 	}
 
-	// does: toggle, start, go, pause, stop, lap, reset; input: the line History shows
-	async stopwatch(does: string, input = does === "toggle" ? ":sw" : does === "lap" ? ":lap" : `:sw ${does}`)
+	// does: toggle, start, go, pause, stop, lap, reset; input: the line History shows; note: with a start, lap, pause
+	// or stop (owner 2026-12-02)
+	async stopwatch(does: string, input?: string, note: string | null = null)
 	{
+		note = clocks.cleanNote(note);
+		input ??= (does === "toggle" ? ":sw" : does === "lap" ? ":lap" : `:sw ${does}`) + (note !== null ? ` "${note}"` : "");
 		const s = this.timers;
 		const now = Date.now();
 		if (does === "toggle")
@@ -762,24 +766,33 @@ export class Calculator
 		let message: string | null = null;
 		if (does === "last")    // the last run, kept over a restart (owner 2026-11-28)
 		{
-			if (s.lastRun)
+			const run = s.lastRun;
+			if (run)
 			{
+				const when = typeof run.started === "number"
+					? `${clocks.at(run.started, true)} – ${clocks.at(run.ended, clocks.crossesDays(run.started, run.ended))}`
+					: `ended ${clocks.at(run.ended, true)}`;
 				this.add({ kind: "definition", input, display: input,
-					text: `Stopwatch, last run ${clocks.clock(s.lastRun.total, 2)}, ended ${clocks.at(s.lastRun.ended, true)}` });
-				this.marks(s.lastRun.laps, s.lastRun.pauses);
+					text: clocks.withNote(`Stopwatch, last run ${clocks.clock(run.total, 2)}, ${when}`, run.stopNote) });
+				this.marks(clocks.runRows(run));
 			}
 			else
 				message = "No stopwatch record";
 		}
 		else if (does === "start" || does === "go")
 		{
-			message = clocks.started(s) ? `Stopwatch goes on at ${clocks.clock(clocks.elapsed(s, now), 1)}` : "Stopwatch started";
-			clocks.start(s, now);
+			message = clocks.started(s)
+				? `Stopwatch goes on at ${clocks.clock(clocks.elapsed(s, now), 1)}`
+					+ (note !== null ? "; a note goes with a start, lap, pause or stop, not kept" : "")
+				: clocks.withNote(`Stopwatch started at ${clocks.at(now, false)}`, note);
+			clocks.start(s, now, note);
 		}
 		else if (does === "pause")
 		{
-			message = clocks.running(s) ? `Stopwatch paused at ${clocks.clock(clocks.elapsed(s, now), 1)}` : "The stopwatch is not running";
-			clocks.pause(s, now);
+			message = clocks.running(s)
+				? clocks.withNote(`Stopwatch paused at ${clocks.clock(clocks.elapsed(s, now), 1)}`, note)
+				: "The stopwatch is not running";
+			clocks.pause(s, now, note);
 		}
 		else if (does === "reset")
 		{
@@ -788,20 +801,23 @@ export class Calculator
 		}
 		else if (does === "lap")
 		{
-			const lap = clocks.addLap(s, now);
+			const lap = clocks.addLap(s, now, note);
 			if (lap)
-				await this.record(`Lap ${lap.number}`, clocks.clock(lap.seconds, 2), `total ${clocks.clock(lap.total, 2)}`);
+				await this.record(`Lap ${lap.number}`, clocks.clock(lap.seconds, 2), clocks.withNote(`total ${clocks.clock(lap.total, 2)}`, lap.note));
 			else
 				message = clocks.started(s) ? "The stopwatch is paused; :sw go goes on" : "The stopwatch was not started";
 		}
 		else if (does === "stop")
 		{
 			const laps = s.laps.length;
-			const total = clocks.stop(s, now);
+			const total = clocks.stop(s, now, note);
 			if (total !== null)
 			{
-				await this.record("Stopwatch", clocks.clock(total, 2), laps > 0 ? `${laps} laps` : "");
-				this.marks(s.lastRun!.laps, s.lastRun!.pauses);    // the run's laps and pauses (owner 2026-11-28)
+				const run = s.lastRun!;
+				// owner 2026-12-02: when it ran, and the time after the last lap as the run's last mark
+				const said = [laps > 0 ? `${laps} lap${laps === 1 ? "" : "s"}` : "", clocks.runSpan(run.started, run.ended)].filter(part => part).join(", ");
+				await this.record("Stopwatch", clocks.clock(total, 2), clocks.withNote(said, run.stopNote));
+				this.marks(clocks.runRows(run));    // the run's laps and pauses (owner 2026-11-28)
 			}
 			else
 				message = "The stopwatch was not started";

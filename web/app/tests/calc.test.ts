@@ -282,7 +282,7 @@ describe("keys", () =>
 		expect(listed[2]).toBe('Timer 9m "tea"');
 		await calc.submit(":sw");
 		expect(calc.entries.at(-1)?.kind).toBe("result");
-		expect(calc.entries.at(-1)?.display).toBe("Stopwatch, ");
+		expect(calc.entries.at(-1)?.display).toMatch(/^Stopwatch, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d$/);    // when it ran (owner 2026-12-02)
 	});
 
 	it(":sw last, no lap while paused, and Change time (owner 2026-11-28)", async () =>
@@ -311,9 +311,10 @@ describe("keys", () =>
 			await step("stop", 4);
 			await step("last", 1);
 			const last = calc.entries.filter(entry => entry.input === ":sw last").at(-1);
-			expect(last?.text).toMatch(/^Stopwatch, last run 0:00:09\.00, ended /);
-			// in the order they came: paused at 3 s, the lap at 5 s
-			expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Paused at 0:00:03/), expect.stringMatching(/^Lap 1 /)]);
+			expect(last?.text).toMatch(/^Stopwatch, last run 0:00:09\.00, 28\.11\.2026 \d\d:00:00 – \d\d:00:15$/);
+			// in the order they came: paused at 3 s, the lap at 5 s, then the time after it (owner 2026-12-02)
+			expect(calc.entries.slice(-3).map(entry => entry.input)).toEqual([expect.stringMatching(/^Paused at 0:00:03/), expect.stringMatching(/^Lap 1 /),
+				"Stop  0:00:04.00"]);
 		}
 		finally
 		{

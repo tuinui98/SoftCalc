@@ -358,7 +358,9 @@ internal static class SettingsStore
 		s.Crypto ??= new CryptoPrefs();
 		s.Timers ??= new TimerState();
 		s.Timers.Laps ??= new List<Lap>();
-		s.Timers.Pauses ??= new List<double>();
+		s.Timers.Pauses ??= new List<PauseMark>();
+		s.Timers.Laps.RemoveAll(l => l == null);
+		s.Timers.Pauses.RemoveAll(p => p == null);
 		s.Timers.Countdowns ??= new List<Countdown>();
 		s.Timers.Countdowns.RemoveAll(c => c == null);
 		foreach (string kind in new[] { "timer", "alarm" })
