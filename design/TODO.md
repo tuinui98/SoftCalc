@@ -1103,3 +1103,12 @@ its own process), so it can show a value or open the app, not calculate.
       instead), a flip phone's small outer screen (keypad and page heads),
       folding while dragging the Graph or with an editor open; then the
       foldable screenshots.
+
+## Lap notes (owner 2026-12-02; to discuss before building)
+- [ ] A note saved with a stopwatch lap. Proposal to discuss:
+      `:lap "note"` as `:timer 5m "name"` does (now `:lap` takes nothing
+      after it), and a note box beside Lap in the Timers window / countdown
+      page; ✎ on a lap row to add or change its note afterwards. The note
+      shows in the lap list and in the History line (`Lap 2 = 0:00:41.20`
+      plus the note), is kept with the laps (and in `:sw last`), and goes
+      with Copy. Open: notes also on Pause / Stop lines; a length limit.
