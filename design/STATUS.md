@@ -209,6 +209,15 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
+Since 1.15.0, not released yet: a lap's History line is the line that
+took it (`:sw lap`, `:lap water`), the lap time its result, so Enter on
+an empty Input takes another lap; Stop keeps its total as the line
+(owner 2026-12-03; MainForm.Timers.cs RecordAsync, calc.ts record).
+Desktop F8 keys (owner 2026-12-03): every SoftCalc window, dialogs too
+(a message filter, MainForm.Timers.cs TimerKeys), never with the Timers
+window's note (only its buttons take it); Shift+F8 takes a new lap also
+while a note is being changed. The web's keys were already so.
+
 Version 1.15.0 (2026-12-03): the Ribbon's and the menu bars' first
 click into an inactive SoftCalc window works (ClickThroughStrip.cs,
 WM_MOUSEACTIVATE). Stopwatch (owner 2026-12-02): the run keeps its start

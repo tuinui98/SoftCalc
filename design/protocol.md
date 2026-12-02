@@ -74,7 +74,9 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
 the `eval` reply with `input` = the value (a click in History brings back
 a line that calculates) and `display_input` = `Lap 2, total 0:01:23.4`.
 The stopwatch's measure (owner 2026-11-28): `value` is evaluated and
-kept as `answer` and `$n`, as a typed line is.
+kept as `answer` and `$n`, as a typed line is. The UI keeps a lap's
+History line as the line that took it (`:sw lap`), so Enter on an empty
+Input takes another lap; the stop keeps the value (owner 2026-12-03).
 
 ### `formats`
 `{}` or `{"off": true}` -> the `formats` object of `eval`. The UI asks

@@ -91,9 +91,11 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 | `:timer off`, `:alarm off "call"` | cancels all, or the one named |
 | `*` after any of them | lists what is going: the stopwatch, every timer and alarm |
 
-- Stop and Lap go to History as a value, `0:01:23.45`, with the label
-  faint on the right (`Lap 2, total 0:01:23.45 · water`); it is
-  `answer`, so `answer/12` works. Stop also says when the run started
+- Stop and Lap go to History with the time as the result, `0:01:23.45`,
+  and the label faint on the right (`Lap 2, total 0:01:23.45 · water`);
+  it is `answer`, so `answer/12` works. A lap's line is the one that took
+  it (`:sw lap`, `:lap`), so Enter on an empty Input takes another lap;
+  Stop's line is the time, so Enter after it starts nothing. Stop also says when the run started
   and ended (`Stopwatch, 3 laps, 14:02:10 – 14:03:33`), then lists the
   run from `Started 14:02:10` through its laps and pauses (each with its
   clock time) to `Stop`: the time since the last lap, the total and the
@@ -122,8 +124,8 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 <!-- desktop -->
 - The taskbar button flashes when SoftCalc is not in front. **F8**
   starts or stops the stopwatch, **Shift+F8** takes a lap, **Ctrl+F8**
-  pauses or goes on, **Ctrl+Shift+F8** resets it, in the main window and
-  the Timers window.
+  pauses or goes on, **Ctrl+Shift+F8** resets it, in every SoftCalc
+  window (Graph, Random, Help, a dialog too).
 <!-- /desktop -->
 <!-- web -->
 - A phone also buzzes. On a keyboard, **F8** starts or stops the
@@ -168,11 +170,12 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
 - **Stopwatch**: the time large, and under it when the run started (or
   when the last one ran); Start / Stop, Pause / Go on, Lap, Reset; a
   **note** field: its text goes with the next Start, Lap, Pause or Stop
-  (Enter takes a lap). The list holds this run, or the last one: the
+  button (Enter takes a lap); the F8 keys take no note. The list holds this run, or the last one: the
   start (▶), laps, pauses (⏸) and the stop (■, the time after the last
   lap and the total, not a lap of its own), each with its clock time
   **At** and its note. ✎ on a row puts its note in the field, selected;
-  Lap reads **Set**, and **Cancel** or Esc leaves it as it was. Notes
+  Lap reads **Set**, and **Cancel** or Esc leaves it as it was
+  (Shift+F8 meanwhile takes a new lap). Notes
   changed later stay as they were in History.
 <!-- desktop -->
   Right-click the list: **Copy all** copies it with tabs, for a

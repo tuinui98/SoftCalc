@@ -802,8 +802,9 @@ export class Calculator
 		else if (does === "lap")
 		{
 			const lap = clocks.addLap(s, now, note);
+			// owner 2026-12-03: the line is the lap's own (:sw lap), so Enter on an empty Input takes another lap
 			if (lap)
-				await this.record(`Lap ${lap.number}`, clocks.clock(lap.seconds, 2), clocks.withNote(`total ${clocks.clock(lap.total, 2)}`, lap.note));
+				await this.record(`Lap ${lap.number}`, clocks.clock(lap.seconds, 2), clocks.withNote(`total ${clocks.clock(lap.total, 2)}`, lap.note), input);
 			else
 				message = clocks.started(s) ? "The stopwatch is paused; :sw go goes on" : "The stopwatch was not started";
 		}
@@ -829,11 +830,13 @@ export class Calculator
 		this.timersChanged();
 	}
 
-	// A stopwatch's measure into History (protocol `record`): kept as answer and $n
-	private async record(label: string, value: string, note: string)
+	// A stopwatch's measure into History (protocol `record`): kept as answer and $n. line: what History keeps as the
+	// entry's line (Enter on an empty Input, a tap); else the value. The stop keeps its total, so Enter after it does
+	// not start a new run (owner 2026-12-03).
+	private async record(label: string, value: string, note: string, line?: string)
 	{
 		const answer = await this.engine.send("record", { label, value, note });
-		this.add({ kind: answer.ok ? String(answer.kind) : "error", input: value, display: String(answer.display_input ?? label),
+		this.add({ kind: answer.ok ? String(answer.kind) : "error", input: line ?? value, display: String(answer.display_input ?? label),
 			text: answer.ok ? String(answer.text) : answer.error ?? "" });
 		this.lastWasResult = answer.ok && answer.kind === "result";
 	}

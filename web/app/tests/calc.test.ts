@@ -311,7 +311,11 @@ describe("keys", () =>
 			expect(calc.entries.at(-1)?.text).toBe("The stopwatch is paused; :sw go goes on");
 			await step("go", 5);
 			await step("lap", 2);
+			// owner 2026-12-03: the lap's line is :lap (Enter on an empty Input takes another), the time its result
+			expect([calc.entries.at(-1)?.input, calc.entries.at(-1)?.text]).toEqual([":lap", "0:00:05.00"]);
+			expect(calc.entries.at(-1)?.display).toMatch(/^Lap 1, total 0:00:05/);
 			await step("stop", 4);
+			expect(calc.entries.find(entry => entry.display.startsWith("Stopwatch,"))?.input).toBe("0:00:09.00");    // not :sw
 			await step("last", 1);
 			const last = calc.entries.filter(entry => entry.input === ":sw last").at(-1);
 			expect(last?.text).toMatch(/^Stopwatch, last run 0:00:09\.00, 28\.11\.2026 \d\d:00:00 – \d\d:00:15$/);
