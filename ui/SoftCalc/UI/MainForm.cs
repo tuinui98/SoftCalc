@@ -98,7 +98,7 @@ internal sealed partial class MainForm : Form
 			.Where(entry => entry.Kind != "notice")
 			.Select(entry => entry.Input)
 			.ToList());
-		_session.ResultTexts = () => _history.Entries.Where(entry => entry.Kind == "result").Select(entry => entry.Text).ToList();
+		_session.ResultTexts = () => ResultLines(_history.Entries);
 		_session.Restarted += (_, reason) =>
 		{
 			AddNotice("(engine restarted)", $"{reason}, ready in {LineTime.Seconds(_session.LastRestart)} s");
@@ -139,6 +139,8 @@ internal sealed partial class MainForm : Form
 		};
 		_history.ResultClicked += (_, entry) => InsertResult(entry);
 		_history.DeleteClicked += async (_, entry) => await DeleteHistoryEntryAsync(entry);
+		_history.QrClicked += (_, entry) => OpenQr().ShowEntry(entry, whole: false);
+		QrWindow.Send = text => OpenQr().ShowText(text);
 		_history.ClearClicked += async (_, _) => await ClearHistoryAsync();
 		_input.KeyDown += OnInputKeyDown;
 		_input.TextChanged += (_, _) =>
@@ -1017,6 +1019,14 @@ internal sealed partial class MainForm : Form
 			{
 				return;
 			}
+			if (reply.Qr != null)
+			{
+				QrLine(line, reply);    // :qr (MainForm.Qr.cs)
+				_recall.Reset();
+				_history.SelectedIndex = -1;
+				_input.Clear();
+				return;
+			}
 			if (reply.Timer != null)
 			{
 				await TimerLineAsync(line, reply);    // :sw, :lap, :timer, :alarm (MainForm.Timers.cs)
@@ -1190,10 +1200,12 @@ internal sealed partial class MainForm : Form
 			_input.Clear();
 			_input.Focus();
 		});
+		// the selection, else the whole line (owner 2026-12-03)
+		var qr = QrWindow.MenuItem(() => _input.SelectionLength > 0 ? _input.SelectedText : _input.Text);
 		menu.Items.AddRange(new ToolStripItem[]
 		{
 			undo, new ToolStripSeparator(), cut, copy, paste, delete, new ToolStripSeparator(),
-			selectAll, clear,
+			selectAll, clear, new ToolStripSeparator(), qr,
 		});
 		menu.Opening += (_, _) =>
 		{

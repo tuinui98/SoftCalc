@@ -209,6 +209,17 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
+Since 1.15.1, not released yet: the Timers window's stopwatch clock
+no longer flickers (drawn off screen). QR codes, desktop (owner
+2026-12-03; web later): `:qr text` with `$n` / `#n` filled in by the
+engine (qr.py; the engine keeps each result's line, `lines`, and
+restore_results takes `inputs`), `:qr` alone the clipboard; the QR Code
+window (QrWindow.cs: History / Result, ◀ ▶, Save as image), drawn by
+SoftCalc from QRCoder 1.9.0's modules (Logic/QrCode.cs, level M or L,
+UTF-8, quiet zone); Send via QR code... in the History, Input,
+Variables and Graph list menus. Tests read the codes back (ZXing.Net
+0.16.11, tests only). Help 14.
+
 Version 1.15.1 (2026-12-03): a lap's History line is the line that
 took it (`:sw lap`, `:lap water`), the lap time its result, so Enter on
 an empty Input takes another lap; Stop keeps its total as the line

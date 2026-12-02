@@ -34,6 +34,7 @@ from . import crypto
 from . import commands
 from . import number_formats
 from . import timers
+from . import qr
 from . import currency
 from . import fastplot
 
@@ -129,6 +130,7 @@ class EvalResult:
     settings_changed: a `:` line changed the settings (commands.py); the
     server then sends them with the reply.
     timer: a stopwatch, timer or alarm line's action for the UI (timers.py).
+    qr: a `:qr` line's action for the UI (qr.py).
     formats_ended: the number formats went off by themselves before this
     line (number_formats.py); the UI says so in History.
     """
@@ -141,6 +143,7 @@ class EvalResult:
     note: str = ""
     settings_changed: bool = False
     timer: dict = None
+    qr: dict = None
     formats_ended: bool = False
 
 
@@ -165,6 +168,7 @@ class Engine:
         self.settings = Settings()
         self.answer = None
         self.results = []
+        self.lines = []    # the line each result came from, as typed (`#n` in :qr, owner 2026-12-03)
         self.variables = {}    # lower-case name -> (display name, value)
         self.functions = {}    # lower-case name -> UserFunction
         self.rates = currency.Rates()
@@ -182,6 +186,7 @@ class Engine:
     def clear_history(self):
         """Forget `$n` results; `answer` survives (SPEC 5.3)."""
         self.results = []
+        self.lines = []
 
     #------------------------------------------------------------------
     #  Entry point
@@ -194,7 +199,9 @@ class Engine:
         matrix.lost.update(digits=0, of=self.settings.precision)
         stats.ties.clear()
         ended = self.formats.expire()
+        before = len(self.results)
         result = self.formatted_line(text)
+        self.lines.extend([text] * (len(self.results) - before))
         result.formats_ended = ended
         if result.kind in ("result", "definition"):
             notes = [self.rates.note()] if self.used_rates else []
@@ -261,6 +268,12 @@ class Engine:
         """
         if timers.is_timer(text):
             return self.timer_command(text)
+        if qr.is_qr(text):
+            try:
+                action, said = qr.parse(text, self.result_text, self.line_text)
+            except CalcError as exc:
+                return EvalResult("error", text, f"ERROR:{exc}", text)
+            return EvalResult("definition", text, said, text, qr=action)
         if number_formats.is_command(text):
             try:
                 said = self.formats.command(text)
@@ -306,6 +319,7 @@ class Engine:
             return EvalResult("error", value_text, f"ERROR:{exc}", shown)
         self.answer = value
         self.results.append(value)
+        self.lines.append(shown)
         return EvalResult("result", value_text, self.format_value(value), shown, value)
 
     def repeat(self, text, count, unique, give_up):
@@ -331,6 +345,7 @@ class Engine:
                 value = self.eval_node(tree, builtins, {}, 0)
                 self.answer = value
                 self.results.append(value)
+                self.lines.append(text)
                 shown = self.format_value(value)
                 if unique and shown in seen:
                     continue
@@ -1000,6 +1015,15 @@ class Engine:
             raise CalcError(f"{key} needs arguments in ( )")
         raise CalcError(f"Unknown name '{name}'")
 
+    def result_text(self, n):
+        """`$n` in a :qr line: result n as History shows it."""
+        return self.format_value(self.result_ref(n))
+
+    def line_text(self, n):
+        """`#n` in a :qr line: the line result n came from, as typed."""
+        self.result_ref(n)    # no such result: the same error
+        return self.lines[-n] if n <= len(self.lines) else ""
+
     def result_ref(self, n):
         """`$1` is the latest result, `$2` the one before (SPEC 5.3)."""
         if n < 1 or n > len(self.results):
@@ -1035,17 +1059,20 @@ class Engine:
                               "head": head, "source": head + fn.body_text})
         return {"constants": constants, "variables": variables, "functions": functions}
 
-    def restore_results(self, texts):
+    def restore_results(self, texts, inputs=None):
         """Rebuild `answer` and the `$n` stack from saved History result texts.
 
         Texts are oldest first, as shown on screen (hex, binary, dates,
         durations and complex forms parse back). A text-only result, or
         one that no longer parses, comes back as text, so `$n` counts
         the same lines as before the restart and as History shows them.
+        inputs: the lines they came from, as typed (`#n`), or none.
         Returns the count that parsed back as values.
         """
         restored = 0
-        for text in texts:
+        inputs = list(inputs or [])
+        for index, text in enumerate(texts):
+            self.lines.append(inputs[index] if index < len(inputs) else "")
             try:
                 value = self.value_of(text)
             except CalcError:
@@ -1067,6 +1094,8 @@ class Engine:
         if not 1 <= n <= len(self.results):
             raise CalcError(f"${n} does not exist")
         del self.results[-n]
+        if n <= len(self.lines):
+            del self.lines[-n]
         if self.results:
             self.answer = self.results[-1]
 

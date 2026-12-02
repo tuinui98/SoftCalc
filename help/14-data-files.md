@@ -86,6 +86,33 @@ back with the decks.
 On the phone, Import adds definitions to the ones there instead of
 replacing them.
 
+<!-- desktop -->
+## QR codes
+
+A QR code carries a text to a phone: its camera reads it.
+
+```
+:qr 2.5 kg rice, 180 baht
+:qr #3 = $3
+:qr
+```
+
+- `:qr text` shows the text as a QR code. `$n` in it is result `n` as
+  History shows it, `#n` the line that gave it, as typed: after
+  `2*(5+1)` gives 12, `:qr #1 = $1` sends `2*(5+1) = 12`. Quotes around
+  the whole text keep spaces at its ends.
+- `:qr` alone sends the text on the clipboard.
+- Right-click **Send via QR code...** in History (the line's result),
+  Input (the selection, or the whole line), Variables (`name=value`)
+  and the Graph window's list (the function or equation as typed).
+- The **QR Code** window: **History** puts a History line in as
+  `expression = result`, **Result** its result only, ◀ ▶ go to the
+  result before and after. **Save as image...** writes a PNG.
+- The code is dark on white in every theme. Thai and other letters go
+  as UTF-8. Up to 2953 bytes fit (about 980 Thai letters); a longer
+  text says `Too long for a QR code`.
+<!-- /desktop -->
+
 ## Clearing
 
 View > Clear History (ribbon: **Clear**) empties History at once; it

@@ -27,6 +27,10 @@ internal sealed class VariablesPanel : Panel
 	public VariablesPanel(DefinitionCommands commands)
 	{
 		_commands = commands;
+		// a constant or variable as a line that defines it (owner 2026-12-03)
+		_list.ContextMenuStrip = new ContextMenuStrip();
+		_list.ContextMenuStrip.Items.Add(QrWindow.MenuItem(() => _list.SelectedItems.Count > 0 && _list.SelectedItems[0].SubItems.Count > 1
+			? $"{_list.SelectedItems[0].SubItems[0].Text}={_list.SelectedItems[0].SubItems[1].Text}" : null));
 		_list.Columns.Add("Name", 90);
 		_list.Columns.Add("Definition", 400);
 		_list.Groups.Add(_constants);

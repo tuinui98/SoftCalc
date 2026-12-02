@@ -76,7 +76,7 @@ internal sealed partial class MainForm
 			});
 		}
 		_lastWasResult = saved.Count > 0 && saved[^1].Kind == "result";
-		await _session.RestoreResultsAsync(saved.Where(s => s.Kind == "result").Select(s => s.Text));
+		await _session.RestoreResultsAsync(ResultLines(_history.Entries));
 		if (_settingsWarning != null)
 		{
 			AddNotice("(settings reset)", _settingsWarning);
@@ -322,7 +322,7 @@ internal sealed partial class MainForm
 		}
 		_lastWasResult = merged.Entries.Count > 0 && merged.Entries[^1].Kind == "result";
 		await _session.ClearHistoryAsync();
-		await _session.RestoreResultsAsync(merged.Entries.Where(s => s.Kind == "result").Select(s => s.Text));
+		await _session.RestoreResultsAsync(ResultLines(_history.Entries));
 		int added = merged.Entries.Count(e => !known.Contains(e.Id));
 		AddNotice($"(History imported: {added} new line(s))", string.Join("; ", report));
 	}

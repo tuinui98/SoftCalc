@@ -47,6 +47,7 @@ internal sealed class HistoryView : ListBox
 	public event EventHandler<HistoryEntry>? EntryClicked;
 	public event EventHandler<HistoryEntry>? ResultClicked;
 	public event EventHandler<HistoryEntry>? DeleteClicked;
+	public event EventHandler<HistoryEntry>? QrClicked;    // Send via QR code... (owner 2026-12-03)
 	public event EventHandler? ClearClicked;
 	public event EventHandler<bool>? ArrowPressed;    // Up (true) or Down with the list focused: the Input walk does it
 
@@ -79,10 +80,12 @@ internal sealed class HistoryView : ListBox
 			}
 		});
 		var clear = new ToolStripMenuItem("C&lear History", null, (_, _) => ClearClicked?.Invoke(this, EventArgs.Empty));
+		// owner 2026-12-03: the line's result in the QR Code window, its History and ◀ ▶ there
+		var qr = QrWindow.MenuItem(() => Selected is { Kind: not "notice" } entry ? entry.Text : null, _ => Raise(QrClicked));
 		menu.Items.AddRange(new ToolStripItem[]
 		{
 			useExpression, insertResult, new ToolStripSeparator(),
-			copyResult, copyEntry, copyTable, new ToolStripSeparator(), copyAll,
+			copyResult, copyEntry, copyTable, new ToolStripSeparator(), copyAll, qr,
 			new ToolStripSeparator(), delete, clear,
 		});
 		menu.Opening += (_, _) =>

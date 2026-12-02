@@ -57,6 +57,13 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
   may be a calculation (`:timer 0:05*3`, `:alarm now+0:15`); `seconds` is
   from the engine's now, so the UI adds it to its own clock. No `$n`, no
   answer; the stopwatch's message is a stand-in the UI replaces.
+- `:qr` lines (owner 2026-12-03, `qr.py`) answer `kind: "definition"`,
+  a message (`QR code, 20 bytes`) and `qr`: `{"text": "2*(5+1) = 12"}`,
+  the text with `$n` (result n as shown) and `#n` (the line it came
+  from, as typed) filled in, quotes around it taken off; `:qr` alone
+  gives `{"clipboard": true}` (the UI reads its clipboard). Over 2953
+  bytes as UTF-8, an unknown `$n` / `#n` or nothing left is an error.
+  No `$n`, no answer.
 - Number formats (owner 2026-11-30, `number_formats.py`): `:fmt` turns
   them on (`20k`, `4.7u`, `3Gi`, `2.5 billion`), `:fmt off`, `:fmt 30m`;
   `[fmt] 20k/2500` for one line. A line read with them answers `input` =
@@ -207,7 +214,9 @@ without BOM (SPEC 8).
 "reason": "..."}]}`. The UI decodes the file (UTF-16 LE or UTF-8).
 
 ### `restore_results`
-`{"texts": ["5", "0xFF", "(3+4i)", ...]}` -> `{"restored": <int>}`.
+`{"texts": ["5", "0xFF", "(3+4i)", ...], "inputs": ["2+3", "255", ...]}` -> `{"restored": <int>}`.
+`inputs` (optional, owner 2026-12-03): the lines the results came from,
+as typed, for `#n` in `:qr`; without it `#n` of those is empty.
 Result texts from a saved History, oldest first, are parsed back into
 values for `answer` and `$n` (M7). Text-only results (long dates) and
 lines that no longer parse come back as text, so `$n` numbers the same

@@ -124,6 +124,8 @@ def main():
         section("NBitcoin (https://github.com/MetacoSA/NBitcoin), MIT", NBITCOIN_MIT),
         section("Newtonsoft.Json (https://www.newtonsoft.com/json), MIT, used by NBitcoin",
                 (NUGET / "newtonsoft.json" / "13.0.4" / "LICENSE.md").read_text(encoding="utf-8")),
+        section("QRCoder (https://github.com/Shane32/QRCoder), MIT",
+                (NUGET / "qrcoder" / "1.9.0" / "LICENSE.txt").read_text(encoding="utf-8")),
         section("mpmath (https://mpmath.org/), BSD 3-Clause", one("mpmath-*.dist-info/licenses/LICENSE")),
         section(f"Python {sys.version.split()[0]} (https://www.python.org/), PSF License "
                 "and the licences of the libraries in its Windows build",
