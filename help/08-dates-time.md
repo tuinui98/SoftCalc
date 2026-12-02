@@ -91,9 +91,11 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 | `:timer off`, `:alarm off "call"` | cancels all, or the one named |
 | `*` after any of them | lists what is going: the stopwatch, every timer and alarm |
 
-- Stop and Lap go to History as a value, `0:01:23.45`, with the label
-  faint on the right (`Lap 2, total 0:01:23.45 · water`); it is
-  `answer`, so `answer/12` works. Stop also says when the run started
+- Stop and Lap go to History with the time as the result, `0:01:23.45`,
+  and the label faint on the right (`Lap 2, total 0:01:23.45 · water`);
+  it is `answer`, so `answer/12` works. A lap's line is the one that took
+  it (`:sw lap`, `:lap`), so Enter on an empty Input takes another lap;
+  Stop's line is the time, so Enter after it starts nothing. Stop also says when the run started
   and ended (`Stopwatch, 3 laps, 14:02:10 – 14:03:33`), then lists the
   run from `Started 14:02:10` through its laps and pauses (each with its
   clock time) to `Stop`: the time since the last lap, the total and the

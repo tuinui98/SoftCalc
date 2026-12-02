@@ -288,7 +288,8 @@ internal sealed partial class MainForm
 			case "lap":
 				if (Timers.AddLap(now, note) is Lap lap)
 				{
-					await RecordAsync($"Lap {lap.Number}", TimerState.Clock(lap.Seconds, 2), TimerState.WithNote($"total {TimerState.Clock(lap.Total, 2)}", lap.Note));
+					// owner 2026-12-03: the line is the lap's own (:sw lap), so Enter on an empty Input takes another lap
+					await RecordAsync($"Lap {lap.Number}", TimerState.Clock(lap.Seconds, 2), TimerState.WithNote($"total {TimerState.Clock(lap.Total, 2)}", lap.Note), input);
 				}
 				else
 				{
@@ -319,10 +320,12 @@ internal sealed partial class MainForm
 		WakeTimers();
 	}
 
-	private async Task RecordAsync(string label, string value, string note)
+	// line: what History keeps as the entry's line (Enter on an empty Input, a click); else the value. The stop keeps
+	// its total, so Enter after it does not start a new run (owner 2026-12-03).
+	private async Task RecordAsync(string label, string value, string note, string? line = null)
 	{
 		var reply = await _session.RecordAsync(label, value, note);
-		_history.Append(Stamp(new HistoryEntry(reply.Kind, value, reply.DisplayInput, reply.Text)));
+		_history.Append(Stamp(new HistoryEntry(reply.Kind, line ?? value, reply.DisplayInput, reply.Text)));
 		_history.SelectedIndex = -1;
 		_lastWasResult = reply.Kind == "result";
 	}
