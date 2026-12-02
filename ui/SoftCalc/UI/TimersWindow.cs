@@ -21,7 +21,8 @@ internal sealed class TimersWindow : Form
 	private readonly Func<Countdown, string, bool, Task<string?>> _change;
 	private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
 	private readonly CountdownPage _page;
-	private readonly Label _clock = new() { AutoSize = false, Dock = DockStyle.Top, Height = 70, TextAlign = ContentAlignment.MiddleCenter };
+	// drawn off screen: a plain Label redrawn ten times a second flickers (owner 2026-12-03)
+	private readonly Label _clock = new SteadyLabel { AutoSize = false, Dock = DockStyle.Top, Height = 70, TextAlign = ContentAlignment.MiddleCenter };
 	private readonly Button _startStop = new() { AutoSize = true };
 	private readonly Button _pause = new() { AutoSize = true };
 	private readonly Button _lapButton = new() { Text = "&Lap", AutoSize = true };
@@ -385,7 +386,11 @@ internal sealed class TimersWindow : Form
 		{
 			_page.ShowState(now);
 		}
-		_clock.Text = TimerState.Clock(state.Elapsed(now), 1);
+		string clock = TimerState.Clock(state.Elapsed(now), 1);
+		if (_clock.Text != clock)
+		{
+			_clock.Text = clock;
+		}
 		_startStop.Text = state.Running ? "St&op" : "&Start";
 		_pause.Text = state.Running ? "&Pause" : "&Go on";
 		_pause.Enabled = state.Started;
@@ -442,6 +447,14 @@ internal sealed class TimersWindow : Form
 				if (item.SubItems[2].Text != at)
 					item.SubItems[2].Text = at;
 			}
+		}
+	}
+
+	private sealed class SteadyLabel : Label
+	{
+		public SteadyLabel()
+		{
+			SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 		}
 	}
 }
