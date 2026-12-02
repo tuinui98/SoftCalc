@@ -790,6 +790,25 @@ ends 1:1, the drag insert line is visible enough on dark.
       Copy menu, Result first, text as shown; level M, dropping to L when
       too long, else "Too long for a QR code (N of 2953 bytes)"; UTF-8
       set explicitly, checked with Thai.
+- Owner 2026-12-03 (desktop first, web after): libraries allowed
+  (QRCoder 1.9.0, qrcode-generator 2.0.4; ZXing.Net 0.16.11 and jsQR
+  1.4.0 for tests only).
+  - [ ] Engine `:qr text`: `$n` in the text is result n as shown, `#n`
+        line n's expression as typed (`:qr #3 = $3`); `:qr` alone takes
+        the clipboard's text (the UI reads it). The engine gives the
+        final text and whether it fits; the UI draws.
+  - [ ] A QR code window: the code and its text; History / Result
+        buttons put a History line in, ◀ ▶ go through the list; Save as
+        image (PNG). More of its UI later.
+  - [ ] Send via QR code... in the History, Input, sidebar definitions
+        and Graph functions menus (one shared item builder; the menus
+        stay their own).
+  - [ ] Whole sets by their own commands (variables, functions, graph,
+        equations): names and text form to settle. One function alone:
+        owner wants a form to send to Wolfram / MATLAB, details later.
+  - Not doing: a PNG/GIF picture in a QR code (no standard way a
+    scanner shows one; a data: URI fits only a tiny picture). Reading a
+    QR code (picture, camera, clipboard) is a later step, maybe.
 
 ## Chrome extension (owner 2026-11-26, no hurry)
 - [ ] SoftCalc's engine in a simple Chrome extension: Input and a short
