@@ -172,7 +172,8 @@ suffix or a word read as numbers:
   seems stuck or the engine misbehaves.
 <!-- desktop -->
 - `:exit` or `:quit` closes SoftCalc, as the window's close button does
-  (everything is saved as usual).
+  (everything is saved as usual; with a timer or alarm set it asks
+  first, see Dates and time).
 <!-- /desktop -->
 <!-- web -->
 - `:exit` or `:quit` closes the Android app. A browser tab cannot be

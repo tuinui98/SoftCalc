@@ -110,6 +110,16 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
   any key quiets it. Ones done while SoftCalc was closed show on the
   next start, without a sound.
 <!-- desktop -->
+- Closing SoftCalc with a timer or alarm set asks first, as they do not
+  ring while it is closed (a running stopwatch counts on, so it does not
+  ask). **Don't ask again until SoftCalc closes** skips the question for
+  the rest of that run; the next start asks again.
+<!-- /desktop -->
+<!-- web -->
+- In a browser, closing the tab with a timer or alarm set asks first
+  (the browser's own question). The Android app rings them anyway.
+<!-- /web -->
+<!-- desktop -->
 - The taskbar button flashes when SoftCalc is not in front. **F8**
   starts or stops the stopwatch, **Shift+F8** takes a lap, **Ctrl+F8**
   pauses or goes on, **Ctrl+Shift+F8** resets it, in the main window and

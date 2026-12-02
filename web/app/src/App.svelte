@@ -443,9 +443,21 @@
 		const sizer = new ResizeObserver(() => { pageWidth = pagesBox.clientWidth || 1; });
 		sizer.observe(pagesBox);
 		const ticker = setInterval(timerTick, 100);
+		// owner 2026-12-02: a browser tab closed with a timer or alarm set asks first (the browser's own question), as
+		// they would not ring; the Android app rings them anyway
+		const leaving = (event: BeforeUnloadEvent) =>
+		{
+			if (!inApp() && calc.timers.countdowns.length > 0)
+			{
+				event.preventDefault();
+				event.returnValue = "";
+			}
+		};
+		addEventListener("beforeunload", leaving);
 		return () =>
 		{
 			clearInterval(ticker);
+			removeEventListener("beforeunload", leaving);
 			unsubscribe(); unswipe(); unhold(); untap(); sizer.disconnect();
 			media.removeEventListener("change", onWide);
 		};

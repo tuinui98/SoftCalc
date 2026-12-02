@@ -172,6 +172,12 @@ internal sealed partial class MainForm : Form
 				_watcher.ShowTray(hidden: true);
 				return;
 			}
+			if (e.CloseReason == CloseReason.UserClosing && !RestartRequested && !MayCloseWithTimers())
+			{
+				e.Cancel = true;
+				_exiting = false;    // a tray Exit called off: the close button hides again
+				return;
+			}
 			SaveOnClose();
 		};
 		FormClosed += (_, _) =>

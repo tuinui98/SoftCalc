@@ -22,6 +22,7 @@ internal sealed partial class MainForm
 	private DateTime _soundUntil = DateTime.MinValue;
 	private DateTime _nextSound = DateTime.MinValue;
 	private bool _timersCaughtUp;
+	private bool _closeUnasked;    // "Don't ask again" ticked: until SoftCalc closes (owner 2026-12-02)
 
 	private TimerState Timers => _prefs.Timers;
 
@@ -57,6 +58,34 @@ internal sealed partial class MainForm
 		{
 			_timerTick.Stop();    // nothing to count; a line or the window starts it again
 		}
+	}
+
+	// owner 2026-12-02: closing with a timer or alarm set asks first, as they do not ring while SoftCalc is closed (a
+	// running stopwatch counts on, so it does not ask). The box ticked skips the question until SoftCalc closes; each
+	// start asks again.
+	private bool MayCloseWithTimers()
+	{
+		int timers = Timers.Of("timer").Count(), alarms = Timers.Of("alarm").Count();
+		if (_closeUnasked || timers + alarms == 0)
+		{
+			return true;
+		}
+		string What(int count, string kind) => count == 0 ? "" : $"{count} {kind}{(count == 1 ? "" : "s")}";
+		string set = string.Join(" and ", new[] { What(timers, "timer"), What(alarms, "alarm") }.Where(part => part.Length > 0));
+		var close = new TaskDialogButton("&Close SoftCalc");
+		var page = new TaskDialogPage
+		{
+			Caption = "SoftCalc",
+			Heading = $"{set} {(timers + alarms == 1 ? "is" : "are")} set",
+			Text = "They do not ring while SoftCalc is closed. They are kept: the next start shows the ones that came due.",
+			Icon = TaskDialogIcon.Warning,
+			Buttons = { close, TaskDialogButton.Cancel },
+			DefaultButton = TaskDialogButton.Cancel,
+			Verification = new TaskDialogVerificationCheckBox("&Don't ask again until SoftCalc closes"),
+		};
+		var chosen = Visible ? TaskDialog.ShowDialog(this, page) : TaskDialog.ShowDialog(page);
+		_closeUnasked = page.Verification.Checked;
+		return chosen == close;
 	}
 
 	private void WakeTimers()
