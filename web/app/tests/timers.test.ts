@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	add, addLap, cancel, clock, elapsed, left, length, marks, nameHint, newTimers, pause, readout, slot, span, start, started, stop,
 	takeDue, timersFrom, secondsTo, splitDecimals, withDecimals, formatShown, openingTab,
+	rows, runRows, runSpan, setNote, copyText, NOTE_MAX, at as clockAt,
 } from "../src/lib/timers";
 
 const T0 = Date.UTC(2026, 10, 28, 7, 0, 0);
@@ -21,8 +22,8 @@ describe("timers", () =>
 		expect(elapsed(s, at(99))).toBeCloseTo(10);    // paused: the time stays
 		expect(addLap(s, at(99))).toBeNull();          // no lap while paused (owner 2026-11-28)
 		start(s, at(100));
-		expect(addLap(s, at(105))).toEqual({ number: 1, seconds: 15, total: 15 });
-		expect(addLap(s, at(112))).toEqual({ number: 2, seconds: 7, total: 22 });
+		expect(addLap(s, at(105))).toEqual({ number: 1, seconds: 15, total: 15, at: at(105), note: null });
+		expect(addLap(s, at(112))).toEqual({ number: 2, seconds: 7, total: 22, at: at(112), note: null });
 		expect(stop(s, at(115))).toBeCloseTo(25);
 		expect([started(s), s.laps.length]).toEqual([false, 0]);
 	});
@@ -105,7 +106,77 @@ describe("names, runs and the name hint (owner 2026-11-28)", () =>
 		addLap(s, at(51.5));
 		stop(s, at(60));
 		expect([s.lastRun!.total, s.lastRun!.laps.length, s.lastRun!.pauses.length, s.pauses.length]).toEqual([50, 2, 1, 0]);
-		expect(marks(s.lastRun!.laps, s.lastRun!.pauses).map(m => m[0])).toEqual(["Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20"]);
+		expect(marks(runRows(s.lastRun!)).map(m => m[0]))
+			.toEqual([`Started ${clockAt(T0, false)}`, "Lap 1  0:00:12.30", "Paused at 0:00:20.0", "Lap 2  0:00:29.20", "Stop  0:00:08.50"]);
+	});
+
+	// owner 2026-12-02: the start and end times, the time after the last lap, a note with each row
+	it("a run keeps its times, notes and the stop", () =>
+	{
+		const s = newTimers();
+		start(s, T0, 'warm "up"');
+		addLap(s, at(10), "one");
+		pause(s, at(15), "  phone   call ");
+		start(s, at(20), "not kept");    // going on: the start keeps its note
+		addLap(s, at(30));
+		stop(s, at(42), "end");
+		const run = s.lastRun!;
+		expect([run.started, run.ended, run.startNote, run.stopNote]).toEqual([T0, at(42), "warm up", "end"]);
+		const t = (seconds: number) => clockAt(at(seconds), false);
+		const list = runRows(run);
+		expect(list.map(r => r.kind)).toEqual(["start", "lap", "pause", "lap", "stop"]);
+		expect(list.map(r => r.mark)).toEqual(["▶", "1", "⏸", "2", "■"]);
+		expect(list.map(r => r.at)).toEqual([t(0), t(10), t(15), t(30), t(42)]);
+		expect(list.map(r => r.note)).toEqual(["warm up", "one", "phone call", null, "end"]);
+		expect([list[4].time, list[4].total]).toEqual(["0:00:12.00", "0:00:37.00"]);    // after lap 2 (25 s), and the total
+		expect(runSpan(run.started, run.ended)).toBe(`${t(0)} – ${t(42)}`);
+		const m = marks(list);
+		expect(m[0]).toEqual([`Started ${t(0)}`, "warm up"]);
+		expect(m[1][1]).toBe(`total 0:00:10.00, ${t(10)} · one`);
+		expect(m[2][1]).toBe(`${t(15)} · phone call`);
+		expect(m.at(-1)).toEqual(["Stop  0:00:12.00", `total 0:00:37.00, ${t(42)}`]);
+	});
+
+	it("notes change and copy", () =>
+	{
+		const s = newTimers();
+		start(s, T0);
+		addLap(s, at(5));
+		const list = rows(s, at(6));
+		expect(list.map(r => r.kind)).toEqual(["start", "lap"]);    // running: no stop row
+		setNote(list[0], "go");
+		setNote(list[1], "x".repeat(150));
+		expect(s.startNote).toBe("go");
+		expect(s.laps[0].note!.length).toBe(NOTE_MAX);
+		setNote(list[1], "  ");
+		expect(s.laps[0].note).toBeNull();
+		stop(s, at(8));
+		const ended = runRows(s.lastRun!);
+		setNote(ended.at(-1)!, "done");
+		setNote(ended[0], "first");
+		expect([s.lastRun!.stopNote, s.lastRun!.startNote]).toEqual(["done", "first"]);
+		const lines = copyText(rows(s, at(9))).trimEnd().split("\n");
+		expect(lines[0]).toBe("Lap\tTime\tTotal\tAt\tNote");
+		expect(lines.at(-1)).toBe(`■\t0:00:03.00\t0:00:08.00\t${clockAt(at(8), false)}\tdone`);
+	});
+
+	it("a run over midnight shows its dates", () =>
+	{
+		const begin = new Date(2026, 11, 2, 23, 59, 0).getTime();
+		expect(runSpan(begin, begin + 120000)).toBe("02.12.2026 23:59:00 – 03.12.2026 00:01:00");
+	});
+
+	// stored states from before 1.15 kept a pause as a plain number and no start time
+	it("an old stored state still reads", () =>
+	{
+		const s = timersFrom({ before: 20, laps: [{ number: 1, seconds: 5, total: 5 }], pauses: [20],
+			lastRun: { total: 9, laps: [], pauses: [3.5], ended: T0 } });
+		expect([s.pauses[0].total, s.lastRun!.pauses[0].total, s.startedAt]).toEqual([20, 3.5, null]);
+		expect(rows(s, T0).map(r => r.kind)).toEqual(["lap", "pause"]);    // no start row without its time
+		expect(runSpan(s.lastRun!.started, s.lastRun!.ended)).toBe("");
+		s.pauses[0].note = "n";
+		const back = timersFrom(JSON.parse(JSON.stringify(s)));
+		expect(back.pauses[0]).toEqual({ total: 20, at: undefined, note: "n" });
 	});
 
 	it("the name hint lists the names in use", () =>

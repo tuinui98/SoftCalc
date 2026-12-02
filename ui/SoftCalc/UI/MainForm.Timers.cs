@@ -22,6 +22,7 @@ internal sealed partial class MainForm
 	private DateTime _soundUntil = DateTime.MinValue;
 	private DateTime _nextSound = DateTime.MinValue;
 	private bool _timersCaughtUp;
+	private bool _closeUnasked;    // "Don't ask again" ticked: until SoftCalc closes (owner 2026-12-02)
 
 	private TimerState Timers => _prefs.Timers;
 
@@ -57,6 +58,34 @@ internal sealed partial class MainForm
 		{
 			_timerTick.Stop();    // nothing to count; a line or the window starts it again
 		}
+	}
+
+	// owner 2026-12-02: closing with a timer or alarm set asks first, as they do not ring while SoftCalc is closed (a
+	// running stopwatch counts on, so it does not ask). The box ticked skips the question until SoftCalc closes; each
+	// start asks again.
+	private bool MayCloseWithTimers()
+	{
+		int timers = Timers.Of("timer").Count(), alarms = Timers.Of("alarm").Count();
+		if (_closeUnasked || timers + alarms == 0)
+		{
+			return true;
+		}
+		string What(int count, string kind) => count == 0 ? "" : $"{count} {kind}{(count == 1 ? "" : "s")}";
+		string set = string.Join(" and ", new[] { What(timers, "timer"), What(alarms, "alarm") }.Where(part => part.Length > 0));
+		var close = new TaskDialogButton("&Close SoftCalc");
+		var page = new TaskDialogPage
+		{
+			Caption = "SoftCalc",
+			Heading = $"{set} {(timers + alarms == 1 ? "is" : "are")} set",
+			Text = "They do not ring while SoftCalc is closed. They are kept: the next start shows the ones that came due.",
+			Icon = TaskDialogIcon.Warning,
+			Buttons = { close, TaskDialogButton.Cancel },
+			DefaultButton = TaskDialogButton.Cancel,
+			Verification = new TaskDialogVerificationCheckBox("&Don't ask again until SoftCalc closes"),
+		};
+		var chosen = Visible ? TaskDialog.ShowDialog(this, page) : TaskDialog.ShowDialog(page);
+		_closeUnasked = page.Verification.Checked;
+		return chosen == close;
 	}
 
 	private void WakeTimers()
@@ -117,7 +146,7 @@ internal sealed partial class MainForm
 		string does = (string?)action["do"] ?? "";
 		if (kind == "stopwatch" && does != "list")    // :sw * lists all, as :timer * does
 		{
-			await StopwatchAsync(does, input);
+			await StopwatchAsync(does, input, (string?)action["note"]);
 			return;
 		}
 		string? name = (string?)action["name"];
@@ -177,8 +206,9 @@ internal sealed partial class MainForm
 		_history.Append(Stamp(new HistoryEntry("definition", input, input, going.Count > 0 ? string.Join(", ", going) : "Nothing running")));
 		if (Timers.Started)
 		{
-			Notice($"Stopwatch {TimerState.Clock(Timers.Elapsed(now), 1)}", Timers.Running ? "running" : "paused");
-			Marks(Timers.Laps, Timers.Pauses);
+			string since = Timers.StartedAt != null ? $", started {TimerState.AtText(Timers.StartedAt, TimerState.CrossesDays(Timers.StartedAt, now))}" : "";
+			Notice($"Stopwatch {TimerState.Clock(Timers.Elapsed(now), 1)}", (Timers.Running ? "running" : "paused") + since);
+			Marks(Timers.Rows(now));
 		}
 		foreach (var countdown in Timers.Countdowns)
 		{
@@ -187,9 +217,9 @@ internal sealed partial class MainForm
 		}
 	}
 
-	private void Marks(IReadOnlyList<Lap> laps, IReadOnlyList<double> pauses)
+	private void Marks(IEnumerable<RunRow> rows)
 	{
-		foreach (var (title, detail) in TimerState.Marks(laps, pauses))
+		foreach (var (title, detail) in TimerState.Marks(rows))
 		{
 			Notice(title, detail);
 		}
@@ -197,9 +227,18 @@ internal sealed partial class MainForm
 
 	private void Notice(string title, string detail) => _history.Append(new HistoryEntry("notice", "", title, detail));
 
-	// does: toggle, start, go, pause, stop, lap, reset; input: the line History shows
-	private async Task StopwatchAsync(string does, string input)
+	// The line a button or a key stands for: :sw, :lap, :sw pause "note"
+	private static string StopwatchLine(string does, string? note)
 	{
+		string line = does switch { "toggle" => ":sw", "lap" => ":lap", _ => ":sw " + does };
+		return note != null ? $"{line} \"{note}\"" : line;
+	}
+
+	// does: toggle, start, go, pause, stop, lap, reset; input: the line History shows; note: with a start, lap, pause
+	// or stop (owner 2026-12-02)
+	private async Task StopwatchAsync(string does, string input, string? note = null)
+	{
+		note = TimerState.CleanNote(note);
 		var now = DateTime.UtcNow;
 		if (does == "toggle")
 		{
@@ -211,9 +250,12 @@ internal sealed partial class MainForm
 			case "last":    // the last run, kept over a restart (owner 2026-11-28)
 				if (Timers.LastRun is StopwatchRun run)
 				{
+					string when = run.Started != null
+						? $"{TimerState.AtText(run.Started, true)} – {TimerState.AtText(run.Ended, TimerState.CrossesDays(run.Started, run.Ended))}"
+						: $"ended {TimerState.AtText(run.Ended, true)}";
 					_history.Append(Stamp(new HistoryEntry("definition", input, input,
-						$"Stopwatch, last run {TimerState.Clock(run.Total, 2)}, ended {run.Ended.ToLocalTime():dd.MM.yyyy HH:mm:ss}")));
-					Marks(run.Laps, run.Pauses);
+						TimerState.WithNote($"Stopwatch, last run {TimerState.Clock(run.Total, 2)}, {when}", run.StopNote))));
+					Marks(TimerState.Rows(run));
 				}
 				else
 				{
@@ -222,21 +264,31 @@ internal sealed partial class MainForm
 				break;
 			case "start":
 			case "go":
-				message = Timers.Started ? $"Stopwatch goes on at {TimerState.Clock(Timers.Elapsed(now), 1)}" : "Stopwatch started";
-				Timers.Start(now);
+				if (Timers.Started)
+				{
+					message = $"Stopwatch goes on at {TimerState.Clock(Timers.Elapsed(now), 1)}"
+						+ (note != null ? "; a note goes with a start, lap, pause or stop, not kept" : "");
+				}
+				else
+				{
+					message = TimerState.WithNote($"Stopwatch started at {TimerState.AtText(now, false)}", note);
+				}
+				Timers.Start(now, note);
 				break;
 			case "pause":
-				message = Timers.Running ? $"Stopwatch paused at {TimerState.Clock(Timers.Elapsed(now), 1)}" : "The stopwatch is not running";
-				Timers.Pause(now);
+				message = Timers.Running
+					? TimerState.WithNote($"Stopwatch paused at {TimerState.Clock(Timers.Elapsed(now), 1)}", note)
+					: "The stopwatch is not running";
+				Timers.Pause(now, note);
 				break;
 			case "reset":
 				message = Timers.Started ? "Stopwatch reset" : "The stopwatch was not started";
 				Timers.Reset();
 				break;
 			case "lap":
-				if (Timers.AddLap(now) is Lap lap)
+				if (Timers.AddLap(now, note) is Lap lap)
 				{
-					await RecordAsync($"Lap {lap.Number}", TimerState.Clock(lap.Seconds, 2), $"total {TimerState.Clock(lap.Total, 2)}");
+					await RecordAsync($"Lap {lap.Number}", TimerState.Clock(lap.Seconds, 2), TimerState.WithNote($"total {TimerState.Clock(lap.Total, 2)}", lap.Note));
 				}
 				else
 				{
@@ -245,10 +297,14 @@ internal sealed partial class MainForm
 				break;
 			case "stop":
 				int laps = Timers.Laps.Count;
-				if (Timers.Stop(now) is double total)
+				if (Timers.Stop(now, note) is double total)
 				{
-					await RecordAsync("Stopwatch", TimerState.Clock(total, 2), laps > 0 ? $"{laps} laps" : "");
-					Marks(Timers.LastRun!.Laps, Timers.LastRun.Pauses);    // the run's laps and pauses (owner 2026-11-28)
+					var ended = Timers.LastRun!;
+					// owner 2026-12-02: when it ran, and the time after the last lap as the run's last mark
+					string said = string.Join(", ", new[] { laps > 0 ? $"{laps} lap{(laps == 1 ? "" : "s")}" : "", TimerState.Span(ended.Started, ended.Ended) }
+						.Where(part => part.Length > 0));
+					await RecordAsync("Stopwatch", TimerState.Clock(total, 2), TimerState.WithNote(said, ended.StopNote));
+					Marks(TimerState.Rows(ended));    // the run's laps and pauses (owner 2026-11-28)
 				}
 				else
 				{
@@ -344,8 +400,7 @@ internal sealed partial class MainForm
 		{
 			return false;
 		}
-		string line = does switch { "toggle" => ":sw", "lap" => ":lap", _ => ":sw " + does };
-		_ = StopwatchAsync(does, line);
+		_ = StopwatchAsync(does, StopwatchLine(does, null));
 		return true;
 	}
 
@@ -354,7 +409,7 @@ internal sealed partial class MainForm
 		if (_timersWindow == null || _timersWindow.IsDisposed)
 		{
 			_timersWindow = new TimersWindow(Timers,
-				does => _ = StopwatchAsync(does, does switch { "toggle" => ":sw", "lap" => ":lap", _ => ":sw " + does }),
+				(does, note) => _ = StopwatchAsync(does, StopwatchLine(does, TimerState.CleanNote(note)), note),
 				line => _ = RunTimerLineAsync(line),
 				countdown =>
 				{

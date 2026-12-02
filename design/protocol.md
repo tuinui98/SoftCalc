@@ -50,7 +50,7 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
 - `:sw`, `:lap`, `:timer`, `:alarm` lines (owner 2026-11-28,
   `timers.py`) answer `kind: "definition"`, a message, and `timer`, the
   action for the UI, which keeps the clock:
-  `{"kind": "stopwatch", "do": "toggle"|"start"|"stop"|"pause"|"go"|"reset"|"lap"}`,
+  `{"kind": "stopwatch", "do": "toggle"|"start"|"stop"|"pause"|"go"|"reset"|"lap", "note": "water", "cut": true}` (`note` only when one follows, owner 2026-12-02; `cut` when it was longer than 100 characters),
   `{"kind": "timer"|"alarm", "do": "start", "seconds": 900.0,
   "at": "28.11.2026 05:07:29", "label": "15m", "name": "tea"|null}`,
   `{"kind": ..., "do": "show"|"off", "name": ...}`. The length or time

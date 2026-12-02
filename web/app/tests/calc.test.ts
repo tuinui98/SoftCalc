@@ -276,13 +276,16 @@ describe("keys", () =>
 		await calc.submit(':timer 9m "tea"');    // the name in use: set again, not a second one
 		expect(calc.entries.at(-1)?.text).toMatch(/^Timer "tea" set again to 9m, done at /);
 		await calc.submit(":sw *");
-		const listed = calc.entries.slice(-3).map(entry => entry.kind === "notice" ? entry.input : entry.text);
+		const listed = calc.entries.slice(-4).map(entry => entry.kind === "notice" ? entry.input : entry.text);
 		expect(listed[0]).toBe("stopwatch running, 1 timer");
 		expect(listed[1]).toMatch(/^Stopwatch 0:00:00\.\d$/);
-		expect(listed[2]).toBe('Timer 9m "tea"');
+		expect(listed[2]).toMatch(/^Started \d\d:\d\d:\d\d$/);
+		expect(listed[3]).toBe('Timer 9m "tea"');
 		await calc.submit(":sw");
-		expect(calc.entries.at(-1)?.kind).toBe("result");
-		expect(calc.entries.at(-1)?.display).toBe("Stopwatch, ");
+		// the record, then the run from its start to its stop (owner 2026-12-02)
+		expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Started /), expect.stringMatching(/^Stop  /)]);
+		expect(calc.entries.at(-3)?.kind).toBe("result");
+		expect(calc.entries.at(-3)?.display).toMatch(/^Stopwatch, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d$/);    // when it ran (owner 2026-12-02)
 	});
 
 	it(":sw last, no lap while paused, and Change time (owner 2026-11-28)", async () =>
@@ -311,9 +314,10 @@ describe("keys", () =>
 			await step("stop", 4);
 			await step("last", 1);
 			const last = calc.entries.filter(entry => entry.input === ":sw last").at(-1);
-			expect(last?.text).toMatch(/^Stopwatch, last run 0:00:09\.00, ended /);
-			// in the order they came: paused at 3 s, the lap at 5 s
-			expect(calc.entries.slice(-2).map(entry => entry.input)).toEqual([expect.stringMatching(/^Paused at 0:00:03/), expect.stringMatching(/^Lap 1 /)]);
+			expect(last?.text).toMatch(/^Stopwatch, last run 0:00:09\.00, 28\.11\.2026 \d\d:00:00 – \d\d:00:15$/);
+			// in the order they came: paused at 3 s, the lap at 5 s, then the time after it (owner 2026-12-02)
+			expect(calc.entries.slice(-3).map(entry => entry.input)).toEqual([expect.stringMatching(/^Paused at 0:00:03/), expect.stringMatching(/^Lap 1 /),
+				"Stop  0:00:04.00"]);
 		}
 		finally
 		{

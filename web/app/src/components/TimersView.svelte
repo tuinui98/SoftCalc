@@ -11,6 +11,7 @@
 	import * as clocks from "../lib/timers";
 	import type { Countdown } from "../lib/timers";
 	import { inApp } from "../lib/files";
+	import { copyText } from "../lib/clipboard";
 
 	let { calc, sounding, onquiet, onclose }: {
 		calc: Calculator;
@@ -42,10 +43,69 @@
 		return () => { clearInterval(ticker); unsubscribe(); };
 	});
 
+	// owner 2026-12-02: a note typed beside the buttons goes with the start, lap, pause or stop; ✎ changes a row's note
+	let swNote = $state("");
+	let rowEdit: clocks.RunRow | null = $state.raw(null);
+	let noteBox: HTMLInputElement | undefined = $state();
+	let copied = $state("");
+
 	async function watch(does: string)
 	{
-		await calc.stopwatch(does);
+		let note: string | null = null;
+		if (does === "start" || does === "stop" || does === "pause" || does === "lap")
+		{
+			note = clocks.cleanNote(swNote);
+			swNote = "";
+		}
+		await calc.stopwatch(does, undefined, note);
 		version++;
+	}
+
+	function beginRowEdit(row: clocks.RunRow)
+	{
+		rowEdit = row;
+		swNote = row.note ?? "";
+		void tick().then(() => { noteBox?.focus(); noteBox?.select(); });
+	}
+
+	function endRowEdit()
+	{
+		rowEdit = null;
+		swNote = "";
+	}
+
+	function setRowNote()
+	{
+		if (rowEdit)
+		{
+			clocks.setNote(rowEdit, swNote);
+			calc.saveTimers();
+		}
+		endRowEdit();
+		version++;
+	}
+
+	// the Lap button, or Enter in the note box
+	function lapOrSet()
+	{
+		if (rowEdit)
+			setRowNote();
+		else if (clocks.running(calc.timers))
+			void watch("lap");
+	}
+
+	async function copyRows(rows: clocks.RunRow[])
+	{
+		copied = await copyText(clocks.copyText(rows)) ? "Copied" : "Could not copy";
+		setTimeout(() => { copied = ""; }, 2000);
+	}
+
+	// When this run started, or when the last one ran
+	function since(sw: clocks.TimerState): string
+	{
+		if (clocks.started(sw))
+			return sw.startedAt !== null ? `Started ${clocks.atText(sw.startedAt, clocks.crossesDays(sw.startedAt, now))}` : "";
+		return sw.lastRun && typeof sw.lastRun.started === "number" ? `Last run ${clocks.runSpan(sw.lastRun.started, sw.lastRun.ended)}` : "";
 	}
 
 	// ✎ (owner 2026-12-01): the fields above the list hold that one until Set or Cancel
@@ -342,26 +402,44 @@
 			</div>
 		{:else if tab === "stopwatch"}
 			{@const sw = s()}
-			<!-- this run's laps and pauses, or the last run's when none is going (owner 2026-11-28) -->
-			{@const run = clocks.started(sw) || !sw.lastRun ? { laps: sw.laps, pauses: sw.pauses } : sw.lastRun}
+			<!-- this run's start, laps and pauses, or the last run's with its stop when none is going (owner 2026-11-28, 2026-12-02) -->
+			{@const rows = clocks.rows(sw, now).reverse()}
 			<div class="clock">{clocks.clock(clocks.elapsed(sw, now), 1)}</div>
+			<div class="since">{since(sw)}</div>
 			<div class="buttons">
-				<button class="main" onclick={() => watch(clocks.running(sw) ? "stop" : "start")}>{clocks.running(sw) ? "Stop" : "Start"}</button>
+				<button class="main" onclick={() => watch(clocks.running(sw) ? "stop" : clocks.started(sw) ? "go" : "start")}>{clocks.running(sw) ? "Stop" : "Start"}</button>
 				<button disabled={!clocks.started(sw)} onclick={() => watch(clocks.running(sw) ? "pause" : "go")}>
 					{clocks.running(sw) ? "Pause" : "Go on"}</button>
-				<button disabled={!clocks.running(sw)} onclick={() => watch("lap")}>Lap</button>
-				<button disabled={!clocks.started(sw)} onclick={() => watch("reset")}>Reset</button>
+				<button disabled={!rowEdit && !clocks.running(sw)} onclick={lapOrSet}>{rowEdit ? "Set" : "Lap"}</button>
+				{#if rowEdit}
+					<button onclick={endRowEdit}>Cancel</button>
+				{:else}
+					<button disabled={!clocks.started(sw)} onclick={() => watch("reset")}>Reset</button>
+				{/if}
+			</div>
+			<div class="add">
+				<input bind:this={noteBox} bind:value={swNote} placeholder="note" maxlength={clocks.NOTE_MAX} autocomplete="off"
+					onkeydown={event => { if (event.key === "Enter") lapOrSet(); else if (event.key === "Escape" && rowEdit) endRowEdit(); }} />
 			</div>
 			<table class="list">
-				<thead><tr><th>Lap</th><th>Time</th><th>Total</th></tr></thead>
+				<thead><tr><th>Lap</th><th>Time</th><th>Total</th><th>At</th><th></th></tr></thead>
 				<tbody>
-					{#each [...run.laps.map(l => ({ total: l.total, cells: [String(l.number), clocks.clock(l.seconds, 2), clocks.clock(l.total, 2)] })),
-						...run.pauses.map(p => ({ total: p, cells: ["⏸", "paused", clocks.clock(p, 1)] }))].sort((a, b) => b.total - a.total) as row}
-						<tr>{#each row.cells as cell}<td>{cell}</td>{/each}</tr>
+					{#each rows as row}
+						<tr class:noted={row.note !== null}>
+							<td>{row.mark}</td><td>{row.time}</td><td>{row.total}</td><td>{row.at}</td>
+							<td><button class="cancel" onclick={() => beginRowEdit(row)} aria-label="Note">✎</button></td>
+						</tr>
+						{#if row.note !== null}
+							<tr class="rownote"><td></td><td colspan="4">{row.note}</td></tr>
+						{/if}
 					{/each}
 				</tbody>
 			</table>
-			<p class="note">Stop and Lap go to History as values. In Input: :sw, :sw pause, :lap; F8 on a keyboard.</p>
+			{#if rows.length > 0}
+				<div class="copy"><button onclick={() => copyRows(clocks.rows(calc.timers, Date.now()))}>Copy all</button><span>{copied}</span></div>
+			{/if}
+			<p class="note">{rowEdit ? "Editing the note: Set changes it, Cancel leaves it"
+				: "Stop and Lap go to History as values. A note typed above goes with the start, lap, pause or stop; ✎ changes one. In Input: :sw, :sw pause, :lap \"note\"; F8 on a keyboard."}</p>
 		{:else}
 			{@const list = s().countdowns.filter(c => c.kind === tab)}
 			<div class="add">
@@ -450,6 +528,10 @@
 	.list { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 	.list th { text-align: left; color: var(--faint); font-weight: normal; font-size: 13px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 	.list td { padding: 6px; border-bottom: 1px solid var(--line); }
+	.list tr.noted td { border-bottom: none; padding-bottom: 0; }
+	.list tr.rownote td { padding-top: 0; color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
+	.since { text-align: center; color: var(--faint); font-size: 13px; min-height: 1.2em; margin: -8px 0 10px; font-variant-numeric: tabular-nums; }
+	.copy { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--faint); font-size: 13px; }
 	.cancel { border: none; background: none; color: var(--faint); font-size: 16px; cursor: pointer; }
 	.note { margin: 10px 0 0; color: var(--faint); font-size: 13px; }
 	.foot

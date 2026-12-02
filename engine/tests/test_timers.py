@@ -78,7 +78,8 @@ def test_names_show_and_off():
     (":timer x", "Unknown name 'x'"),
     (':timer 5m ""', "The name in quotes is empty"),
     (":sw bogus", "Unknown ':sw bogus'"),
-    (":lap 2", ":lap takes nothing after it"),
+    (':sw last "x"', "A note goes with :sw start, stop, pause or lap"),
+    (":sw reset now", "A note goes with"),
     (":timer y=2", "not a definition"),
 ])
 def test_errors(line, error):
@@ -136,3 +137,32 @@ def test_not_exact_by_default():
 def test_exact_needs_a_time(line):
     with pytest.raises(CalcError, match="exact"):
         action(line)
+
+
+@pytest.mark.parametrize("line, does, note", [
+    (":lap tea", "lap", "tea"), (':lap "tea break"', "lap", "tea break"), (":lap 2", "lap", "2"),
+    (':sw lap "x"', "lap", "x"), (":sw pause phone call", "pause", "phone call"), (':sw "done"', "toggle", "done"),
+    (':sw stop "end"', "stop", "end"), (':sw start "warm up"', "start", "warm up"), (':sw START "a"', "start", "a"),
+    (':lap "say ""hi"""', "lap", "say hi"), (":lap   a   b  ", "lap", "a b"),
+])
+def test_stopwatch_notes(line, does, note):
+    """Owner 2026-12-02: a note with a lap, a pause, a start or a stop."""
+    assert action(line)[0] == {"kind": "stopwatch", "do": does, "note": note}
+
+
+def test_an_empty_note_is_none():
+    assert action(':lap ""')[0] == {"kind": "stopwatch", "do": "lap"}
+
+
+def test_a_long_note_is_cut():
+    got = action(":lap " + "x" * 150)[0]
+    assert (len(got["note"]), got["cut"]) == (timers.NOTE_MAX, True)
+    dispatcher = Dispatcher()
+    text = ":lap " + "x" * 120
+    assert "cut off" in dispatcher.handle({"op": "hint", "text": text, "caret": len(text)})["text"]
+
+
+def test_lap_hint():
+    dispatcher = Dispatcher()
+    hint = dispatcher.handle({"op": "hint", "text": ":lap ", "caret": 5})["text"]
+    assert hint.startswith("lap:") and len(hint) <= 82

@@ -13,6 +13,16 @@ export interface Lap
 	number: number;
 	seconds: number;    // this lap
 	total: number;      // since the start
+	at?: number;        // ms, the clock then (owner 2026-12-02; none before 1.15)
+	note?: string | null;
+}
+
+// A pause: the time shown then. Stored states before 1.15 kept only that number, which still reads.
+export interface PauseMark
+{
+	total: number;
+	at?: number;        // ms
+	note?: string | null;
 }
 
 export interface Countdown
@@ -30,8 +40,23 @@ export interface StopwatchRun
 {
 	total: number;
 	laps: Lap[];
-	pauses: number[];    // the time shown at each pause
-	ended: number;       // ms
+	pauses: PauseMark[];      // the time shown at each pause
+	started?: number | null;  // ms (owner 2026-12-02; none before 1.15)
+	ended: number;            // ms
+	startNote?: string | null;
+	stopNote?: string | null;
+}
+
+// A row of a run as the Timers view lists it (oldest first): start, laps and pauses, stop
+export interface RunRow
+{
+	kind: "start" | "lap" | "pause" | "stop";
+	mark: string;       // the start, the lap's number, a pause, the stop
+	time: string;       // a lap, or the stop: since the lap before
+	total: string;
+	at: string;         // the clock then
+	note: string | null;
+	owner: Lap | PauseMark | TimerState | StopwatchRun;    // what keeps the note
 }
 
 export const SOUNDS = ["once", "repeat", "off"] as const;
@@ -107,7 +132,9 @@ export interface TimerState
 	before: number;               // seconds measured before the current run
 	runningSince: number | null;  // ms; null when stopped or paused
 	laps: Lap[];
-	pauses: number[];             // the time shown at each pause of this run
+	pauses: PauseMark[];          // the time shown at each pause of this run
+	startedAt: number | null;     // ms, this run's first start (owner 2026-12-02)
+	startNote: string | null;
 	lastRun: StopwatchRun | null;
 	countdowns: Countdown[];
 	sound: string;                // when one is done (owner 2026-11-28: an option)
@@ -124,7 +151,7 @@ export interface TimerState
 
 export function newTimers(): TimerState
 {
-	return { before: 0, runningSince: null, laps: [], pauses: [], lastRun: null, countdowns: [], sound: "once",
+	return { before: 0, runningSince: null, laps: [], pauses: [], startedAt: null, startNote: null, lastRun: null, countdowns: [], sound: "once",
 		timerSlots: defaultSlots("timer"), alarmSlots: defaultSlots("alarm"), quietCountdown: false,
 		timerDecimals: "small", alarmDecimals: "small", timerExact: false, alarmExact: false };
 }
@@ -141,11 +168,15 @@ export function timersFrom(stored: unknown): TimerState
 	return {
 		before: typeof s.before === "number" && s.before >= 0 ? s.before : 0,
 		runningSince: typeof s.runningSince === "number" ? s.runningSince : null,
-		laps: Array.isArray(s.laps) ? s.laps.filter(lap => typeof lap?.total === "number") : [],
-		pauses: Array.isArray(s.pauses) ? s.pauses.filter(p => typeof p === "number") : [],
+		laps: lapsFrom(s.laps),
+		pauses: pausesFrom(s.pauses),
+		startedAt: typeof s.startedAt === "number" ? s.startedAt : null,
+		startNote: typeof s.startNote === "string" ? s.startNote : null,
 		lastRun: s.lastRun && typeof s.lastRun === "object" && typeof s.lastRun.total === "number"
-			? { total: s.lastRun.total, laps: Array.isArray(s.lastRun.laps) ? s.lastRun.laps : [],
-				pauses: Array.isArray(s.lastRun.pauses) ? s.lastRun.pauses : [], ended: Number(s.lastRun.ended) || 0 }
+			? { total: s.lastRun.total, laps: lapsFrom(s.lastRun.laps), pauses: pausesFrom(s.lastRun.pauses),
+				started: typeof s.lastRun.started === "number" ? s.lastRun.started : null, ended: Number(s.lastRun.ended) || 0,
+				startNote: typeof s.lastRun.startNote === "string" ? s.lastRun.startNote : null,
+				stopNote: typeof s.lastRun.stopNote === "string" ? s.lastRun.stopNote : null }
 			: null,
 		countdowns: Array.isArray(s.countdowns)
 			? s.countdowns.filter(c => typeof c?.due === "number" && (c.kind === "timer" || c.kind === "alarm")) : [],
@@ -158,6 +189,21 @@ export function timersFrom(stored: unknown): TimerState
 		timerExact: s.timerExact === true,
 		alarmExact: s.alarmExact === true,
 	};
+}
+
+function lapsFrom(stored: unknown): Lap[]
+{
+	return Array.isArray(stored) ? stored.filter(lap => typeof lap?.total === "number") : [];
+}
+
+// a plain number (before 1.15) or { total, at, note }
+function pausesFrom(stored: unknown): PauseMark[]
+{
+	if (!Array.isArray(stored))
+		return [];
+	return stored.flatMap(p => typeof p === "number" ? [{ total: p }]
+		: p && typeof p === "object" && typeof p.total === "number"
+			? [{ total: p.total, at: typeof p.at === "number" ? p.at : undefined, note: typeof p.note === "string" ? p.note : null }] : []);
 }
 
 export const running = (s: TimerState) => s.runningSince !== null;
@@ -177,18 +223,24 @@ export function elapsed(s: TimerState, now: number): number
 	return s.before + (s.runningSince !== null ? Math.max(0, (now - s.runningSince) / 1000) : 0);
 }
 
-export function start(s: TimerState, now: number)
+// Starts a new run (its note kept with the start) or goes on with a paused one
+export function start(s: TimerState, now: number, note: string | null = null)
 {
+	if (!started(s))
+	{
+		s.startedAt = now;
+		s.startNote = cleanNote(note);
+	}
 	s.runningSince ??= now;
 }
 
-export function pause(s: TimerState, now: number)
+export function pause(s: TimerState, now: number, note: string | null = null)
 {
 	if (s.runningSince !== null)
 	{
 		s.before = elapsed(s, now);
 		s.runningSince = null;
-		s.pauses.push(s.before);
+		s.pauses.push({ total: s.before, at: now, note: cleanNote(note) });
 	}
 }
 
@@ -198,32 +250,129 @@ export function reset(s: TimerState)
 	s.runningSince = null;
 	s.laps = [];
 	s.pauses = [];
+	s.startedAt = null;
+	s.startNote = null;
 }
 
 // The time measured, and the stopwatch cleared; null when it never started
-export function stop(s: TimerState, now: number): number | null
+export function stop(s: TimerState, now: number, note: string | null = null): number | null
 {
 	if (!started(s))
 	{
 		return null;
 	}
 	const total = elapsed(s, now);
-	s.lastRun = { total, laps: [...s.laps], pauses: [...s.pauses], ended: now };
+	s.lastRun = { total, laps: [...s.laps], pauses: [...s.pauses], started: s.startedAt, ended: now, startNote: s.startNote,
+		stopNote: cleanNote(note) };
 	reset(s);
 	return total;
 }
 
 // A new lap, or null when the stopwatch is not running (paused: the same time again, owner 2026-11-28)
-export function addLap(s: TimerState, now: number): Lap | null
+export function addLap(s: TimerState, now: number, note: string | null = null): Lap | null
 {
 	if (!running(s))
 	{
 		return null;
 	}
 	const total = elapsed(s, now);
-	const lap = { number: s.laps.length + 1, seconds: total - (s.laps.at(-1)?.total ?? 0), total };
+	const lap = { number: s.laps.length + 1, seconds: total - (s.laps.at(-1)?.total ?? 0), total, at: now, note: cleanNote(note) };
 	s.laps.push(lap);
 	return lap;
+}
+
+//==================================================================
+//  Notes, start and end times (owner 2026-12-02), as TimerState.cs
+//==================================================================
+export const NOTE_MAX = 100;
+
+// A note as kept: quotes and extra spaces out, at most NOTE_MAX characters; null when empty (engine timers.note_of)
+export function cleanNote(note: string | null | undefined): string | null
+{
+	if (note == null)
+		return null;
+	const clean = note.replaceAll("\"", "").split(/\s+/).filter(word => word.length > 0).join(" ");
+	return clean.length === 0 ? null : clean.slice(0, NOTE_MAX);
+}
+
+// "text · note", or the text alone
+export function withNote(text: string, note: string | null | undefined): string
+{
+	return note == null ? text : text.length === 0 ? note : `${text} · ${note}`;
+}
+
+// The local clock at a moment, "" when not known
+export function atText(ms: number | null | undefined, withDate: boolean): string
+{
+	return typeof ms === "number" ? at(ms, withDate) : "";
+}
+
+// A run that crosses midnight shows its dates
+export function crossesDays(started: number | null | undefined, end: number): boolean
+{
+	return typeof started === "number" && new Date(started).toDateString() !== new Date(end).toDateString();
+}
+
+// "14:02:10 – 14:03:33", or "" when the start is not known (a run from before 1.15)
+export function runSpan(started: number | null | undefined, ended: number): string
+{
+	const dates = crossesDays(started, ended);
+	return typeof started === "number" ? `${at(started, dates)} – ${at(ended, dates)}` : "";
+}
+
+// The rows the Timers view lists: this run's, or the last run's when none is going
+export function rows(s: TimerState, now: number): RunRow[]
+{
+	if (!started(s) && s.lastRun)
+		return runRows(s.lastRun);
+	return started(s) ? rowsOf(s.laps, s.pauses, s.startedAt, s.startNote, s, null, now) : [];
+}
+
+export function runRows(run: StopwatchRun): RunRow[]
+{
+	return rowsOf(run.laps, run.pauses, run.started ?? null, run.startNote ?? null, run, run, run.ended);
+}
+
+function rowsOf(laps: Lap[], pauses: PauseMark[], startedAt: number | null, startNote: string | null, startOwner: TimerState | StopwatchRun,
+	ended: StopwatchRun | null, now: number): RunRow[]
+{
+	const dates = crossesDays(startedAt, ended?.ended ?? now);
+	const list: RunRow[] = [];
+	if (startedAt !== null || startNote !== null)
+		list.push({ kind: "start", mark: "▶", time: "start", total: "", at: atText(startedAt, dates), note: startNote, owner: startOwner });
+	const marked = [
+		...laps.map(l => ({ total: l.total, order: 0, row: { kind: "lap", mark: String(l.number), time: clock(l.seconds, 2), total: clock(l.total, 2),
+			at: atText(l.at, dates), note: l.note ?? null, owner: l } as RunRow })),
+		...pauses.map(p => ({ total: p.total, order: 1, row: { kind: "pause", mark: "⏸", time: "paused", total: clock(p.total, 1),
+			at: atText(p.at, dates), note: p.note ?? null, owner: p } as RunRow })),
+	].sort((a, b) => a.total - b.total || a.order - b.order);
+	list.push(...marked.map(m => m.row));
+	if (ended)    // the time after the last lap and the total (owner 2026-12-02); not a lap of its own
+	{
+		const since = ended.total - (laps.at(-1)?.total ?? 0);
+		list.push({ kind: "stop", mark: "■", time: clock(since, 2), total: clock(ended.total, 2), at: atText(ended.ended, dates),
+			note: ended.stopNote ?? null, owner: ended });
+	}
+	return list;
+}
+
+// A row's note changed (✎ in the Timers view)
+export function setNote(row: RunRow, note: string | null)
+{
+	const clean = cleanNote(note);
+	const owner = row.owner as Partial<Lap & PauseMark & TimerState & StopwatchRun>;
+	if (row.kind === "lap" || row.kind === "pause")
+		owner.note = clean;
+	else if (row.kind === "stop")
+		owner.stopNote = clean;
+	else
+		owner.startNote = clean;
+}
+
+// The rows as tab-separated lines with a header (Copy all in the Timers view)
+export function copyText(list: RunRow[]): string
+{
+	return ["Lap\tTime\tTotal\tAt\tNote", ...list.map(r => [r.mark, r.time, r.total, r.at, r.note ?? ""].join("\t"))].join("\n") + "\n";
 }
 
 // A new timer or alarm; a name already in use sets that one again (owner 2026-11-28). changed: it was there.
@@ -239,13 +388,24 @@ export function add(s: TimerState, kind: Countdown["kind"], label: string, name:
 	return { countdown, changed: found !== undefined };
 }
 
-// A run's laps and pauses in order, as History lists them: ["Lap 1  0:00:12.30", "total 0:00:12.30"]
-export function marks(laps: Lap[], pauses: number[]): [string, string][]
+// A run's rows as History lists them: ["Lap 1  0:00:12.30", "total 0:00:12.30, 14:02:22 · note"], from the start (its
+// clock time) to the stop (the time after the last lap, the total, its clock time; owner 2026-12-02: all of it right
+// after Stop, no :sw last needed). The stop's note is on the Stopwatch line.
+export function marks(list: RunRow[]): [string, string][]
 {
-	return [
-		...laps.map(l => ({ total: l.total, order: 0, title: `Lap ${l.number}  ${clock(l.seconds, 2)}`, detail: `total ${clock(l.total, 2)}` })),
-		...pauses.map(p => ({ total: p, order: 1, title: `Paused at ${clock(p, 1)}`, detail: "" })),
-	].sort((a, b) => a.total - b.total || a.order - b.order).map(m => [m.title, m.detail]);
+	const out: [string, string][] = [];
+	for (const row of list)
+	{
+		if (row.kind === "start")
+			out.push([`Started ${row.at}`.trimEnd(), row.note ?? ""]);
+		else if (row.kind === "lap")
+			out.push([`Lap ${row.mark}  ${row.time}`, withNote(`total ${row.total}` + (row.at ? `, ${row.at}` : ""), row.note)]);
+		else if (row.kind === "pause")
+			out.push([`Paused at ${row.total}`, withNote(row.at, row.note)]);
+		else if (row.kind === "stop")
+			out.push([`Stop  ${row.time}`, `total ${row.total}` + (row.at ? `, ${row.at}` : "")]);
+	}
+	return out;
 }
 
 // The hint for a name being typed in quotes: `:timer 5m "te` lists the timers' names (owner 2026-11-28)

@@ -9,6 +9,7 @@
 // is the same.
 
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace SoftCalc.Logic;
@@ -18,6 +19,66 @@ internal sealed class Lap
 	public int Number { get; set; }
 	public double Seconds { get; set; }    // this lap
 	public double Total { get; set; }      // since the start
+	public DateTime? At { get; set; }      // UTC, the clock then (owner 2026-12-02; none before 1.15)
+	public string? Note { get; set; }      // owner 2026-12-02
+}
+
+// A pause: the time shown then. Settings before 1.15 kept only that number, which still reads.
+[JsonConverter(typeof(PauseMarkJson))]
+internal sealed class PauseMark
+{
+	public double Total { get; set; }
+	public DateTime? At { get; set; }      // UTC
+	public string? Note { get; set; }
+}
+
+internal sealed class PauseMarkJson : JsonConverter<PauseMark>
+{
+	public override PauseMark Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+	{
+		if (reader.TokenType == JsonTokenType.Number)
+		{
+			return new PauseMark { Total = reader.GetDouble() };
+		}
+		using var doc = JsonDocument.ParseValue(ref reader);
+		var mark = new PauseMark();
+		if (doc.RootElement.ValueKind != JsonValueKind.Object)
+		{
+			return mark;
+		}
+		foreach (var property in doc.RootElement.EnumerateObject())
+		{
+			var value = property.Value;
+			switch (property.Name.ToLowerInvariant())
+			{
+				case "total" when value.ValueKind == JsonValueKind.Number:
+					mark.Total = value.GetDouble();
+					break;
+				case "at" when value.ValueKind == JsonValueKind.String && value.TryGetDateTime(out var at):
+					mark.At = at.ToUniversalTime();
+					break;
+				case "note" when value.ValueKind == JsonValueKind.String:
+					mark.Note = value.GetString();
+					break;
+			}
+		}
+		return mark;
+	}
+
+	public override void Write(Utf8JsonWriter writer, PauseMark value, JsonSerializerOptions options)
+	{
+		writer.WriteStartObject();
+		writer.WriteNumber("total", value.Total);
+		if (value.At is DateTime at)
+		{
+			writer.WriteString("at", at);
+		}
+		if (value.Note != null)
+		{
+			writer.WriteString("note", value.Note);
+		}
+		writer.WriteEndObject();
+	}
 }
 
 // A finished stopwatch run, kept so `:sw *` shows it after a restart (owner 2026-11-28)
@@ -25,8 +86,23 @@ internal sealed class StopwatchRun
 {
 	public double Total { get; set; }
 	public List<Lap> Laps { get; set; } = new();
-	public List<double> Pauses { get; set; } = new();    // the time shown at each pause
-	public DateTime Ended { get; set; }                   // UTC
+	public List<PauseMark> Pauses { get; set; } = new();    // the time shown at each pause
+	public DateTime? Started { get; set; }                   // UTC (owner 2026-12-02; none before 1.15)
+	public DateTime Ended { get; set; }                      // UTC
+	public string? StartNote { get; set; }
+	public string? StopNote { get; set; }
+}
+
+// A row of a run as the Timers window lists it (oldest first): start, laps and pauses, stop
+internal sealed class RunRow
+{
+	public string Kind { get; init; } = "lap";    // start, lap, pause, stop
+	public string Mark { get; init; } = "";       // the start, the lap's number, a pause, the stop
+	public string Time { get; init; } = "";       // a lap, or the stop: since the lap before
+	public string Total { get; init; } = "";
+	public string At { get; init; } = "";         // the clock then
+	public string? Note { get; init; }
+	public object Owner { get; init; } = new();   // what keeps the note: Lap, PauseMark, TimerState or StopwatchRun
 }
 
 internal sealed class Countdown
@@ -45,7 +121,9 @@ internal sealed class TimerState
 	public double Before { get; set; }              // seconds measured before the current run
 	public DateTime? RunningSince { get; set; }     // UTC; null when stopped or paused
 	public List<Lap> Laps { get; set; } = new();
-	public List<double> Pauses { get; set; } = new();     // the time shown at each pause of this run
+	public List<PauseMark> Pauses { get; set; } = new();  // the time shown at each pause of this run
+	public DateTime? StartedAt { get; set; }        // UTC, this run's first start (owner 2026-12-02)
+	public string? StartNote { get; set; }
 	public StopwatchRun? LastRun { get; set; }
 	public List<Countdown> Countdowns { get; set; } = new();
 	public string Sound { get; set; } = "once";    // when one is done (owner 2026-11-28: an option)
@@ -147,30 +225,40 @@ internal sealed class TimerState
 
 	public double Elapsed(DateTime now) => Before + (RunningSince is DateTime since ? Math.Max(0, (now - since).TotalSeconds) : 0);
 
-	public void Start(DateTime now)
+	/// <summary>Starts a new run (its note kept with the start) or goes on with a paused one.</summary>
+	public void Start(DateTime now, string? note = null)
 	{
+		if (!Started)
+		{
+			StartedAt = now;
+			StartNote = CleanNote(note);
+		}
 		RunningSince ??= now;
 	}
 
-	public void Pause(DateTime now)
+	public void Pause(DateTime now, string? note = null)
 	{
 		if (RunningSince != null)
 		{
 			Before = Elapsed(now);
 			RunningSince = null;
-			Pauses.Add(Before);
+			Pauses.Add(new PauseMark { Total = Before, At = now, Note = CleanNote(note) });
 		}
 	}
 
 	/// <summary>The time measured, and the stopwatch cleared; null when it never started.</summary>
-	public double? Stop(DateTime now)
+	public double? Stop(DateTime now, string? note = null)
 	{
 		if (!Started)
 		{
 			return null;
 		}
 		double total = Elapsed(now);
-		LastRun = new StopwatchRun { Total = total, Laps = new List<Lap>(Laps), Pauses = new List<double>(Pauses), Ended = now };
+		LastRun = new StopwatchRun
+		{
+			Total = total, Laps = new List<Lap>(Laps), Pauses = new List<PauseMark>(Pauses), Started = StartedAt, Ended = now,
+			StartNote = StartNote, StopNote = CleanNote(note),
+		};
 		Reset();
 		return total;
 	}
@@ -180,20 +268,142 @@ internal sealed class TimerState
 		Before = 0;
 		RunningSince = null;
 		Laps = new List<Lap>();
-		Pauses = new List<double>();
+		Pauses = new List<PauseMark>();
+		StartedAt = null;
+		StartNote = null;
 	}
 
 	/// <summary>A new lap, or null when the stopwatch is not running (paused: the same time again, owner 2026-11-28).</summary>
-	public Lap? AddLap(DateTime now)
+	public Lap? AddLap(DateTime now, string? note = null)
 	{
 		if (!Running)
 		{
 			return null;
 		}
 		double total = Elapsed(now);
-		var lap = new Lap { Number = Laps.Count + 1, Seconds = total - (Laps.Count > 0 ? Laps[^1].Total : 0), Total = total };
+		var lap = new Lap
+		{
+			Number = Laps.Count + 1, Seconds = total - (Laps.Count > 0 ? Laps[^1].Total : 0), Total = total, At = now, Note = CleanNote(note),
+		};
 		Laps.Add(lap);
 		return lap;
+	}
+
+	//==================================================================
+	//  Notes, start and end times (owner 2026-12-02)
+	//==================================================================
+	public const int NoteMax = 100;
+
+	/// <summary>A note as kept: quotes and extra spaces out, at most NoteMax characters; null when empty (engine timers.note_of).</summary>
+	public static string? CleanNote(string? note)
+	{
+		if (note == null)
+		{
+			return null;
+		}
+		string clean = string.Join(' ', note.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+		return clean.Length == 0 ? null : clean.Length > NoteMax ? clean[..NoteMax] : clean;
+	}
+
+	/// <summary>"text · note", or the text alone.</summary>
+	public static string WithNote(string text, string? note)
+	{
+		return note == null ? text : text.Length == 0 ? note : $"{text} · {note}";
+	}
+
+	/// <summary>The local clock at a moment: 14:02:10, or with its date.</summary>
+	public static string AtText(DateTime? at, bool withDate)
+	{
+		return at is DateTime moment ? moment.ToLocalTime().ToString(withDate ? "dd.MM.yyyy HH:mm:ss" : "HH:mm:ss", CultureInfo.InvariantCulture) : "";
+	}
+
+	/// <summary>A run that crosses midnight shows its dates.</summary>
+	public static bool CrossesDays(DateTime? started, DateTime end)
+	{
+		return started is DateTime start && start.ToLocalTime().Date != end.ToLocalTime().Date;
+	}
+
+	/// <summary>"14:02:10 – 14:03:33", or "" when the start is not known (a run from before 1.15).</summary>
+	public static string Span(DateTime? started, DateTime ended)
+	{
+		bool dates = CrossesDays(started, ended);
+		return started == null ? "" : $"{AtText(started, dates)} – {AtText(ended, dates)}";
+	}
+
+	/// <summary>The rows the Timers window lists: this run's, or the last run's when none is going.</summary>
+	public List<RunRow> Rows(DateTime now)
+	{
+		if (!Started && LastRun is StopwatchRun run)
+		{
+			return Rows(run);
+		}
+		return Started ? Rows(Laps, Pauses, StartedAt, StartNote, this, null, now) : new List<RunRow>();
+	}
+
+	public static List<RunRow> Rows(StopwatchRun run) => Rows(run.Laps, run.Pauses, run.Started, run.StartNote, run, run, run.Ended);
+
+	private static List<RunRow> Rows(IReadOnlyList<Lap> laps, IReadOnlyList<PauseMark> pauses, DateTime? started, string? startNote,
+		object startOwner, StopwatchRun? ended, DateTime now)
+	{
+		bool dates = CrossesDays(started, ended?.Ended ?? now);
+		var rows = new List<RunRow>();
+		if (started != null || startNote != null)
+		{
+			rows.Add(new RunRow { Kind = "start", Mark = "▶", Time = "start", At = AtText(started, dates), Note = startNote, Owner = startOwner });
+		}
+		var marks = laps.Select(l => (l.Total, Order: 0, Row: new RunRow
+			{
+				Kind = "lap", Mark = l.Number.ToString(CultureInfo.InvariantCulture), Time = Clock(l.Seconds, 2), Total = Clock(l.Total, 2),
+				At = AtText(l.At, dates), Note = l.Note, Owner = l,
+			}))
+			.Concat(pauses.Select(p => (p.Total, Order: 1, Row: new RunRow
+			{
+				Kind = "pause", Mark = "⏸", Time = "paused", Total = Clock(p.Total, 1), At = AtText(p.At, dates), Note = p.Note, Owner = p,
+			})))
+			.OrderBy(m => m.Total).ThenBy(m => m.Order);
+		rows.AddRange(marks.Select(m => m.Row));
+		if (ended != null)    // the time after the last lap and the total (owner 2026-12-02); not a lap of its own
+		{
+			double since = ended.Total - (laps.Count > 0 ? laps[^1].Total : 0);
+			rows.Add(new RunRow
+			{
+				Kind = "stop", Mark = "■", Time = Clock(since, 2), Total = Clock(ended.Total, 2), At = AtText(ended.Ended, dates),
+				Note = ended.StopNote, Owner = ended,
+			});
+		}
+		return rows;
+	}
+
+	/// <summary>A row's note changed (✎ in the Timers window).</summary>
+	public static void SetNote(RunRow row, string? note)
+	{
+		note = CleanNote(note);
+		switch (row.Owner)
+		{
+			case Lap lap:
+				lap.Note = note;
+				break;
+			case PauseMark pause:
+				pause.Note = note;
+				break;
+			case TimerState state:
+				state.StartNote = note;
+				break;
+			case StopwatchRun run when row.Kind == "start":
+				run.StartNote = note;
+				break;
+			case StopwatchRun run:
+				run.StopNote = note;
+				break;
+		}
+	}
+
+	/// <summary>The rows as tab-separated lines with a header (Copy all in the Timers window).</summary>
+	public static string CopyText(IEnumerable<RunRow> rows)
+	{
+		var lines = new List<string> { "Lap\tTime\tTotal\tAt\tNote" };
+		lines.AddRange(rows.Select(r => string.Join('\t', r.Mark, r.Time, r.Total, r.At, r.Note ?? "")));
+		return string.Join(Environment.NewLine, lines) + Environment.NewLine;
 	}
 
 	/// <summary>A new timer or alarm; a name already in use sets that one again (owner 2026-11-28). Changed: it was there.</summary>
@@ -271,13 +481,31 @@ internal sealed class TimerState
 		return $"{hours}:{minutes:00}:{secondsText}";
 	}
 
-	/// <summary>A run's laps and pauses in order, as History lists them: ("Lap 1 0:00:12.30", "total 0:00:12.30").</summary>
-	public static List<(string Title, string Detail)> Marks(IReadOnlyList<Lap> laps, IReadOnlyList<double> pauses)
+	/// <summary>A run's rows as History lists them: ("Lap 1  0:00:12.30", "total 0:00:12.30, 14:02:22 · note"), from the
+	/// start (its clock time) to the stop (the time after the last lap, the total, its clock time; owner 2026-12-02: all
+	/// of it right after Stop, no :sw last needed). The stop's note is on the Stopwatch line.</summary>
+	public static List<(string Title, string Detail)> Marks(IEnumerable<RunRow> rows)
 	{
-		var marks = laps.Select(l => (l.Total, Order: 0, Title: $"Lap {l.Number}  {Clock(l.Seconds, 2)}", Detail: $"total {Clock(l.Total, 2)}"))
-			.Concat(pauses.Select(p => (Total: p, Order: 1, Title: $"Paused at {Clock(p, 1)}", Detail: "")))
-			.OrderBy(m => m.Total).ThenBy(m => m.Order);
-		return marks.Select(m => (m.Title, m.Detail)).ToList();
+		var marks = new List<(string, string)>();
+		foreach (var row in rows)
+		{
+			switch (row.Kind)
+			{
+				case "start":
+					marks.Add(($"Started {row.At}".TrimEnd(), row.Note ?? ""));
+					break;
+				case "lap":
+					marks.Add(($"Lap {row.Mark}  {row.Time}", WithNote($"total {row.Total}" + (row.At.Length > 0 ? $", {row.At}" : ""), row.Note)));
+					break;
+				case "pause":
+					marks.Add(($"Paused at {row.Total}", WithNote(row.At, row.Note)));
+					break;
+				case "stop":
+					marks.Add(($"Stop  {row.Time}", $"total {row.Total}" + (row.At.Length > 0 ? $", {row.At}" : "")));
+					break;
+			}
+		}
+		return marks;
 	}
 
 	/// <summary>The hint for a name being typed in quotes: `:timer 5m "te` lists the timers' names (owner 2026-11-28).</summary>

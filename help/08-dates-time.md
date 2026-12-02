@@ -65,6 +65,7 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 ```calc
 :sw
 :lap
+:lap "water"
 :sw pause
 :sw
 :timer 5m "tea"
@@ -78,8 +79,10 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 | `:sw` or `:stopwatch` | starts the stopwatch, or stops it |
 | `:sw pause`, `:sw go` | pauses it, goes on |
 | `:lap` or `:sw lap` | a lap; the stopwatch runs on (not while paused) |
+| `:lap water`, `:lap "water"` | a lap with a note |
+| `"note"` after `:sw`, `:sw start`, `stop`, `pause` | a note with the start, the stop or the pause (`:sw pause "phone"`) |
 | `:sw reset` | clears it without a record |
-| `:sw last` | the last run with its laps and pauses, also after a restart |
+| `:sw last` | the last run with its laps, pauses and notes, when it ran, also after a restart |
 | `:timer 5m` | a timer: `90s`, `1h30m`, `1.5m`, `0:05:00`, or a sum such as `0:05*3` or `now+0:15` |
 | `:alarm 14:30` | an alarm at the next 14:30; `30.11.2026 7:00`, `today+1+7:00`, `now+0:15` |
 | `"name"` after either | names it; a name in use sets that one's time again |
@@ -89,8 +92,14 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 | `*` after any of them | lists what is going: the stopwatch, every timer and alarm |
 
 - Stop and Lap go to History as a value, `0:01:23.45`, with the label
-  faint on the right (`Lap 2, total 0:01:23.45`); it is `answer`, so
-  `answer/12` works. A stopped run then lists its laps and pauses.
+  faint on the right (`Lap 2, total 0:01:23.45 · water`); it is
+  `answer`, so `answer/12` works. Stop also says when the run started
+  and ended (`Stopwatch, 3 laps, 14:02:10 – 14:03:33`), then lists the
+  run from `Started 14:02:10` through its laps and pauses (each with its
+  clock time) to `Stop`: the time since the last lap, the total and the
+  clock time it stopped.
+- A note keeps 100 characters; quotes in it are dropped. Going on after
+  a pause takes no note.
 - `5:00` is five hours as a duration, so write `5m` or `0:05`.
   `:alarm 0:15` is a quarter past midnight; `now+0:15` is fifteen
   minutes on, the same as `:timer 15m`. A plain number is refused:
@@ -100,6 +109,16 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
   every 2 seconds for a minute, or not at all (the window's choice);
   any key quiets it. Ones done while SoftCalc was closed show on the
   next start, without a sound.
+<!-- desktop -->
+- Closing SoftCalc with a timer or alarm set asks first, as they do not
+  ring while it is closed (a running stopwatch counts on, so it does not
+  ask). **Don't ask again until SoftCalc closes** skips the question for
+  the rest of that run; the next start asks again.
+<!-- /desktop -->
+<!-- web -->
+- In a browser, closing the tab with a timer or alarm set asks first
+  (the browser's own question). The Android app rings them anyway.
+<!-- /web -->
 <!-- desktop -->
 - The taskbar button flashes when SoftCalc is not in front. **F8**
   starts or stops the stopwatch, **Shift+F8** takes a lap, **Ctrl+F8**
@@ -146,8 +165,22 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
 ⋮ > Timers, or a tap on the readout. Three tabs:
 <!-- /web -->
 
-- **Stopwatch**: the time large; Start / Stop, Pause / Go on, Lap,
-  Reset; the laps and pauses of this run, or of the last one.
+- **Stopwatch**: the time large, and under it when the run started (or
+  when the last one ran); Start / Stop, Pause / Go on, Lap, Reset; a
+  **note** field: its text goes with the next Start, Lap, Pause or Stop
+  (Enter takes a lap). The list holds this run, or the last one: the
+  start (▶), laps, pauses (⏸) and the stop (■, the time after the last
+  lap and the total, not a lap of its own), each with its clock time
+  **At** and its note. ✎ on a row puts its note in the field, selected;
+  Lap reads **Set**, and **Cancel** or Esc leaves it as it was. Notes
+  changed later stay as they were in History.
+<!-- desktop -->
+  Right-click the list: **Copy all** copies it with tabs, for a
+  spreadsheet.
+<!-- /desktop -->
+<!-- web -->
+  **Copy all** under the list copies it with tabs, for a spreadsheet.
+<!-- /web -->
 - **Timer** and **Alarm**: a field for the length or time and one for a
   name, Start, and the list with time left; ✕ takes one off. ✎ puts
   one in the fields above to change: its time is selected, ready to
