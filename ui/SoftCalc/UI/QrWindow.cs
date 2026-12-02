@@ -13,6 +13,8 @@ internal sealed class QrWindow : Form
 {
 	private const int SaveScale = 10;    // pixels a module in a saved picture
 	private const int MinScale = 4;    // fewer pixels a module on screen: hard for a camera
+	// owner 2026-12-03: a tablet's own scanner read 300 bytes at most, a phone camera and LINE up to 2400
+	private const int LargeBytes = 300;
 
 	private readonly Func<IReadOnlyList<HistoryEntry>> _results;
 	private readonly CodeView _view = new() { Dock = DockStyle.Fill };
@@ -20,7 +22,7 @@ internal sealed class QrWindow : Form
 	{
 		Dock = DockStyle.Bottom, Multiline = true, ReadOnly = true, Height = 54, ScrollBars = ScrollBars.Vertical,
 	};
-	private readonly Label _info = new() { Dock = DockStyle.Bottom, Height = 22, TextAlign = ContentAlignment.MiddleLeft };
+	private readonly Label _info = new() { Dock = DockStyle.Bottom, Height = 36, TextAlign = ContentAlignment.MiddleLeft };
 	private readonly Button _older = new() { Text = "◀", Width = 32 };
 	private readonly Button _newer = new() { Text = "▶", Width = 32 };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
@@ -144,6 +146,10 @@ internal sealed class QrWindow : Form
 			return;
 		}
 		string info = $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}";
+		if (code.Bytes > LargeBytes)
+		{
+			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
+		}
 		_info.Text = _view.ModulePixels < MinScale ? info + "; small: make the window larger or save the image" : info;
 	}
 

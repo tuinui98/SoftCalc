@@ -111,6 +111,12 @@ A QR code carries a text to a phone: its camera reads it.
 - The code is dark on white in every theme. Thai and other letters go
   as UTF-8. Up to 2953 bytes fit (about 980 Thai letters); a longer
   text says `Too long for a QR code`.
+- Over 300 bytes (about 100 Thai letters) the window says the code is
+  large: some scanners cannot read it, such as one built into a tablet,
+  while a phone camera or LINE's scanner reads them all. Google Lens may
+  not read a QR code that holds plain text.
+- When the window says the code is small, make it larger or save the
+  image: a camera needs about 4 screen pixels a module.
 <!-- /desktop -->
 
 ## Clearing
