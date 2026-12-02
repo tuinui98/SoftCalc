@@ -12,6 +12,7 @@ namespace SoftCalc.UI;
 internal sealed class QrWindow : Form
 {
 	private const int SaveScale = 10;    // pixels a module in a saved picture
+	private const int MinScale = 4;    // fewer pixels a module on screen: hard for a camera
 
 	private readonly Func<IReadOnlyList<HistoryEntry>> _results;
 	private readonly CodeView _view = new() { Dock = DockStyle.Fill };
@@ -23,6 +24,7 @@ internal sealed class QrWindow : Form
 	private readonly Button _older = new() { Text = "◀", Width = 32 };
 	private readonly Button _newer = new() { Text = "▶", Width = 32 };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
+	private string? _error;    // why there is no code
 	private HistoryEntry? _entry;    // the History line shown, or null for a text
 	private bool _whole;    // the History line's expression and result, or its result only
 
@@ -55,6 +57,8 @@ internal sealed class QrWindow : Form
 		Controls.Add(_text);
 		Controls.Add(buttons);
 		CancelButton = close;
+		_view.Resize += (_, _) => ShowInfo();
+		WindowMemory.Remember(this, "qr");    // owner 2026-12-03: its size and place kept
 	}
 
 	/// <summary>Opens the window with a text: set by the main window (one a process).</summary>
@@ -121,14 +125,26 @@ internal sealed class QrWindow : Form
 		var (code, error) = QrCode.Make(text);
 		_view.Code = code;
 		_text.Text = text.ReplaceLineEndings("\r\n");
-		_info.Text = code != null
-			? $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}"
-			: error;
+		_error = error;
+		ShowInfo();
 		_save.Enabled = code != null;
 		var list = Results();
 		int at = _entry != null ? list.IndexOf(_entry) : list.Count;
 		_older.Enabled = at > 0 && list.Count > 0;
 		_newer.Enabled = at >= 0 && at < list.Count - 1;
+	}
+
+	// The size, and a word when the modules are too small on screen for a camera (owner 2026-12-03: a tablet
+	// could not read a large one)
+	private void ShowInfo()
+	{
+		if (_view.Code is not { } code)
+		{
+			_info.Text = _error ?? "";
+			return;
+		}
+		string info = $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}";
+		_info.Text = _view.ModulePixels < MinScale ? info + "; small: make the window larger or save the image" : info;
 	}
 
 	private void SaveImage()
@@ -177,6 +193,9 @@ internal sealed class QrWindow : Form
 				Invalidate();
 			}
 		}
+
+		/// <summary>Pixels a module as drawn now.</summary>
+		public int ModulePixels => _code == null ? 0 : Math.Max(1, (Math.Min(ClientSize.Width, ClientSize.Height) - 16) / _code.Size);
 
 		protected override void OnPaint(PaintEventArgs e)
 		{
