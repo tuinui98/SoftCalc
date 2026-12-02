@@ -96,23 +96,10 @@ internal sealed class TimersWindow : Form
 		_clock.Font = new Font(Font.FontFamily, Font.Size * 3f);
 	}
 
+	// The F8 keys are the main window's in every window, without the note (MainForm.Timers.cs TimerKeys)
 	protected override void OnKeyDown(KeyEventArgs e)
 	{
 		_quiet();
-		string? does = e.KeyData switch    // the main window's F8 keys work here too
-		{
-			Keys.F8 => _state.Running ? "stop" : _state.Started ? "go" : "start",
-			Keys.F8 | Keys.Shift => "lap",
-			Keys.F8 | Keys.Control => _state.Running ? "pause" : "go",
-			Keys.F8 | Keys.Control | Keys.Shift => "reset",
-			_ => null,
-		};
-		if (does != null)
-		{
-			Press(does);
-			e.Handled = e.SuppressKeyPress = true;
-			return;
-		}
 		base.OnKeyDown(e);
 	}
 

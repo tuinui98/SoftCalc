@@ -31,6 +31,9 @@ internal sealed partial class MainForm
 		_hint.ReadoutClick += (_, _) => OpenTimersWindow();
 		_timerTick.Tick += (_, _) => TimerTick();
 		_timerTick.Start();    // done ones that came due while SoftCalc was closed show on the first tick
+		var keys = new TimerKeys(this);
+		Application.AddMessageFilter(keys);
+		FormClosed += (_, _) => Application.RemoveMessageFilter(keys);
 	}
 
 	//==================================================================
@@ -127,12 +130,6 @@ internal sealed partial class MainForm
 	protected override void OnKeyDown(KeyEventArgs e)
 	{
 		QuietTimers();
-		if (TimerKey(e.KeyData))
-		{
-			e.Handled = true;
-			e.SuppressKeyPress = true;
-			return;
-		}
 		base.OnKeyDown(e);
 	}
 
@@ -388,6 +385,24 @@ internal sealed partial class MainForm
 	//==================================================================
 	//  BLOCK 3 - Keys and the window
 	//==================================================================
+	// owner 2026-12-03: the F8 keys work in every SoftCalc window (dialogs too), always without a note (only the
+	// Timers window's buttons take its note), and Shift+F8 is a new lap also while a note is being changed. A
+	// message filter sees this process's windows only, so with several SoftCalcs open the keys go to the active one.
+	private sealed class TimerKeys(MainForm main) : IMessageFilter
+	{
+		private const int WmKeyDown = 0x0100;
+
+		public bool PreFilterMessage(ref Message m)
+		{
+			if (m.Msg != WmKeyDown || ((Keys)(int)m.WParam & Keys.KeyCode) != Keys.F8 || main.IsDisposed)
+			{
+				return false;
+			}
+			main.QuietTimers();
+			return main.TimerKey(Keys.F8 | Control.ModifierKeys);
+		}
+	}
+
 	// F8 start / stop, Shift+F8 lap, Ctrl+F8 pause / go on, Ctrl+Shift+F8 reset (owner 2026-11-28: F9-F12 are his macros)
 	private bool TimerKey(Keys keys)
 	{

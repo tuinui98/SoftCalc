@@ -124,8 +124,8 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 <!-- desktop -->
 - The taskbar button flashes when SoftCalc is not in front. **F8**
   starts or stops the stopwatch, **Shift+F8** takes a lap, **Ctrl+F8**
-  pauses or goes on, **Ctrl+Shift+F8** resets it, in the main window and
-  the Timers window.
+  pauses or goes on, **Ctrl+Shift+F8** resets it, in every SoftCalc
+  window (Graph, Random, Help, a dialog too).
 <!-- /desktop -->
 <!-- web -->
 - A phone also buzzes. On a keyboard, **F8** starts or stops the
@@ -170,11 +170,12 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
 - **Stopwatch**: the time large, and under it when the run started (or
   when the last one ran); Start / Stop, Pause / Go on, Lap, Reset; a
   **note** field: its text goes with the next Start, Lap, Pause or Stop
-  (Enter takes a lap). The list holds this run, or the last one: the
+  button (Enter takes a lap); the F8 keys take no note. The list holds this run, or the last one: the
   start (▶), laps, pauses (⏸) and the stop (■, the time after the last
   lap and the total, not a lap of its own), each with its clock time
   **At** and its note. ✎ on a row puts its note in the field, selected;
-  Lap reads **Set**, and **Cancel** or Esc leaves it as it was. Notes
+  Lap reads **Set**, and **Cancel** or Esc leaves it as it was
+  (Shift+F8 meanwhile takes a new lap). Notes
   changed later stay as they were in History.
 <!-- desktop -->
   Right-click the list: **Copy all** copies it with tabs, for a
