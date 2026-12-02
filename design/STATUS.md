@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-12-03: version 1.15.0 released (stopwatch start and end times, Stop row and notes; closing with a timer set asks; first click on the Ribbon and menus). Everything below is committed on `main` and
+Updated 2026-12-03: version 1.15.1 released (a lap's History line is :sw lap, so Enter takes another; F8 keys in every window, without the note). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
@@ -209,7 +209,7 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
-Since 1.15.0, not released yet: a lap's History line is the line that
+Version 1.15.1 (2026-12-03): a lap's History line is the line that
 took it (`:sw lap`, `:lap water`), the lap time its result, so Enter on
 an empty Input takes another lap; Stop keeps its total as the line
 (owner 2026-12-03; MainForm.Timers.cs RecordAsync, calc.ts record).
