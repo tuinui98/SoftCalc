@@ -844,6 +844,12 @@ ends 1:1, the drag insert line is visible enough on dark.
         event, place) and EMVCo 000201 for payments; Open link (http/s
         only, on click), Copy password, To Input (one line). Several
         lines to definitions: with the whole-set commands.
+  - [x] (built 2026-12-08, desktop) Round 3, PromptPay: PromptPay... in
+        the QR window (Logic/PromptPay.cs, PromptPayDialog.cs): phone
+        (0066 form), national/tax ID or e-wallet; amount from the
+        result shown (blank: the payer types it; 01 11 or 12); CRC-16
+        CCITT-FALSE. Read: payee, amount, a wrong checksum said. ID kept
+        for the run only. Not yet tried with a real bank app.
   - [ ] Mask and penalty (owner 2026-12-08; with the print work). Why: the
         same text as codes that do not look the same.
         - Mask: Auto or 0-7. Audit: the 8 masks with dark %, penalty N1

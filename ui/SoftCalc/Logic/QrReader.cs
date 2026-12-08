@@ -107,7 +107,13 @@ internal static class QrReader
 		// EMVCo payment codes (PromptPay and others) start with the format version 01
 		if (text.StartsWith("000201", StringComparison.Ordinal))
 		{
-			return new QrFound(text, QrKind.Payment, "a payment code (EMVCo, such as PromptPay)");
+			if (PromptPay.Read(text) is not { } pay)
+			{
+				return new QrFound(text, QrKind.Payment, "a payment code (EMVCo)");
+			}
+			string amount = pay.Amount is { } baht ? $", {baht:#,0.00} baht" : ", any amount";
+			string check = pay.ChecksumGood ? "" : " (its checksum is wrong: do not pay with it)";
+			return new QrFound(text, QrKind.Payment, $"a PromptPay code to {PromptPay.Shown(pay)} ({pay.IdKind}){amount}{check}");
 		}
 		var parsed = ResultParser.parseResult(new Result(text, null, null, BarcodeFormat.QR_CODE));
 		return parsed switch

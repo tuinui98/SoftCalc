@@ -119,6 +119,12 @@ A QR code carries a text to a phone: its camera reads it.
   that does not broadcast its name. The password is not kept anywhere,
   and the code does not go to History; it is in the text box, so anyone
   who sees the window sees it.
+- **PromptPay...** makes a code to receive money by PromptPay: a bank
+  app scans it and pays you. Type your PromptPay ID (a phone number, a
+  national or tax ID, or an e-wallet ID). The amount starts as the
+  result shown, or the newest one, when it is a number; leave it blank
+  and the payer types it. The ID is kept until SoftCalc closes, never
+  saved. Check the name the bank app shows before the first real use.
 - **Read ▾** reads the QR codes in a picture: **From the clipboard**
   (clip the code on screen with Win+Shift+S first) or **From a picture
   file...**; a picture or a picture file dropped on the window is read

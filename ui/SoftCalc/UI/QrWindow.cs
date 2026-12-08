@@ -64,11 +64,19 @@ internal sealed class QrWindow : Form
 		var result = new Button { Text = "&Result", AutoSize = true };
 		var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
 		var wifi = new Button { Text = "&Wi-Fi...", AutoSize = true };
+		var promptPay = new Button { Text = "Prompt&Pay...", AutoSize = true };
 		history.Click += (_, _) => ShowEntry(_entry ?? Results().LastOrDefault(), whole: true);
 		result.Click += (_, _) => ShowEntry(_entry ?? Results().LastOrDefault(), whole: false);
 		_older.Click += (_, _) => Step(-1);
 		_newer.Click += (_, _) => Step(+1);
 		_save.Click += (_, _) => SaveImage();
+		promptPay.Click += (_, _) =>
+		{
+			if (PromptPayDialog.Ask(this, Amount()) is { } code)
+			{
+				ShowText(code);
+			}
+		};
 		_copy.Click += (_, _) => CopyImage();
 		wifi.Click += (_, _) =>
 		{
@@ -138,10 +146,11 @@ internal sealed class QrWindow : Form
 		new ToolTip().SetToolTip(_older, "The result before");
 		new ToolTip().SetToolTip(_newer, "The result after");
 		new ToolTip().SetToolTip(wifi, "A code that joins a phone to a Wi-Fi network");
+		new ToolTip().SetToolTip(promptPay, "A code to receive money by PromptPay; the amount from the result shown");
 		new ToolTip().SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
 		new ToolTip().SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, read, _act, _toInput, _copy, _save, close });
+		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, promptPay, read, _act, _toInput, _copy, _save, close });
 		Controls.Add(_view);
 		Controls.Add(_found);
 		Controls.Add(_info);
@@ -236,7 +245,7 @@ internal sealed class QrWindow : Form
 		_act.Text = _kind?.Kind switch
 		{
 			QrKind.Link => "Open &link",
-			QrKind.Wifi when _kind.Password != null => "Copy &password",
+			QrKind.Wifi when _kind.Password != null => "Cop&y password",
 			_ => "",
 		};
 		_act.Visible = _act.Text.Length > 0;
@@ -265,6 +274,15 @@ internal sealed class QrWindow : Form
 			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
 		}
 		_info.Text = _view.ModulePixels < MinScale ? info + "; small: make the window larger or save the image" : info;
+	}
+
+	// The amount for PromptPay: the History result shown, else the newest, when it is a number
+	private decimal? Amount()
+	{
+		string? shown = (_entry ?? Results().LastOrDefault())?.Text;
+		return shown != null && decimal.TryParse(shown.Trim(), System.Globalization.NumberStyles.AllowDecimalPoint
+			| System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture, out decimal value)
+			&& value > 0 && value <= PromptPay.MaxAmount ? decimal.Round(value, 2) : null;
 	}
 
 	private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];

@@ -224,7 +224,9 @@ Save as PNG or SVG (QrCode.Svg), Wi-Fi... (WifiDialog.cs,
 Logic/QrPayload.cs: WIFI: text, nothing kept). ZXing.Net 0.16.11 makes and
 reads codes in the app (QRCoder removed). Round 2: Read ▾ (clipboard,
 picture file, drop, Ctrl+V) with Logic/QrReader.cs, the text's kind on
-the info line, Open link, Copy password, To Input.
+the info line, Open link, Copy password, To Input. Round 3:
+PromptPay... (Logic/PromptPay.cs, PromptPayDialog.cs), read codes name
+the payee and amount.
 
 Version 1.15.1 (2026-12-03): a lap's History line is the line that
 took it (`:sw lap`, `:lap water`), the lap time its result, so Enter on
