@@ -810,6 +810,26 @@ ends 1:1, the drag insert line is visible enough on dark.
         1.4.0 for tests).
   - [ ] Wi-Fi: a QR code that shares a Wi-Fi network and its password
         (owner 2026-12-03; details later).
+  - Ideas for the QR window (proposed 2026-12-08; owner: all OK, keep
+    as notes, cut and detail when built). ★ = recommended.
+    - Making, payload kinds: Wi-Fi★ (above); PromptPay★ (EMVCo, CRC16,
+      the amount from a result; a code to be paid, never to pay; test
+      with a real bank app); URL, tel:, SMS, e-mail; vCard/MECARD;
+      event; geo:.
+    - Making, window tools: editable text with a live code and a byte
+      bar (300 / 2953)★; Copy image★; Save SVG★; pick level L/M/Q/H;
+      full screen (F11); Print; a list of codes made / favourites.
+      Not recommended: colours, a logo, round dots (harder to scan).
+    - Reading (a reader library in the app): from the clipboard
+      (Win+Shift+S)★; from a picture file or a drop★; a screen region;
+      several codes in one picture; 1D barcodes. Not recommended: a
+      webcam.
+    - After reading: show the text and its kind (URL with an Open
+      button, never opened by itself; Wi-Fi; PromptPay)★; To Input, a
+      definition line to definitions★.
+    - Proposed order: 1. editable text + byte bar, Copy image, SVG,
+      Wi-Fi; 2. read from clipboard and file, kinds, To Input;
+      3. PromptPay, whole sets; then the rest as used.
   - Not doing: a PNG/GIF picture in a QR code (no standard way a
     scanner shows one; a data: URI fits only a tiny picture). Reading a
     QR code (picture, camera, clipboard) is a later step, maybe.
