@@ -215,7 +215,7 @@ no longer flickers (drawn off screen). QR codes, desktop (owner
 engine (qr.py; the engine keeps each result's line, `lines`, and
 restore_results takes `inputs`), `:qr` alone the clipboard; the QR Code
 window (QrWindow.cs: History / Result, ◀ ▶, Save as image), drawn by
-SoftCalc from QRCoder 1.9.0's modules (Logic/QrCode.cs, level M or L,
+SoftCalc from the encoder's modules (QRCoder 1.9.0, since 2026-12-08 ZXing.Net 0.16.11) (Logic/QrCode.cs, level M or L,
 UTF-8, quiet zone); Send via QR code... in the History, Input,
 Variables and Graph list menus. Tests read the codes back (ZXing.Net
 0.16.11, tests only). Help 14. QR window round 1 (owner 2026-12-08):

@@ -792,7 +792,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       set explicitly, checked with Thai.
 - Owner 2026-12-03 (desktop first, web after): libraries allowed
   (QRCoder 1.9.0, qrcode-generator 2.0.4; ZXing.Net 0.16.11 and jsQR
-  1.4.0 for tests only).
+  1.4.0 for tests only). Desktop since 2026-12-08: ZXing.Net 0.16.11 makes and reads codes in the app; QRCoder removed (owner: one library, mask choice later).
   - [x] (built 2026-12-03, desktop) Engine `:qr text`: `$n` in the text is result n as shown, `#n`
         line n's expression as typed (`:qr #3 = $3`); `:qr` alone takes
         the clipboard's text (the UI reads it). The engine gives the
@@ -825,7 +825,7 @@ ends 1:1, the drag insert line is visible enough on dark.
     - Making, window tools: editable text with a live code and a byte
       bar (300 / 2953)★; Copy image★; Save SVG★; pick level L/M/Q/H;
       full screen (F11); Print; a list of codes made / favourites.
-      Not recommended: colours, a logo, round dots (harder to scan).
+      Colours, a logo, round dots: see Style below (owner wants them).
     - Reading (a reader library in the app): from the clipboard
       (Win+Shift+S)★; from a picture file or a drop★; a screen region;
       several codes in one picture; 1D barcodes. Not recommended: a
@@ -836,6 +836,23 @@ ends 1:1, the drag insert line is visible enough on dark.
     - Proposed order: 1. editable text + byte bar, Copy image, SVG,
       Wi-Fi; 2. read from clipboard and file, kinds, To Input;
       3. PromptPay, whole sets; then the rest as used.
+  - [ ] Mask and penalty (owner 2026-12-08; with the print work). Why: the
+        same text as codes that do not look the same.
+        - Mask: Auto or 0-7. Audit: the 8 masks with dark %, penalty N1
+          (runs of 5+), N2 (2x2 blocks), N3 (finder-like 1:1:3:1:1), N4
+          (dark away from 50%), the total; mark Auto's pick and the one
+          chosen, "worse than auto by N", and readable (ZXing reads it
+          back). ZXing.Net: QrMaskPattern, MaskUtil.applyMaskPenaltyRule1..4.
+        - The user can change the penalty weights (rule blocks), and Auto
+          then picks by them.
+        - Level L/M/Q/H choice in the same round.
+  - [ ] Print (owner 2026-12-08): codes printed in one go; a choice to
+        make each code of the same text look different (other masks).
+  - [ ] Style, for print (owner 2026-12-08; was "not recommended", the
+        owner wants it): rounded blocks (corners cut), circle dots, a
+        logo on top (level H), a text and a decorated frame around the
+        code. Each styled code read back by ZXing before it is used,
+        with a warning when it does not read.
   - Not doing: a PNG/GIF picture in a QR code (no standard way a
     scanner shows one; a data: URI fits only a tiny picture). Reading a
     QR code (picture, camera, clipboard) is a later step, maybe.
