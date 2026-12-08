@@ -1,0 +1,128 @@
+// QrReader.cs - QR codes read from a picture, and what kind of text each holds (owner 2026-12-08, round 2)
+//
+// ZXing.Net (Apache-2.0) finds every QR code in a picture (a screen clip on
+// the clipboard, or a picture file), light-on-dark ones too. Kind tells a
+// link, a Wi-Fi network, an e-mail, a phone number, a contact, an event,
+// a place and a payment code (EMVCo, such as PromptPay) from plain text,
+// with ZXing's parsers; nothing is opened or joined by reading.
+
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using ZXing;
+using ZXing.Client.Result;
+using ZXing.Common;
+
+namespace SoftCalc.Logic;
+
+internal enum QrKind
+{
+	Text,
+	Link,
+	Wifi,
+	Email,
+	Phone,
+	Sms,
+	Contact,
+	Event,
+	Place,
+	Payment,
+}
+
+/// <summary>A code's text and what it holds; Wifi's name and password when it is a network.</summary>
+internal sealed record QrFound(string Text, QrKind Kind, string Label, string? Network = null, string? Password = null);
+
+internal static class QrReader
+{
+	/// <summary>The texts of the QR codes in a picture, top to bottom, left to right; none when there is no code.</summary>
+	public static List<QrFound> Read(Bitmap picture)
+	{
+		var source = Luminance(picture);
+		var hints = new Dictionary<DecodeHintType, object>
+		{
+			[DecodeHintType.TRY_HARDER] = true,
+			[DecodeHintType.POSSIBLE_FORMATS] = new List<BarcodeFormat> { BarcodeFormat.QR_CODE },
+			[DecodeHintType.CHARACTER_SET] = "UTF-8",
+		};
+		var found = Decode(source, hints);
+		if (found.Count == 0)
+		{
+			found = Decode(source.invert(), hints);    // light on dark
+		}
+		return found
+			.OrderBy(r => r.ResultPoints.Length > 0 ? r.ResultPoints.Min(p => p.Y) : 0)
+			.ThenBy(r => r.ResultPoints.Length > 0 ? r.ResultPoints.Min(p => p.X) : 0)
+			.Select(r => Kind(r.Text))
+			.GroupBy(f => f.Text).Select(g => g.First())    // one code seen twice
+			.ToList();
+	}
+
+	private static List<Result> Decode(LuminanceSource source, IDictionary<DecodeHintType, object> hints)
+	{
+		var bitmap = new BinaryBitmap(new HybridBinarizer(source));
+		try
+		{
+			var several = new ZXing.Multi.QrCode.QRCodeMultiReader().decodeMultiple(bitmap, hints);
+			if (several is { Length: > 0 })
+			{
+				return several.ToList();
+			}
+			var one = new ZXing.QrCode.QRCodeReader().decode(bitmap, hints);
+			return one == null ? [] : [one];
+		}
+		catch (ReaderException)
+		{
+			return [];
+		}
+	}
+
+	// The picture's brightness, a byte a pixel
+	private static RGBLuminanceSource Luminance(Bitmap picture)
+	{
+		using var copy = new Bitmap(picture.Width, picture.Height, PixelFormat.Format32bppArgb);
+		using (var g = Graphics.FromImage(copy))
+		{
+			g.Clear(Color.White);    // a see-through picture reads as on white
+			g.DrawImage(picture, 0, 0, picture.Width, picture.Height);
+		}
+		var data = copy.LockBits(new Rectangle(0, 0, copy.Width, copy.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+		var pixels = new byte[data.Stride * copy.Height];
+		Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+		copy.UnlockBits(data);
+		var gray = new byte[copy.Width * copy.Height];
+		for (int y = 0; y < copy.Height; y++)
+		{
+			for (int x = 0; x < copy.Width; x++)
+			{
+				int at = y * data.Stride + x * 4;    // B G R A
+				gray[y * copy.Width + x] = (byte)((pixels[at] * 114 + pixels[at + 1] * 587 + pixels[at + 2] * 299) / 1000);
+			}
+		}
+		return new RGBLuminanceSource(gray, copy.Width, copy.Height, RGBLuminanceSource.BitmapFormat.Gray8);
+	}
+
+	/// <summary>What a code's text holds.</summary>
+	public static QrFound Kind(string text)
+	{
+		// EMVCo payment codes (PromptPay and others) start with the format version 01
+		if (text.StartsWith("000201", StringComparison.Ordinal))
+		{
+			return new QrFound(text, QrKind.Payment, "a payment code (EMVCo, such as PromptPay)");
+		}
+		var parsed = ResultParser.parseResult(new Result(text, null, null, BarcodeFormat.QR_CODE));
+		return parsed switch
+		{
+			URIParsedResult uri when uri.URI.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+				=> new QrFound(text, QrKind.Link, "a link"),
+			WifiParsedResult wifi => new QrFound(text, QrKind.Wifi, $"a Wi-Fi network, {wifi.Ssid}", wifi.Ssid,
+				string.IsNullOrEmpty(wifi.Password) ? null : wifi.Password),
+			EmailAddressParsedResult => new QrFound(text, QrKind.Email, "an e-mail"),
+			TelParsedResult => new QrFound(text, QrKind.Phone, "a phone number"),
+			SMSParsedResult => new QrFound(text, QrKind.Sms, "a text message"),
+			AddressBookParsedResult => new QrFound(text, QrKind.Contact, "a contact"),
+			CalendarParsedResult => new QrFound(text, QrKind.Event, "an event"),
+			GeoParsedResult => new QrFound(text, QrKind.Place, "a place"),
+			_ => new QrFound(text, QrKind.Text, "text"),
+		};
+	}
+}

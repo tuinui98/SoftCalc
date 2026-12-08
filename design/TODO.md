@@ -836,6 +836,14 @@ ends 1:1, the drag insert line is visible enough on dark.
     - Proposed order: 1. editable text + byte bar, Copy image, SVG,
       Wi-Fi; 2. read from clipboard and file, kinds, To Input;
       3. PromptPay, whole sets; then the rest as used.
+  - [x] (built 2026-12-08, desktop) Round 2: Read ▾ from the clipboard
+        or a picture file, a drop, Ctrl+V of a picture in the text box
+        (Logic/QrReader.cs: ZXing QRCodeMultiReader, TRY_HARDER, then
+        inverted; several codes top to bottom, a list picks one). Kind
+        by ZXing's parsers (link, Wi-Fi, e-mail, phone, SMS, contact,
+        event, place) and EMVCo 000201 for payments; Open link (http/s
+        only, on click), Copy password, To Input (one line). Several
+        lines to definitions: with the whole-set commands.
   - [ ] Mask and penalty (owner 2026-12-08; with the print work). Why: the
         same text as codes that do not look the same.
         - Mask: Auto or 0-7. Audit: the 8 masks with dark %, penalty N1

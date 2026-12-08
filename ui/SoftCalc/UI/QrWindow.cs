@@ -7,7 +7,16 @@
 // a bar shows its bytes against 300 (some scanners stop there) and 2953.
 // Wi-Fi... makes a network's code; Copy image; Save as image writes a PNG or
 // an SVG (owner 2026-12-08, round 1).
+//
+// Round 2 (owner 2026-12-08): Read takes the codes in a picture on the
+// clipboard (a screen clip) or in a picture file, or one dropped on the
+// window; Ctrl+V in the text box does it too when the clipboard holds a
+// picture and no text. Several codes: a list at the top picks one. The
+// info line says what the text holds (Logic/QrReader.cs Kind); a link gets
+// Open link (never opened by itself), a network Copy password. To Input
+// puts a one-line text in the main window's Input, not worked out.
 
+using System.Diagnostics;
 using SoftCalc.Logic;
 
 namespace SoftCalc.UI;
@@ -32,6 +41,11 @@ internal sealed class QrWindow : Form
 	private readonly Button _newer = new() { Text = "▶", Width = 32 };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
 	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
+	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
+	private readonly Button _toInput = new() { Text = "To &Input", AutoSize = true };
+	private readonly ComboBox _found = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
+	private QrFound? _kind;    // what the text holds
+	private string? _readFrom;    // where the shown text was read from, or null when it was not read
 	private bool _setting;    // the text set by the window, not typed
 	private string? _error;    // why there is no code
 	private HistoryEntry? _entry;    // the History line shown, or null for a text
@@ -70,6 +84,8 @@ internal sealed class QrWindow : Form
 				return;
 			}
 			_entry = null;    // typed: no longer a History line
+			_readFrom = null;
+			_found.Visible = false;
 			_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(_text.Text);
 			_typed.Stop();
 			_typed.Start();
@@ -81,6 +97,42 @@ internal sealed class QrWindow : Form
 		};
 		FormClosed += (_, _) => _typed.Dispose();
 		close.Click += (_, _) => Close();
+		var read = new Button { Text = "Rea&d ▾", AutoSize = true };
+		var readMenu = new ContextMenuStrip();
+		readMenu.Items.Add("From the &clipboard", null, (_, _) => ReadClipboard());
+		readMenu.Items.Add("From a &picture file...", null, (_, _) => ReadFile());
+		read.Click += (_, _) => readMenu.Show(read, new Point(0, read.Height));
+		_act.Click += (_, _) => Act();
+		_toInput.Click += (_, _) =>
+		{
+			if (OneLine() is { } line)
+			{
+				ToInput?.Invoke(line);
+			}
+		};
+		_found.SelectedIndexChanged += (_, _) =>
+		{
+			if (!_setting && _found.SelectedItem is FoundItem item)
+			{
+				ShowRead(item.Found);
+			}
+		};
+		_text.KeyDown += (_, e) =>
+		{
+			// Ctrl+V with a picture and no text on the clipboard: read its codes
+			if (e.KeyData == (Keys.Control | Keys.V) && !Clipboard.ContainsText() && Clipboard.ContainsImage())
+			{
+				e.SuppressKeyPress = true;
+				ReadClipboard();
+			}
+		};
+		AllowDrop = true;
+		DragEnter += (_, e) => e.Effect = e.Data != null && (e.Data.GetDataPresent(DataFormats.FileDrop)
+			|| e.Data.GetDataPresent(DataFormats.Bitmap)) ? DragDropEffects.Copy : DragDropEffects.None;
+		DragDrop += (_, e) => ReadDropped(e.Data);
+		new ToolTip().SetToolTip(read, "Read the QR codes in a picture: a screen clip (Win+Shift+S) on the clipboard, or a file;"
+			+ " a picture dropped here too");
+		new ToolTip().SetToolTip(_toInput, "Put the text in the main window's Input (one line)");
 		new ToolTip().SetToolTip(history, "A History line: its expression and result");
 		new ToolTip().SetToolTip(result, "A History line's result");
 		new ToolTip().SetToolTip(_older, "The result before");
@@ -89,8 +141,9 @@ internal sealed class QrWindow : Form
 		new ToolTip().SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
 		new ToolTip().SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, _copy, _save, close });
+		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, read, _act, _toInput, _copy, _save, close });
 		Controls.Add(_view);
+		Controls.Add(_found);
 		Controls.Add(_info);
 		Controls.Add(_bar);
 		Controls.Add(_text);
@@ -125,17 +178,24 @@ internal sealed class QrWindow : Form
 		return item;
 	}
 
+	/// <summary>Puts a line in the main window's Input: set by the main window.</summary>
+	public static Action<string>? ToInput { get; set; }
+
 	/// <summary>A History line as the whole line gives it: the line as typed, then its result.</summary>
 	public static string LineOf(HistoryEntry entry) => entry.Input.StartsWith(':') ? entry.DisplayInput : entry.Input;
 
 	public void ShowText(string text)
 	{
 		_entry = null;
+		_readFrom = null;
+		_found.Visible = false;
 		Draw(text);
 	}
 
 	public void ShowEntry(HistoryEntry? entry, bool whole)
 	{
+		_readFrom = null;
+		_found.Visible = false;
 		if (entry == null)
 		{
 			Draw("");
@@ -172,6 +232,15 @@ internal sealed class QrWindow : Form
 		}
 		_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(text);
 		_error = error;
+		_kind = text.Length > 0 ? QrReader.Kind(text) : null;
+		_act.Text = _kind?.Kind switch
+		{
+			QrKind.Link => "Open &link",
+			QrKind.Wifi when _kind.Password != null => "Copy &password",
+			_ => "",
+		};
+		_act.Visible = _act.Text.Length > 0;
+		_toInput.Enabled = OneLine() != null;
 		ShowInfo();
 		_save.Enabled = _copy.Enabled = code != null;
 		var list = Results();
@@ -184,17 +253,143 @@ internal sealed class QrWindow : Form
 	// could not read a large one)
 	private void ShowInfo()
 	{
+		string what = _kind == null ? "" : _readFrom != null ? $"Read {_readFrom}: {_kind.Label}. " : $"{Capital(_kind.Label)}. ";
 		if (_view.Code is not { } code)
 		{
-			_info.Text = _error ?? "";
+			_info.Text = what + (_error ?? "");
 			return;
 		}
-		string info = $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}";
+		string info = what + $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}";
 		if (code.Bytes > LargeBytes)
 		{
 			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
 		}
 		_info.Text = _view.ModulePixels < MinScale ? info + "; small: make the window larger or save the image" : info;
+	}
+
+	private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+	// The text when it is one line, for Input
+	private string? OneLine()
+	{
+		string text = _text.Text.Trim();
+		return text.Length > 0 && !text.Contains('\n') ? text : null;
+	}
+
+	private void Act()
+	{
+		switch (_kind?.Kind)
+		{
+			case QrKind.Link:
+				// a link only, and only on this click (owner 2026-12-08: never opened by itself)
+				if (Uri.TryCreate(_kind.Text.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+				{
+					Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+				}
+				break;
+			case QrKind.Wifi when _kind.Password != null:
+				Clipboard.SetText(_kind.Password);
+				break;
+		}
+	}
+
+	//==================================================================
+	//  Reading codes from a picture
+	//==================================================================
+
+	private void ReadClipboard()
+	{
+		if (!Clipboard.ContainsImage() || Clipboard.GetImage() is not Bitmap picture)
+		{
+			ShowNone("The clipboard holds no picture. Clip the code with Win+Shift+S, then Read again.");
+			return;
+		}
+		using (picture)
+		{
+			ShowFound(QrReader.Read(picture), "from the clipboard");
+		}
+	}
+
+	private void ReadFile()
+	{
+		using var dialog = new OpenFileDialog
+		{
+			Title = "Read QR Codes", Filter = "Pictures (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|All files (*.*)|*.*",
+		};
+		if (dialog.ShowDialog(this) == DialogResult.OK)
+		{
+			ReadPath(dialog.FileName);
+		}
+	}
+
+	private void ReadDropped(IDataObject? data)
+	{
+		if (data?.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+		{
+			ReadPath(files[0]);
+		}
+		else if (data?.GetData(DataFormats.Bitmap) is Bitmap picture)
+		{
+			ShowFound(QrReader.Read(picture), "from the picture dropped");
+		}
+	}
+
+	private void ReadPath(string path)
+	{
+		try
+		{
+			using var picture = new Bitmap(path);
+			ShowFound(QrReader.Read(picture), $"from {Path.GetFileName(path)}");
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OutOfMemoryException)
+		{
+			ShowNone($"{Path.GetFileName(path)} could not be opened as a picture.");
+		}
+	}
+
+	private void ShowFound(List<QrFound> found, string from)
+	{
+		if (found.Count == 0)
+		{
+			ShowNone($"No QR code found {from}. A sharp, whole code reads best.");
+			return;
+		}
+		_setting = true;
+		_found.Items.Clear();
+		for (int i = 0; i < found.Count; i++)
+		{
+			_found.Items.Add(new FoundItem(found[i], i + 1, found.Count));
+		}
+		_found.SelectedIndex = 0;
+		_found.Visible = found.Count > 1;
+		_setting = false;
+		_readFrom = found.Count > 1 ? $"{from} ({found.Count} codes)" : from;
+		ShowRead(found[0]);
+	}
+
+	private void ShowRead(QrFound found)
+	{
+		_entry = null;
+		string from = _readFrom ?? "";
+		Draw(found.Text);
+		_readFrom = from;
+		ShowInfo();
+	}
+
+	// Nothing read: the window keeps what it showed and says why
+	private void ShowNone(string why)
+	{
+		_info.Text = why;
+		System.Media.SystemSounds.Beep.Play();
+	}
+
+	private sealed record FoundItem(QrFound Found, int Number, int Count)
+	{
+		public override string ToString()
+		{
+			string text = Found.Text.ReplaceLineEndings(" ");
+			return $"{Number} of {Count}: {Found.Label}: {(text.Length > 60 ? text[..60] + "..." : text)}";
+		}
 	}
 
 	private void SaveImage()

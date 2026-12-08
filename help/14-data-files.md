@@ -119,6 +119,18 @@ A QR code carries a text to a phone: its camera reads it.
   that does not broadcast its name. The password is not kept anywhere,
   and the code does not go to History; it is in the text box, so anyone
   who sees the window sees it.
+- **Read ▾** reads the QR codes in a picture: **From the clipboard**
+  (clip the code on screen with Win+Shift+S first) or **From a picture
+  file...**; a picture or a picture file dropped on the window is read
+  too, and Ctrl+V in the text box reads a picture on the clipboard. The
+  text goes in the text box and its code is drawn again. With several
+  codes in the picture, a list at the top picks one.
+- The line under the code says what the text holds: a link, a Wi-Fi
+  network, an e-mail, a phone number, a text message, a contact, an
+  event, a place, a payment code (such as PromptPay) or text. A link
+  gets **Open link**, which opens it in the browser; nothing opens by
+  itself. A network with a password gets **Copy password**.
+- **To Input** puts a one-line text in Input, to work out or change.
 - The code is dark on white in every theme. Thai and other letters go
   as UTF-8. Up to 2953 bytes fit (about 980 Thai letters); a longer
   text says `Too long for a QR code`.
