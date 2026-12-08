@@ -3,8 +3,12 @@
 // The engine reads a `:qr` line (engine qr.py) and sends its text, with `$n`
 // and `#n` filled in, or asks for the clipboard's; this part opens the QR
 // Code window with it. History keeps the line and the engine's message.
+// `:qr graph` and `:qr all` (owner 2026-12-08): the Graph's equations are
+// added here below a [Graph] line, as Save Functions & Variables writes
+// them. Add to definitions in the window comes back to AddDefinitionsAsync.
 
 using SoftCalc.Engine;
+using SoftCalc.Persistence;
 
 namespace SoftCalc.UI;
 
@@ -40,10 +44,55 @@ internal sealed partial class MainForm
 			text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
 			said = text == null ? "The clipboard holds no text" : $"QR code of the clipboard, {System.Text.Encoding.UTF8.GetByteCount(text)} bytes";
 		}
+		else if ((string?)action["set"] is { } set)
+		{
+			var equations = _graphSettings.Equations;
+			if (set == "graph" && equations.Count == 0)
+			{
+				text = null;
+				said = "No Graph equations to send";
+			}
+			else
+			{
+				text = PcfFile.WithGraph(text ?? "", equations);
+				said = $"{reply.Text}, {System.Text.Encoding.UTF8.GetByteCount(text)} bytes";
+			}
+		}
 		_history.Append(Stamp(new HistoryEntry("definition", input, input, said)));
 		if (text != null)
 		{
 			OpenQr().ShowText(text);
 		}
 	}
+
+	// Definitions read from a QR code: added to yours, a name in both takes the code's, as Import on a phone
+	// does (owner 2026-12-08); its [Graph] equations added and drawn. Gives what happened, for the window.
+	private async Task<string> AddDefinitionsAsync(string text)
+	{
+		var (definitions, graph) = PcfFile.SplitGraph(text);
+		string current = _session.Definitions;
+		string kept = current.Trim().Length > 0 ? current.TrimEnd() + "\r\n" : "";
+		int keptLines = kept.Split('\n').Length - 1;
+		int before = CountDefinitions(current);
+		var skipped = new List<string>();
+		foreach (string line in await _session.ImportDefinitionsAsync(kept + definitions))
+		{
+			// only the code's lines; their numbers counted in the code
+			var number = System.Text.RegularExpressions.Regex.Match(line, @"^line (\d+):");
+			if (number.Success && int.Parse(number.Groups[1].Value) > keptLines)
+			{
+				skipped.Add($"line {int.Parse(number.Groups[1].Value) - keptLines}:{line[number.Length..]}");
+			}
+		}
+		int added = await AddGraphEquationsAsync(graph, skipped);
+		await RefreshStateAsync();
+		_graphSettings.NotifyChanged();
+		int now = CountDefinitions(_session.Definitions);
+		string said = $"Definitions: {now} now ({now - before:+0;-0;0})" + (added > 0 ? $", {added} Graph equation(s) added" : "")
+			+ (skipped.Count > 0 ? $", {skipped.Count} line(s) skipped" : "");
+		AddNotice($"({said})", string.Join("; ", skipped.Take(20)));
+		return said;
+	}
+
+	private static int CountDefinitions(string pcf) => pcf.Split('\n').Count(line => line.Contains('='));
 }

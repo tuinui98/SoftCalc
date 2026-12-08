@@ -66,3 +66,22 @@ def test_restore_over_protocol():
 
 def test_hint():
     assert hint_for(":qr ", 4, lambda name: None).startswith(":qr text")
+
+
+def test_whole_sets():
+    dispatcher = Dispatcher()
+    dispatcher.handle({"op": "pcf_import", "text": ""})    # no definitions, not even the starting ones
+    assert qr_reply(dispatcher, ":qr vars")["text"] == "ERROR:No variables to send"
+    assert qr_reply(dispatcher, ":qr fns")["text"] == "ERROR:No functions to send"
+    assert qr_reply(dispatcher, ":qr defs")["text"] == "ERROR:No variables or functions to send"
+    qr_reply(dispatcher, "a=5")
+    qr_reply(dispatcher, "f(x)=x^2+a")
+    assert qr_reply(dispatcher, ":qr vars")["qr"] == {"text": "a=5\r\n"}
+    assert qr_reply(dispatcher, ":qr FNS")["qr"] == {"text": "f(x) = x^2+a\r\n"}
+    reply = qr_reply(dispatcher, ":qr defs")
+    assert reply["qr"] == {"text": "a=5\r\nf(x) = x^2+a\r\n"}
+    assert reply["text"] == "QR code of the definitions, 19 bytes"
+    assert qr_reply(dispatcher, ":qr graph")["qr"] == {"set": "graph", "text": ""}
+    assert qr_reply(dispatcher, ":qr all")["qr"] == {"set": "all", "text": "a=5\r\nf(x) = x^2+a\r\n"}
+    assert qr_reply(dispatcher, ':qr "vars"')["qr"] == {"text": "vars"}    # the word itself
+    assert qr_reply(dispatcher, ":qr vars and more")["qr"] == {"text": "vars and more"}

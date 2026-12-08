@@ -142,6 +142,7 @@ internal sealed partial class MainForm : Form
 		_history.QrClicked += (_, entry) => OpenQr().ShowEntry(entry, whole: false);
 		QrWindow.Send = text => OpenQr().ShowText(text);
 		QrWindow.ToInput = PutInInput;
+		QrWindow.AddDefinitions = AddDefinitionsAsync;
 		_history.ClearClicked += async (_, _) => await ClearHistoryAsync();
 		_input.KeyDown += OnInputKeyDown;
 		_input.TextChanged += (_, _) =>

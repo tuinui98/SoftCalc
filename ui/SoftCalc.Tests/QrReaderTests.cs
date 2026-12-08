@@ -75,6 +75,21 @@ public class QrReaderTests
 		Assert.Equal(kind, QrReader.Kind(text).Kind.ToString());
 	}
 
+	[Theory]
+	[InlineData("a=5\r\nf(x) = x^2+a\r\n", true)]
+	[InlineData("a=5\nb = 2", true)]
+	[InlineData("[Graph]\nx^2+y^2=4\n", true)]
+	[InlineData("a=5\r\n[Graph]\r\ny=x^2\r\n", true)]
+	[InlineData("2*(5+1) = 12", false)]
+	[InlineData("hello", false)]
+	[InlineData("a=5\nhello", false)]
+	[InlineData("a==5", false)]
+	[InlineData("", false)]
+	public void DefinitionsToAdd(string text, bool definitions)
+	{
+		Assert.Equal(definitions, SoftCalc.UI.QrWindow.Definitions(text) != null);
+	}
+
 	[Fact]
 	public void WifiNameAndPassword()
 	{

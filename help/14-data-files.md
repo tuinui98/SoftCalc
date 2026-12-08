@@ -102,6 +102,15 @@ A QR code carries a text to a phone: its camera reads it.
   `2*(5+1)` gives 12, `:qr #1 = $1` sends `2*(5+1) = 12`. Quotes around
   the whole text keep spaces at its ends.
 - `:qr` alone sends the text on the clipboard.
+- Whole sets, to give another SoftCalc your definitions: `:qr vars`
+  (your variables), `:qr fns` (your functions), `:qr defs` (both),
+  `:qr graph` (the Graph's equations) and `:qr all` (all of them). The
+  text is as in a `.pcf` file: a line a definition, the equations below
+  a `[Graph]` line. `:qr "vars"` sends the word itself.
+- A code holding definitions shows **Add to definitions** when read:
+  they are added to yours (a name in both takes the code's, the others
+  stay), and its Graph equations are added and drawn. A notice line in
+  History says how many there are now.
 - Right-click **Send via QR code...** in History (the line's result),
   Input (the selection, or the whole line), Variables (`name=value`)
   and the Graph window's list (the function or equation as typed).

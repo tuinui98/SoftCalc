@@ -43,6 +43,7 @@ internal sealed class QrWindow : Form
 	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
 	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
 	private readonly Button _toInput = new() { Text = "To &Input", AutoSize = true };
+	private readonly Button _addDefs = new() { Text = "&Add to definitions", AutoSize = true, Visible = false };
 	private readonly ComboBox _found = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
 	private QrFound? _kind;    // what the text holds
 	private string? _readFrom;    // where the shown text was read from, or null when it was not read
@@ -118,6 +119,21 @@ internal sealed class QrWindow : Form
 				ToInput?.Invoke(line);
 			}
 		};
+		_addDefs.Click += async (_, _) =>
+		{
+			if (AddDefinitions != null && Definitions(_text.Text) is { } lines)
+			{
+				_addDefs.Enabled = false;
+				try
+				{
+					_info.Text = await AddDefinitions(lines);
+				}
+				finally
+				{
+					_addDefs.Enabled = true;
+				}
+			}
+		};
 		_found.SelectedIndexChanged += (_, _) =>
 		{
 			if (!_setting && _found.SelectedItem is FoundItem item)
@@ -150,7 +166,7 @@ internal sealed class QrWindow : Form
 		new ToolTip().SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
 		new ToolTip().SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, promptPay, read, _act, _toInput, _copy, _save, close });
+		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, promptPay, read, _act, _toInput, _addDefs, _copy, _save, close });
 		Controls.Add(_view);
 		Controls.Add(_found);
 		Controls.Add(_info);
@@ -186,6 +202,23 @@ internal sealed class QrWindow : Form
 		};
 		return item;
 	}
+
+	/// <summary>Adds definitions (and [Graph] equations) read from a code, giving what happened: set by the main
+	/// window.</summary>
+	public static Func<string, Task<string>>? AddDefinitions { get; set; }
+
+	/// <summary>The text when it is definitions as `:qr defs` sends them: each line `name=...` or `f(x)=...`,
+	/// a [Graph] line and equations after it; else null.</summary>
+	internal static string? Definitions(string text)
+	{
+		string crlf = text.ReplaceLineEndings("\r\n");
+		var (definitions, graph) = SoftCalc.Persistence.PcfFile.SplitGraph(crlf);
+		var lines = definitions.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+		return (lines.Count > 0 || graph.Count > 0) && lines.All(l => DefinitionLine.IsMatch(l)) ? crlf : null;
+	}
+
+	private static readonly System.Text.RegularExpressions.Regex DefinitionLine =
+		new(@"^[A-Za-z_]\w*\s*(\([^()]*\))?\s*=(?!=)");
 
 	/// <summary>Puts a line in the main window's Input: set by the main window.</summary>
 	public static Action<string>? ToInput { get; set; }
@@ -250,6 +283,7 @@ internal sealed class QrWindow : Form
 		};
 		_act.Visible = _act.Text.Length > 0;
 		_toInput.Enabled = OneLine() != null;
+		_addDefs.Visible = Definitions(text) != null;
 		ShowInfo();
 		_save.Enabled = _copy.Enabled = code != null;
 		var list = Results();

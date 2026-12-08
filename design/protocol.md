@@ -63,7 +63,11 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
   from, as typed) filled in, quotes around it taken off; `:qr` alone
   gives `{"clipboard": true}` (the UI reads its clipboard). Over 2953
   bytes as UTF-8, an unknown `$n` / `#n` or nothing left is an error.
-  No `$n`, no answer.
+  No `$n`, no answer. Whole sets (owner 2026-12-08): `:qr vars`, `:qr
+  fns`, `:qr defs` give `{"text": ...}` with the .pcf lines of those
+  kinds (an error when there are none); `:qr graph` and `:qr all` give
+  `{"set": "graph" | "all", "text": definitions ("" for graph)}`: the
+  UI adds `[Graph]` and its equations.
 - Number formats (owner 2026-11-30, `number_formats.py`): `:fmt` turns
   them on (`20k`, `4.7u`, `3Gi`, `2.5 billion`), `:fmt off`, `:fmt 30m`;
   `[fmt] 20k/2500` for one line. A line read with them answers `input` =

@@ -803,9 +803,14 @@ ends 1:1, the drag insert line is visible enough on dark.
   - [x] (built 2026-12-03, desktop) Send via QR code... in the History,
         Input, Variables and Graph functions menus (one shared item builder; the menus
         stay their own).
-  - [ ] Whole sets by their own commands (variables, functions, graph,
-        equations): names and text form to settle. One function alone:
-        owner wants a form to send to Wolfram / MATLAB, details later.
+  - [x] (built 2026-12-08, desktop) Whole sets: `:qr vars`, `fns`,
+        `defs`, `graph`, `all` as .pcf text (owner: names OK); read back,
+        Add to definitions adds (a name in both takes the code's, as a
+        phone's Import), Graph equations added and drawn.
+  - [ ] One function to Wolfram / MATLAB (owner 2026-12-08: next round;
+        forms to pick: Wolfram Alpha, Mathematica, MATLAB, Octave,
+        Python/NumPy; a table of function names, "cannot convert" for
+        ones the other side lacks).
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a

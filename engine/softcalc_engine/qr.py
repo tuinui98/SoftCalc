@@ -8,6 +8,14 @@ the UI for its clipboard's text. The engine only reads the line: the UI
 draws the code and opens its window, from the action sent with the eval
 reply as "qr": {"text": ...} or {"clipboard": true}.
 
+Whole sets (owner 2026-12-08), the line being only `:qr` and the word:
+`:qr vars` the variables, `:qr fns` the functions, `:qr defs` both, as
+`name=value` and `f(x) = body` lines like a .pcf file; `:qr graph` the
+Graph's equations and `:qr all` the definitions and them: the Graph's
+equations are the UI's, so for these two the action is {"set": word,
+"text": the definitions} and the UI adds a `[Graph]` line and the
+equations. `:qr "vars"` sends the word itself.
+
 The UI draws at error level M, or L when M cannot hold the text; a text
 over L's byte mode (2953 bytes as UTF-8) is refused here.
 """
@@ -19,7 +27,9 @@ from .errors import CalcError
 WORDS = ("qr",)
 MAX_BYTES = 2953    # version 40, level L, byte mode
 REFERENCE = re.compile(r"([$#])(\d+)")
-HINT = ':qr text  ($n a result, #n its line; :qr alone: the clipboard)'
+HINT = ':qr text  ($n a result, #n its line; :qr alone: the clipboard; :qr vars, fns, defs, graph, all)'
+SETS = {"vars": (True, False), "fns": (False, True), "defs": (True, True), "graph": (False, False), "all": (True, True)}
+NONE = {"vars": "No variables to send", "fns": "No functions to send", "defs": "No variables or functions to send"}
 
 
 def first_word(text):
@@ -32,17 +42,29 @@ def is_qr(text):
     return first_word(text) in WORDS
 
 
-def parse(text, result_text, line_text):
+def parse(text, result_text, line_text, definitions=None):
     """(action, said) for a `:qr` line.
 
     result_text(n) and line_text(n) give result n as shown and its line as
-    typed, or raise CalcError when there is none. Raises CalcError naming
-    what is wrong.
+    typed, or raise CalcError when there is none; definitions(variables,
+    functions) the .pcf lines of those kinds. Raises CalcError naming what
+    is wrong.
     """
     stripped = text.strip()[1:].lstrip()
     rest = stripped[len(first_word(text)):].strip()
     if rest == "":
         return {"clipboard": True}, "QR code of the clipboard"
+    word = rest.lower()
+    if word in SETS and definitions is not None:
+        out = definitions(*SETS[word]) if word != "graph" else ""
+        if word in NONE and out == "":
+            raise CalcError(NONE[word])
+        if word in ("graph", "all"):
+            return {"set": word, "text": out}, f"QR code of {'the Graph' if word == 'graph' else 'all definitions and the Graph'}"
+        size = len(out.encode("utf-8"))
+        if size > MAX_BYTES:
+            raise CalcError(f"Too long for a QR code ({size} of {MAX_BYTES} bytes)")
+        return {"text": out}, f"QR code of the {'variables' if word == 'vars' else 'functions' if word == 'fns' else 'definitions'}, {size} bytes"
     if len(rest) >= 2 and rest[0] == rest[-1] == '"':
         rest = rest[1:-1]
     out = REFERENCE.sub(lambda m: (result_text if m.group(1) == "$" else line_text)(int(m.group(2))), rest)

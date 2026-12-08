@@ -270,7 +270,7 @@ class Engine:
             return self.timer_command(text)
         if qr.is_qr(text):
             try:
-                action, said = qr.parse(text, self.result_text, self.line_text)
+                action, said = qr.parse(text, self.result_text, self.line_text, self.export_pcf)
             except CalcError as exc:
                 return EvalResult("error", text, f"ERROR:{exc}", text)
             return EvalResult("definition", text, said, text, qr=action)
@@ -1360,22 +1360,24 @@ class Engine:
     #------------------------------------------------------------------
     #  .pcf definitions text (SPEC 8)
     #------------------------------------------------------------------
-    def export_pcf(self):
+    def export_pcf(self, variables=True, functions=True):
         """Variables as `name=value`, then functions as `name(p1, p2) = body`.
+
+        variables / functions False leave that kind out (`:qr fns`, `:qr vars`).
 
         Values use decimal output at the current precision, so they load
         back the same; the original wrote empty values [FIX].
         """
         lines = []
         with mpmath.workdps(self.settings.precision + GUARD_DIGITS):
-            for name, value in self.variables.values():
+            for name, value in (self.variables.values() if variables else ()):
                 if isinstance(value, (DateValue, DurationValue)):
                     lines.append(f"{name}={value.text()}")
                 elif isinstance(value, Matrix):
                     lines.append(f"{name}={value.text(lambda cell: format_number(cell, self.settings.precision))}")
                 elif not isinstance(value, TextValue):
                     lines.append(f"{name}={format_number(value, self.settings.precision)}")
-        for fn in self.functions.values():
+        for fn in (self.functions.values() if functions else ()):
             lines.append(f"{fn.name}({', '.join(fn.params)}) = {fn.body_text}")
         return "\r\n".join(lines) + ("\r\n" if lines else "")
 
