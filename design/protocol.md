@@ -61,7 +61,8 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
   a message (`QR code, 20 bytes`) and `qr`: `{"text": "2*(5+1) = 12"}`,
   the text with `$n` (result n as shown) and `#n` (the line it came
   from, as typed) filled in, quotes around it taken off; `:qr` alone
-  gives `{"clipboard": true}` (the UI reads its clipboard). Over 2953
+  gives `{"clipboard": true}` (the UI reads its clipboard), `:qr open`
+  `{"open": true}` (the UI opens the window as it was). Over 2953
   bytes as UTF-8, an unknown `$n` / `#n` or nothing left is an error.
   No `$n`, no answer. Whole sets (owner 2026-12-08): `:qr vars`, `:qr
   fns`, `:qr defs` give `{"text": ...}` with the .pcf lines of those

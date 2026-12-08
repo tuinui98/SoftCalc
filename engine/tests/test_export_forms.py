@@ -152,3 +152,10 @@ def test_matrices():
     assert export_forms.export(engine, "python", "det(transpose(m))").endswith("np.linalg.det(np.transpose(m))")
     assert export_forms.export(engine, "latex", "transpose(m)^-1").endswith(r"\left(m^{\mathsf{T}}\right)^{-1}")
     assert export_forms.export(engine, "matlab", "sin(v)+v*3") == "v = [1, 2];\nsin(v) + v.*3"
+
+
+def test_qr_open():
+    engine = engine_with()
+    reply = engine.evaluate(":qr open")
+    assert reply.qr == {"open": True} and reply.text == "QR Code window"
+    assert engine.evaluate(':qr "open"').qr == {"text": "open"}

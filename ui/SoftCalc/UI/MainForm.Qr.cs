@@ -6,6 +6,7 @@
 // `:qr graph` and `:qr all` (owner 2026-12-08): the Graph's equations are
 // added here below a [Graph] line, as Save Functions & Variables writes
 // them. Add to definitions in the window comes back to AddDefinitionsAsync.
+// Tools > QR Code... and `:qr open` (owner 2026-12-09) open the window as it was.
 
 using SoftCalc.Engine;
 using SoftCalc.Persistence;
@@ -19,6 +20,8 @@ internal sealed partial class MainForm
 	// History's results for restore_results: their texts and the lines they came from (`#n`)
 	private static List<ResultLine> ResultLines(IEnumerable<HistoryEntry> entries) =>
 		entries.Where(entry => entry.Kind == "result").Select(entry => new ResultLine(QrWindow.LineOf(entry), entry.Text)).ToList();
+
+	private void OpenQrWindow() => OpenQr();
 
 	private QrWindow OpenQr()
 	{
@@ -37,6 +40,12 @@ internal sealed partial class MainForm
 	private void QrLine(string input, EvalReply reply)
 	{
 		var action = reply.Qr!;
+		if ((bool?)action["open"] == true)
+		{
+			_history.Append(Stamp(new HistoryEntry("definition", input, input, reply.Text)));
+			OpenQr();
+			return;
+		}
 		string? text = (string?)action["text"];
 		string said = reply.Text;
 		if ((bool?)action["clipboard"] == true)

@@ -15,6 +15,8 @@ Graph's equations and `:qr all` the definitions and them: the Graph's
 equations are the UI's, so for these two the action is {"set": word,
 "text": the definitions} and the UI adds a `[Graph]` line and the
 equations. `:qr "vars"` sends the word itself.
+`:qr open` (owner 2026-12-09) only opens the QR Code window, as it was:
+reply {"open": true}.
 
 Other programs' forms (owner 2026-12-08): `:qr wolfram f`, `:qr wa f`,
 `:qr matlab f`, `:qr python f`, `:qr latex f` send function f, a
@@ -32,7 +34,7 @@ from .errors import CalcError
 WORDS = ("qr",)
 MAX_BYTES = 2953    # version 40, level L, byte mode
 REFERENCE = re.compile(r"([$#])(\d+)")
-HINT = (':qr text  ($n a result, #n its line; :qr alone: the clipboard; :qr vars, fns, defs, graph, all;'
+HINT = (':qr text  ($n a result, #n its line; :qr alone: the clipboard; :qr open: the window; :qr vars, fns, defs, graph, all;'
         ' :qr wolfram, wa, matlab, python, latex and a name or formula)')
 FORM_NAMES = {"wolfram": "Wolfram Language", "wa": "a Wolfram|Alpha link", "matlab": "MATLAB",
               "python": "Python", "latex": "LaTeX"}
@@ -64,6 +66,8 @@ def parse(text, result_text, line_text, definitions=None, forms=None):
     if rest == "":
         return {"clipboard": True}, "QR code of the clipboard"
     word = rest.lower()
+    if word == "open":
+        return {"open": True}, "QR Code window"
     if word in SETS and definitions is not None:
         out = definitions(*SETS[word]) if word != "graph" else ""
         if word in NONE and out == "":

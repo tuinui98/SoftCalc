@@ -725,6 +725,7 @@ internal sealed partial class MainForm : Form
 		tools.DropDownItems.Add(new ToolStripMenuItem("&Random...", null, (_, _) => OpenRandomWindow()));
 		tools.DropDownItems.Add(new ToolStripMenuItem("Cr&yptocurrency...", null, (_, _) => OpenCryptoWindow()));
 		tools.DropDownItems.Add(new ToolStripMenuItem("S&topwatch && Timers...", null, (_, _) => OpenTimersWindow()));
+		tools.DropDownItems.Add(new ToolStripMenuItem("&QR Code...", null, (_, _) => OpenQrWindow()));
 
 		_menu.Items.AddRange(new ToolStripItem[] { file, view, _functionsMenu, _conversionsMenu, tools });
 	}
