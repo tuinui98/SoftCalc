@@ -107,7 +107,18 @@ A QR code carries a text to a phone: its camera reads it.
   and the Graph window's list (the function or equation as typed).
 - The **QR Code** window: **History** puts a History line in as
   `expression = result`, **Result** its result only, ◀ ▶ go to the
-  result before and after. **Save as image...** writes a PNG.
+  result before and after. Type in the text box below the code to
+  change it: the code follows. The thin bar under it shows the text's
+  bytes, with a mark at 300 (see below); it turns orange past the mark
+  and red past 2953. **Copy image** puts the code on the clipboard, to
+  paste in a chat or a document. **Save as image...** writes a PNG, or
+  an SVG that prints sharp at any size.
+- **Wi-Fi...** makes a code a phone joins a network from: type the
+  network's name and password and pick its security (WPA, WPA2 and WPA3
+  are one choice; None for an open network); tick Hidden for a network
+  that does not broadcast its name. The password is not kept anywhere,
+  and the code does not go to History; it is in the text box, so anyone
+  who sees the window sees it.
 - The code is dark on white in every theme. Thai and other letters go
   as UTF-8. Up to 2953 bytes fit (about 980 Thai letters); a longer
   text says `Too long for a QR code`.

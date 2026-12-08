@@ -55,6 +55,58 @@ public class QrCodeTests
 		Assert.Equal("Nothing to put in a QR code", QrCode.Make("").Error);
 	}
 
+	[Theory]
+	[InlineData("Home", "pass word", 0, false, "WIFI:T:WPA;S:Home;P:pass word;;")]
+	[InlineData("a;b,c", "x:y\\z\"", 0, true, "WIFI:T:WPA;S:a\\;b\\,c;P:x\\:y\\\\z\\\";H:true;;")]
+	[InlineData("บ้าน", "1234", 1, false, "WIFI:T:WEP;S:บ้าน;P:1234;;")]
+	[InlineData("Cafe", "ignored", 2, false, "WIFI:T:nopass;S:Cafe;;")]
+	public void WifiText(string name, string password, int security, bool hidden, string expected)
+	{
+		Assert.Equal(expected, QrPayload.Wifi(name, password, (WifiSecurity)security, hidden));
+	}
+
+	[Theory]
+	[InlineData("a;b,c", "x:y\\z\"", 0, true)]
+	[InlineData("บ้าน 5G", "รหัส 1234", 0, false)]
+	[InlineData("Cafe", "", 2, false)]
+	public void WifiReadBackAsANetwork(string name, string password, int security, bool hidden)
+	{
+		using var picture = QrCode.Make(QrPayload.Wifi(name, password, (WifiSecurity)security, hidden)).Code!.Picture(4);
+		var parsed = Assert.IsType<ZXing.Client.Result.WifiParsedResult>(
+			ZXing.Client.Result.ResultParser.parseResult(new Result(Read(picture), null, null, BarcodeFormat.QR_CODE)));
+		Assert.Equal(name, parsed.Ssid);
+		Assert.Equal(security == 2 ? "" : password, parsed.Password ?? "");
+		Assert.Equal(hidden, parsed.Hidden);
+	}
+
+	[Fact]
+	public void SvgHoldsTheSameModules()
+	{
+		var code = QrCode.Make("สวัสดี 12.5").Code!;
+		string svg = code.Svg();
+		Assert.StartsWith("<svg xmlns=\"http://www.w3.org/2000/svg\"", svg);
+		Assert.Contains($"viewBox=\"0 0 {code.Size} {code.Size}\"", svg);
+		var drawn = new bool[code.Size, code.Size];
+		string path = System.Text.RegularExpressions.Regex.Match(svg, "d=\"([^\"]*)\"").Groups[1].Value;
+		foreach (System.Text.RegularExpressions.Match run in System.Text.RegularExpressions.Regex.Matches(path, @"M(\d+) (\d+)h(\d+)v1h-\3z"))
+		{
+			int x = int.Parse(run.Groups[1].Value), y = int.Parse(run.Groups[2].Value), length = int.Parse(run.Groups[3].Value);
+			for (int i = 0; i < length; i++)
+			{
+				Assert.False(drawn[y, x + i]);    // each module once
+				drawn[y, x + i] = true;
+			}
+		}
+		Assert.Empty(System.Text.RegularExpressions.Regex.Replace(path, @"M(\d+) (\d+)h(\d+)v1h-\3z", ""));    // nothing else in it
+		for (int y = 0; y < code.Size; y++)
+		{
+			for (int x = 0; x < code.Size; x++)
+			{
+				Assert.Equal(code.Modules[y, x], drawn[y, x]);
+			}
+		}
+	}
+
 	[Fact]
 	public void DarkOnWhite()
 	{

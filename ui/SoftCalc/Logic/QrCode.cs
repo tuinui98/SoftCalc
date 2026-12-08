@@ -60,6 +60,32 @@ internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Byte
 		return picture;
 	}
 
+	/// <summary>The code as an SVG picture, one unit a module, quiet zone included: it prints sharp at any
+	/// size. A dark run in a row is one rectangle of the path.</summary>
+	public string Svg()
+	{
+		var path = new StringBuilder();
+		for (int y = 0; y < Size; y++)
+		{
+			for (int x = 0; x < Size; x++)
+			{
+				if (!Modules[y, x] || (x > 0 && Modules[y, x - 1]))
+				{
+					continue;
+				}
+				int run = 1;
+				while (x + run < Size && Modules[y, x + run])
+				{
+					run++;
+				}
+				path.Append($"M{x} {y}h{run}v1h-{run}z");
+			}
+		}
+		return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {Size} {Size}\" width=\"{Size * 10}\" height=\"{Size * 10}\" "
+			+ $"shape-rendering=\"crispEdges\">\n<rect width=\"{Size}\" height=\"{Size}\" fill=\"#fff\"/>\n"
+			+ $"<path fill=\"#000\" d=\"{path}\"/>\n</svg>\n";
+	}
+
 	/// <summary>Draws the code centred in an area, whole pixels a module so it stays sharp.</summary>
 	public void Paint(Graphics g, Rectangle area)
 	{

@@ -808,8 +808,14 @@ ends 1:1, the drag insert line is visible enough on dark.
         owner wants a form to send to Wolfram / MATLAB, details later.
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).
-  - [ ] Wi-Fi: a QR code that shares a Wi-Fi network and its password
-        (owner 2026-12-03; details later).
+  - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
+        dialog (name, password with Show, WPA/WEP/None, hidden) gives
+        WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing
+        kept, not in History. A `:qr wifi` command: not made, later if wanted.
+  - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
+        the text box can be typed in (the code follows after 200 ms), a
+        bytes bar (mark at 300, orange past it, red past 2953), Copy
+        image (PNG at 10 px a module), Save as image writes PNG or SVG.
   - Ideas for the QR window (proposed 2026-12-08; owner: all OK, keep
     as notes, cut and detail when built). ★ = recommended.
     - Making, payload kinds: Wi-Fi★ (above); PromptPay★ (EMVCo, CRC16,

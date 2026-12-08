@@ -3,7 +3,10 @@
 // Opened by `:qr` in Input and by Send via QR code... in the History, Input,
 // Variables and Graph menus (MenuItem builds that item for each). History
 // and Result put a History line's whole line or its result in; ◀ ▶ go to the
-// older and newer results. Save as image writes a PNG. More of its UI later.
+// older and newer results. The text can be typed in: the code follows it, and
+// a bar shows its bytes against 300 (some scanners stop there) and 2953.
+// Wi-Fi... makes a network's code; Copy image; Save as image writes a PNG or
+// an SVG (owner 2026-12-08, round 1).
 
 using SoftCalc.Logic;
 
@@ -20,12 +23,16 @@ internal sealed class QrWindow : Form
 	private readonly CodeView _view = new() { Dock = DockStyle.Fill };
 	private readonly TextBox _text = new()
 	{
-		Dock = DockStyle.Bottom, Multiline = true, ReadOnly = true, Height = 54, ScrollBars = ScrollBars.Vertical,
+		Dock = DockStyle.Bottom, Multiline = true, Height = 54, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true,
 	};
+	private readonly BytesBar _bar = new() { Dock = DockStyle.Bottom, Height = 8 };
+	private readonly System.Windows.Forms.Timer _typed = new() { Interval = 200 };    // redraw after typing stops
 	private readonly Label _info = new() { Dock = DockStyle.Bottom, Height = 36, TextAlign = ContentAlignment.MiddleLeft };
 	private readonly Button _older = new() { Text = "◀", Width = 32 };
 	private readonly Button _newer = new() { Text = "▶", Width = 32 };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
+	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
+	private bool _setting;    // the text set by the window, not typed
 	private string? _error;    // why there is no code
 	private HistoryEntry? _entry;    // the History line shown, or null for a text
 	private bool _whole;    // the History line's expression and result, or its result only
@@ -42,20 +49,50 @@ internal sealed class QrWindow : Form
 		var history = new Button { Text = "&History", AutoSize = true };
 		var result = new Button { Text = "&Result", AutoSize = true };
 		var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
+		var wifi = new Button { Text = "&Wi-Fi...", AutoSize = true };
 		history.Click += (_, _) => ShowEntry(_entry ?? Results().LastOrDefault(), whole: true);
 		result.Click += (_, _) => ShowEntry(_entry ?? Results().LastOrDefault(), whole: false);
 		_older.Click += (_, _) => Step(-1);
 		_newer.Click += (_, _) => Step(+1);
 		_save.Click += (_, _) => SaveImage();
+		_copy.Click += (_, _) => CopyImage();
+		wifi.Click += (_, _) =>
+		{
+			if (WifiDialog.Ask(this) is { } network)
+			{
+				ShowText(network);
+			}
+		};
+		_text.TextChanged += (_, _) =>
+		{
+			if (_setting)
+			{
+				return;
+			}
+			_entry = null;    // typed: no longer a History line
+			_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(_text.Text);
+			_typed.Stop();
+			_typed.Start();
+		};
+		_typed.Tick += (_, _) =>
+		{
+			_typed.Stop();
+			Draw(_text.Text.ReplaceLineEndings("\n"), keepText: true);
+		};
+		FormClosed += (_, _) => _typed.Dispose();
 		close.Click += (_, _) => Close();
 		new ToolTip().SetToolTip(history, "A History line: its expression and result");
 		new ToolTip().SetToolTip(result, "A History line's result");
 		new ToolTip().SetToolTip(_older, "The result before");
 		new ToolTip().SetToolTip(_newer, "The result after");
+		new ToolTip().SetToolTip(wifi, "A code that joins a phone to a Wi-Fi network");
+		new ToolTip().SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
+		new ToolTip().SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, _save, close });
+		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, _copy, _save, close });
 		Controls.Add(_view);
 		Controls.Add(_info);
+		Controls.Add(_bar);
 		Controls.Add(_text);
 		Controls.Add(buttons);
 		CancelButton = close;
@@ -122,14 +159,21 @@ internal sealed class QrWindow : Form
 		}
 	}
 
-	private void Draw(string text)
+	private void Draw(string text, bool keepText = false)
 	{
+		_typed.Stop();
 		var (code, error) = QrCode.Make(text);
 		_view.Code = code;
-		_text.Text = text.ReplaceLineEndings("\r\n");
+		if (!keepText)
+		{
+			_setting = true;
+			_text.Text = text.ReplaceLineEndings("\r\n");
+			_setting = false;
+		}
+		_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(text);
 		_error = error;
 		ShowInfo();
-		_save.Enabled = code != null;
+		_save.Enabled = _copy.Enabled = code != null;
 		var list = Results();
 		int at = _entry != null ? list.IndexOf(_entry) : list.Count;
 		_older.Enabled = at > 0 && list.Count > 0;
@@ -161,7 +205,8 @@ internal sealed class QrWindow : Form
 		}
 		using var dialog = new SaveFileDialog
 		{
-			Title = "Save QR Code", Filter = "PNG picture (*.png)|*.png", DefaultExt = "png", FileName = "qr-code.png",
+			Title = "Save QR Code", Filter = "PNG picture (*.png)|*.png|SVG picture, sharp at any size (*.svg)|*.svg",
+			DefaultExt = "png", FileName = "qr-code",
 		};
 		if (dialog.ShowDialog(this) != DialogResult.OK)
 		{
@@ -169,12 +214,71 @@ internal sealed class QrWindow : Form
 		}
 		try
 		{
+			if (Path.GetExtension(dialog.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+			{
+				File.WriteAllText(dialog.FileName, code.Svg());
+				return;
+			}
 			using var picture = code.Picture(SaveScale);
 			picture.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png);
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
 		{
 			MessageBox.Show(this, "The picture was not saved.\r\n\r\n" + ex.Message, "Save QR Code", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+		}
+	}
+
+	private void CopyImage()
+	{
+		if (_view.Code is not { } code)
+		{
+			return;
+		}
+		try
+		{
+			using var picture = code.Picture(SaveScale);
+			Clipboard.SetImage(picture);
+		}
+		catch (System.Runtime.InteropServices.ExternalException ex)
+		{
+			MessageBox.Show(this, "The picture was not copied.\r\n\r\n" + ex.Message, "Copy QR Code", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+		}
+	}
+
+	// The text's bytes against the most a code holds, with a mark where some scanners stop
+	private sealed class BytesBar : Control
+	{
+		private int _bytes;
+
+		public BytesBar()
+		{
+			SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw
+				| ControlStyles.UserPaint, true);
+		}
+
+		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+		public int Bytes
+		{
+			get => _bytes;
+			set
+			{
+				_bytes = value;
+				Invalidate();
+			}
+		}
+
+		protected override void OnPaint(PaintEventArgs e)
+		{
+			var area = new Rectangle(4, 1, Math.Max(0, ClientSize.Width - 8), Math.Max(0, ClientSize.Height - 2));
+			e.Graphics.Clear(BackColor);
+			using var track = new SolidBrush(SystemColors.ControlDark);
+			e.Graphics.FillRectangle(track, area);
+			var fill = _bytes > QrCode.MaxBytes ? Color.Firebrick : _bytes > LargeBytes ? Color.DarkOrange : Color.SeaGreen;
+			using var brush = new SolidBrush(fill);
+			int width = (int)(area.Width * Math.Min(1.0, _bytes / (double)QrCode.MaxBytes));
+			e.Graphics.FillRectangle(brush, area.Left, area.Top, width, area.Height);
+			int mark = area.Left + area.Width * LargeBytes / QrCode.MaxBytes;
+			e.Graphics.DrawLine(SystemPens.ControlText, mark, 0, mark, ClientSize.Height);
 		}
 	}
 
