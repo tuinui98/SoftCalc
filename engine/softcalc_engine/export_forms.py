@@ -4,7 +4,7 @@ export(engine, form, text, graph) writes a function, a variable, an
 expression or a Graph equation in one of FORMS:
 
     wolfram  Wolfram Language (Mathematica)   f[x_] := x^2 + Sin[x]
-    wa       a Wolfram|Alpha link              https://www.wolframalpha.com/input?i=...
+    wa       a Wolfram|Alpha link              https://www.wolframalpha.com/input?i=x^2+sin(x)
     matlab   MATLAB / Octave                   f = @(x) x.^2 + sin(x);
     python   Python with NumPy                 def f(x): return x**2 + np.sin(x)
     latex    LaTeX                             f(x) = x^{2} + \\sin\\left(x\\right)
@@ -14,8 +14,10 @@ expression or an equation `lhs = rhs` in x and y. graph says the text
 comes from the Graph's list: there a text without '=' is `y = text`.
 The variables and functions it uses go first, as their own lines (the
 owner's choice ค); the Wolfram|Alpha link keeps no state, so there they
-are put in as values and bodies. The angle setting is followed: in
-degrees sin(x) is Sin[x Degree], sind(x), np.sin(np.radians(x)).
+are put in as values and bodies, in plain maths (Wolfram|Alpha did not
+understand a long input in Wolfram Language). The angle setting is
+followed: in degrees sin(x) is Sin[x*Degree], sind(x), np.sin(np.radians(x))
+and sin(x*pi/180) in the link.
 A name or operation another program has no counterpart for is refused
 (CalcError "Can't write fv() in MATLAB"), never guessed.
 """
@@ -59,6 +61,11 @@ PYTHON_NAMES = {"sqrt": "np.sqrt", "abs": "np.abs", "exp": "np.exp", "ln": "np.l
                 "asinh": "np.arcsinh", "acosh": "np.arccosh", "atanh": "np.arctanh",
                 "gamma": "special.gamma", "erf": "special.erf", "erfc": "special.erfc", "ceil": "np.ceil",
                 "floor": "np.floor", "round": "np.round"}
+WA_NAMES = {"sqrt": "sqrt", "abs": "abs", "exp": "exp", "ln": "ln", "log10": "log10", "sin": "sin",
+            "cos": "cos", "tan": "tan", "asin": "arcsin", "acos": "arccos", "atan": "arctan", "sinh": "sinh",
+            "cosh": "cosh", "tanh": "tanh", "asinh": "arcsinh", "acosh": "arccosh", "atanh": "arctanh",
+            "gamma": "gamma", "erf": "erf", "erfc": "erfc", "ceil": "ceiling", "floor": "floor",
+            "round": "round"}
 LATEX_NAMES = {"exp": "\\exp", "ln": "\\ln", "log10": "\\log_{10}", "sin": "\\sin", "cos": "\\cos",
                "tan": "\\tan", "asin": "\\arcsin", "acos": "\\arccos", "atan": "\\arctan", "sinh": "\\sinh",
                "cosh": "\\cosh", "tanh": "\\tanh", "asinh": "\\operatorname{arsinh}",
@@ -89,7 +96,7 @@ class Writer:
         self.engine = engine
         self.form = form
         self.inline = form == "wa"
-        self.style = "wolfram" if form == "wa" else form
+        self.style = form
         self.angle = engine.settings.angle
         self.builtins = Functions(self.angle, engine.settings.word_size)
         self.needs = set()    # python imports: np, special, plt
@@ -254,6 +261,8 @@ class Writer:
         r = PLOT_RANGE
         if self.style == "latex":
             return self.lines(f"{left} = {right}", [])
+        if self.style == "wa":
+            return self.lines(f"plot {right}" if plain else f"plot {left} = {right}", [])
         if self.style == "wolfram":
             if plain:
                 return self.lines(f"Plot[{right}, {{x, -{r}, {r}}}]", [])
@@ -295,7 +304,7 @@ class Writer:
             real = self.number_text(value.real)
             imag = self.number_text(abs(value.imag))
             sign = "-" if value.imag < 0 else "+"
-            unit = {"wolfram": "*I", "matlab": "i", "python": "j", "latex": "i"}[self.style]
+            unit = {"wolfram": "*I", "wa": "i", "matlab": "i", "python": "j", "latex": "i"}[self.style]
             return f"{real} {sign} {imag}{unit}"
         if isinstance(value, mpmath.mpc):
             value = value.real
@@ -323,6 +332,8 @@ class Writer:
             return f"{mantissa}*^{power}"
         if self.style == "latex":
             return f"{mantissa} \\times 10^{{{power}}}"
+        if self.style == "wa":
+            return f"({mantissa}*10^({power}))"
         return f"{mantissa}e{power}"
 
     #==================================================================
@@ -338,7 +349,7 @@ class Writer:
             _, text, base = node
             return (self.literal(text) if base == 10 else str(int(text, base))), ATOM
         if kind == "imag":
-            unit = {"wolfram": "*I", "matlab": "i", "python": "j", "latex": "i"}[self.style]
+            unit = {"wolfram": "*I", "wa": "i", "matlab": "i", "python": "j", "latex": "i"}[self.style]
             return f"{node[1]}{unit}", (MUL if self.style == "wolfram" else ATOM)
         if kind == "name":
             return self.name(node[1], params), ATOM
@@ -367,11 +378,11 @@ class Writer:
         if key in params:
             return self.latex_name(name) if self.style == "latex" else name
         if key == "pi":
-            return {"wolfram": "Pi", "matlab": "pi", "python": self.np("pi"), "latex": "\\pi"}[self.style]
+            return {"wolfram": "Pi", "wa": "pi", "matlab": "pi", "python": self.np("pi"), "latex": "\\pi"}[self.style]
         if key == "e" and key not in self.engine.variables:
-            return {"wolfram": "E", "matlab": "exp(1)", "python": self.np("e"), "latex": "e"}[self.style]
+            return {"wolfram": "E", "wa": "e", "matlab": "exp(1)", "python": self.np("e"), "latex": "e"}[self.style]
         if key in ("i", "j") and key not in self.engine.variables:
-            return {"wolfram": "I", "matlab": "1i", "python": "1j", "latex": "i"}[self.style]
+            return {"wolfram": "I", "wa": "i", "matlab": "1i", "python": "1j", "latex": "i"}[self.style]
         if self.inline and key in self.engine.variables:
             display, value = self.engine.variables[key]
             text = self.value_text(value, display)
@@ -397,14 +408,14 @@ class Writer:
                 return f"{lt}^{{{rt}}}", POW
             lt = self.paren(lt) if ll <= POW else lt
             rt = self.paren(rt) if rl <= POW else rt
-            sym = {"wolfram": "^", "matlab": ".^", "python": "**"}[self.style]
+            sym = {"wolfram": "^", "wa": "^", "matlab": ".^", "python": "**"}[self.style]
             return f"{lt}{sym}{rt}", POW
         if op == "mod":
             if self.style == "latex":
                 lt = self.paren(lt) if ll < MUL else lt
                 rt = self.paren(rt) if rl <= MUL else rt
                 return f"{lt} \\bmod {rt}", MUL
-            name = {"wolfram": "Mod", "matlab": "mod", "python": self.np("mod")}[self.style]
+            name = {"wolfram": "Mod", "wa": "mod", "matlab": "mod", "python": self.np("mod")}[self.style]
             return self.call_text(name, [self.expression(left, params), self.expression(right, params)]), ATOM
         if op == "/" and self.style == "latex":
             return f"\\frac{{{self.expression(left, params)}}}{{{self.expression(right, params)}}}", POW    # a power's base gets brackets
@@ -413,8 +424,8 @@ class Writer:
         if self.style == "latex":
             sym = " " if implicit else " \\cdot "
         else:
-            sym = {"wolfram": "*", "matlab": ".*" if op == "*" else "./", "python": op}[self.style]
-            if self.style == "wolfram":
+            sym = {"wolfram": "*", "wa": "*", "matlab": ".*" if op == "*" else "./", "python": op}[self.style]
+            if self.style in ("wolfram", "wa"):
                 sym = op
         return f"{lt}{sym}{rt}", MUL
 
@@ -422,7 +433,7 @@ class Writer:
         if op == "%":
             return self.binary("/", child, ("num", "100", 10), params)
         text, level = self.node(child, params)
-        if self.style in ("wolfram", "latex"):
+        if self.style in ("wolfram", "wa", "latex"):
             text = self.paren(text) if level < POST else text
             return f"{text}!", POST
         name = "gamma" if self.style == "matlab" else "special.gamma"
@@ -446,7 +457,7 @@ class Writer:
             texts = [self.expression(a, params) for a in args]
             shown = self.latex_name(fn.name) if self.style == "latex" else fn.name
             return self.call_text(shown, texts), ATOM
-        table = {"wolfram": WOLFRAM_NAMES, "matlab": MATLAB_NAMES, "python": PYTHON_NAMES,
+        table = {"wolfram": WOLFRAM_NAMES, "wa": WA_NAMES, "matlab": MATLAB_NAMES, "python": PYTHON_NAMES,
                  "latex": LATEX_NAMES}[self.style]
         if key not in table and not (self.style == "latex" and key in ("sqrt", "abs", "ceil", "floor")):
             raise CalcError(f"Can't write {name}() in {FORMS[self.form]}")
@@ -456,7 +467,7 @@ class Writer:
         if key == "round" and len(args) > 1 and self.style == "latex":
             texts = [self.expression(a, params) for a in args]
             return f"\\operatorname{{round}}\\left({texts[0]}, {texts[1]}\\right)", ATOM
-        if len(args) != 1 and key != "round":
+        if len(args) != 1 and (key != "round" or self.style == "wa"):
             raise CalcError(f"{name}() takes one value")
         if self.style == "latex":
             inner = self.expression(args[0], params)

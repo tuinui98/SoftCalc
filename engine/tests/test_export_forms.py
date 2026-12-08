@@ -52,6 +52,17 @@ def test_wolfram_alpha_link_puts_values_and_bodies_in():
     assert urllib.parse.unquote_plus(link[len(export_forms.WA_URL):]) == "x^2 + ((-5)*x + 1)/3"
 
 
+def test_wolfram_alpha_link_is_plain_maths():
+    """Owner 2026-12-08: Wolfram|Alpha did not understand Sin[...*Degree] in a long input."""
+    engine = engine_with("f(x)=(4*10/pi)*(sin(2pi*5x)+(1/3)*sin(6pi*5x))", angle="deg")
+    text = lambda formula, graph=False: urllib.parse.unquote_plus(
+        export_forms.export(engine, "wa", formula, graph)[len(export_forms.WA_URL):])
+    assert text("f") == "4*10/pi*(sin(2*pi*(5*x)*pi/180) + 1/3*sin(6*pi*(5*x)*pi/180))"
+    assert text("asin(0.5)+1.5e20+e^2+3!") == "arcsin(0.5)*180/pi + (1.5*10^(20)) + e^2 + 3!"
+    assert text("x^2+y^2=4") == "plot x^2 + y^2 = 4"
+    assert text("2^-x", graph=True) == "plot 2^(-x)"
+
+
 @pytest.mark.parametrize("body", ["x^2+sin(x)-3x", "sqrt(abs(x))*exp(-x)/ln(x+2)", "2^-x+log10(x)",
                                   "(x+1)!+5%", "x mod 0.3 + cosh(x)", "-x^2+atan(x)*gamma(x+1)",
                                   "erf(x)+floor(10x)+ceil(x)"])
