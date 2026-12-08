@@ -6,7 +6,8 @@
 // `:qr graph` and `:qr all` (owner 2026-12-08): the Graph's equations are
 // added here below a [Graph] line, as Save Functions & Variables writes
 // them. Add to definitions in the window comes back to AddDefinitionsAsync.
-// Tools > QR Code... and `:qr open` (owner 2026-12-09) open the window as it was.
+// Tools > QR Code... opens the window as it was. `:qr` alone (owner 2026-12-09):
+// a clipboard text is sent, a picture is read as a code, else the window opens.
 
 using SoftCalc.Engine;
 using SoftCalc.Persistence;
@@ -40,18 +41,28 @@ internal sealed partial class MainForm
 	private void QrLine(string input, EvalReply reply)
 	{
 		var action = reply.Qr!;
-		if ((bool?)action["open"] == true)
-		{
-			_history.Append(Stamp(new HistoryEntry("definition", input, input, reply.Text)));
-			OpenQr();
-			return;
-		}
 		string? text = (string?)action["text"];
 		string said = reply.Text;
 		if ((bool?)action["clipboard"] == true)
 		{
 			text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
-			said = text == null ? "The clipboard holds no text" : $"QR code of the clipboard, {System.Text.Encoding.UTF8.GetByteCount(text)} bytes";
+			if (text == null || text.Length == 0)
+			{
+				string opened = "QR Code window";
+				if (Clipboard.ContainsImage())
+				{
+					int found = OpenQr().ReadClipboard();
+					opened = found > 0 ? $"QR code read from the clipboard picture{(found > 1 ? $" ({found} codes)" : "")}"
+						: "No QR code in the clipboard picture";
+				}
+				else
+				{
+					OpenQr();
+				}
+				_history.Append(Stamp(new HistoryEntry("definition", input, input, opened)));
+				return;
+			}
+			said = $"QR code of the clipboard, {System.Text.Encoding.UTF8.GetByteCount(text)} bytes";
 		}
 		else if ((string?)action["set"] is { } set)
 		{

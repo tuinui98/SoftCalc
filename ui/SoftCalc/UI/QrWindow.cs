@@ -428,16 +428,19 @@ internal sealed class QrWindow : Form
 	//  Reading codes from a picture
 	//==================================================================
 
-	private void ReadClipboard()
+	// The number of codes found in the clipboard's picture (0: none, or no picture)
+	public int ReadClipboard()
 	{
 		if (!Clipboard.ContainsImage() || Clipboard.GetImage() is not Bitmap picture)
 		{
 			ShowNone("The clipboard holds no picture. Clip the code with Win+Shift+S, then Read again.");
-			return;
+			return 0;
 		}
 		using (picture)
 		{
-			ShowFound(QrReader.Read(picture), "from the clipboard");
+			var found = QrReader.Read(picture);
+			ShowFound(found, "from the clipboard");
+			return found.Count;
 		}
 	}
 
