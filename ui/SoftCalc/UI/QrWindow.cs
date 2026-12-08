@@ -17,6 +17,7 @@
 // puts a one-line text in the main window's Input, not worked out.
 
 using System.Diagnostics;
+using SoftCalc.Engine;
 using SoftCalc.Logic;
 
 namespace SoftCalc.UI;
@@ -111,6 +112,20 @@ internal sealed class QrWindow : Form
 		readMenu.Items.Add("From the &clipboard", null, (_, _) => ReadClipboard());
 		readMenu.Items.Add("From a &picture file...", null, (_, _) => ReadFile());
 		read.Click += (_, _) => readMenu.Show(read, new Point(0, read.Height));
+		// the text written for another program, in place (owner 2026-12-08)
+		var form = new Button { Text = "&Form ▾", AutoSize = true };
+		var formMenu = new ContextMenuStrip();
+		foreach (var (key, label) in Forms)
+		{
+			formMenu.Items.Add(label, null, async (_, _) =>
+			{
+				if (await WriteAsync(key, _text.Text, false) is { } written)
+				{
+					ShowText(written);
+				}
+			});
+		}
+		form.Click += (_, _) => formMenu.Show(form, new Point(0, form.Height));
 		_act.Click += (_, _) => Act();
 		_toInput.Click += (_, _) =>
 		{
@@ -166,7 +181,7 @@ internal sealed class QrWindow : Form
 		new ToolTip().SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
 		new ToolTip().SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, promptPay, read, _act, _toInput, _addDefs, _copy, _save, close });
+		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, promptPay, read, form, _act, _toInput, _addDefs, _copy, _save, close });
 		Controls.Add(_view);
 		Controls.Add(_found);
 		Controls.Add(_info);
@@ -183,6 +198,70 @@ internal sealed class QrWindow : Form
 
 	/// <summary>The "Send via QR code..." item for a menu: text gives what to send (null: nothing, the item is
 	/// off); send, else Send, takes it.</summary>
+	/// <summary>Other programs' forms (export_forms.py, owner 2026-12-08): the engine's key and the menu text.</summary>
+	internal static readonly (string Key, string Label)[] Forms =
+	{
+		("wolfram", "&Wolfram Language"), ("wa", "Wolfram|&Alpha link"), ("matlab", "&MATLAB / Octave"),
+		("python", "&Python (NumPy)"), ("latex", "&LaTeX"),
+	};
+
+	/// <summary>Writes a name or formula in a form (form, text, graph): set by the main window.</summary>
+	public static Func<string, string, bool, Task<string>>? Export { get; set; }
+
+	/// <summary>"Copy as" and "QR code as" submenus for a menu: text gives the name or formula (null: nothing,
+	/// they are off); graph: it is from the Graph's list, where a text without '=' is y = text.</summary>
+	public static ToolStripItem[] FormItems(Func<string?> text, bool graph = false)
+	{
+		var copy = new ToolStripMenuItem("Cop&y as");
+		var send = new ToolStripMenuItem("QR code &as");
+		foreach (var (key, label) in Forms)
+		{
+			copy.DropDownItems.Add(label, null, async (_, _) =>
+			{
+				if (await WriteAsync(key, text(), graph) is { } written)
+				{
+					Clipboard.SetText(written);
+				}
+			});
+			send.DropDownItems.Add(label, null, async (_, _) =>
+			{
+				if (await WriteAsync(key, text(), graph) is { } written)
+				{
+					Send?.Invoke(written);
+				}
+			});
+		}
+		foreach (var item in new[] { copy, send })
+		{
+			item.OwnerChanged += (_, _) =>
+			{
+				if (item.Owner is ToolStripDropDown menu)
+				{
+					menu.Opening += (_, _) => item.Enabled = Export != null && text() is { Length: > 0 };
+				}
+			};
+		}
+		return new ToolStripItem[] { copy, send };
+	}
+
+	/// <summary>The text in a form, or null after saying why it cannot be written.</summary>
+	private static async Task<string?> WriteAsync(string form, string? text, bool graph)
+	{
+		if (Export == null || text is not { Length: > 0 })
+		{
+			return null;
+		}
+		try
+		{
+			return await Export(form, text.Trim(), graph);
+		}
+		catch (EngineException ex)
+		{
+			MessageBox.Show(ex.Message, "SoftCalc", MessageBoxButtons.OK, MessageBoxIcon.Information);
+			return null;
+		}
+	}
+
 	public static ToolStripMenuItem MenuItem(Func<string?> text, Action<string>? send = null)
 	{
 		var item = new ToolStripMenuItem("Send via &QR code...");

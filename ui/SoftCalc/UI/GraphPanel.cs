@@ -398,6 +398,7 @@ internal sealed class GraphPanel : Panel
 		var delete = new ToolStripMenuItem("De&lete", null, async (_, _) => await DeleteSelectedAsync());
 		var qr = QrWindow.MenuItem(() => Selected()?.Text);    // the function or equation as typed (owner 2026-12-03)
 		menu.Items.AddRange(new ToolStripItem[] { colour, reset, new ToolStripSeparator(), edit, delete, new ToolStripSeparator(), qr });
+		menu.Items.AddRange(QrWindow.FormItems(() => Selected()?.Text, graph: true));    // owner 2026-12-08
 		menu.Opening += (_, e) =>
 		{
 			var at = _functions.PointToClient(Cursor.Position);

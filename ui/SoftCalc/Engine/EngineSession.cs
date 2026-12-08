@@ -493,6 +493,14 @@ internal sealed class EngineSession : IDisposable
 		DefinitionsChanged?.Invoke(this, _definitions);
 	}
 
+	// A name or formula written for another program (export_forms.py, owner 2026-12-08); an
+	// EngineRequestException names what cannot be written
+	public async Task<string> ExportFormAsync(string form, string text, bool graph)
+	{
+		var reply = await GuardedAsync("export_form", new JsonObject { ["form"] = form, ["text"] = text, ["graph"] = graph });
+		return (string?)reply["text"] ?? "";
+	}
+
 	// Replaces all user definitions; returns the skipped lines as "line N: text (reason)"
 	public async Task<IReadOnlyList<string>> ImportDefinitionsAsync(string text)
 	{

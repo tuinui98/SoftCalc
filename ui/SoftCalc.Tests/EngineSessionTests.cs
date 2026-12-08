@@ -286,6 +286,16 @@ public sealed class EngineSessionTests : IAsyncLifetime
 	}
 
 	[Fact]
+	public async Task ExportFormWritesAFunctionOrSaysWhyNot()
+	{
+		await Session.EvalAsync("f(x)=x^2+1");
+		Assert.Equal("f = @(x) x.^2 + 1;", await Session.ExportFormAsync("matlab", "f", false));
+		Assert.Equal("Plot[x^3, {x, -10, 10}]", await Session.ExportFormAsync("wolfram", "x^3", true));
+		var error = await Assert.ThrowsAsync<EngineRequestException>(() => Session.ExportFormAsync("matlab", "fv(1,2,3)", false));
+		Assert.Equal("Can't write fv() in MATLAB", error.Message);
+	}
+
+	[Fact]
 	public async Task ImportReportsSkippedLinesAndRaisesChanged()
 	{
 		string? changed = null;

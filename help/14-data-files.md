@@ -107,6 +107,31 @@ A QR code carries a text to a phone: its camera reads it.
   `:qr graph` (the Graph's equations) and `:qr all` (all of them). The
   text is as in a `.pcf` file: a line a definition, the equations below
   a `[Graph]` line. `:qr "vars"` sends the word itself.
+- Other programs: `:qr wolfram f`, `:qr wa f`, `:qr matlab f`,
+  `:qr python f` and `:qr latex f` send function `f` (or a variable, an
+  expression, or an equation in x and y) written for Wolfram Language
+  (Mathematica), a Wolfram|Alpha link that works it out or draws it,
+  MATLAB or Octave, Python with NumPy, or LaTeX. The variables and
+  functions it uses come first, as their own lines; the link puts their
+  values in. In degrees, `sin(x)` is written as `Sin[x Degree]`,
+  `sind(x)` and so on. A function another program does not have, such
+  as `fv`, is refused: `Can't write fv() in MATLAB`. Wolfram and NumPy
+  round a half to even, SoftCalc away from zero.
+
+  | form | `f(x)=x^2+sin(x)` |
+  |---|---|
+  | Wolfram Language | `f[x_] := x^2 + Sin[x]` |
+  | MATLAB | `f = @(x) x.^2 + sin(x);` |
+  | Python | `def f(x): return x**2 + np.sin(x)` |
+  | LaTeX | `f\left(x\right) = x^{2} + \sin\left(x\right)` |
+ight) = x^{2} + \sin\left(x
+ight)` |
+
+  An equation is drawn: `y = 2^-x` as `Plot[2^(-x), {x, -10, 10}]` or
+  `fplot(@(x) 2.^(-x))`, `x^2+y^2=4` with `ContourPlot` or `fimplicit`.
+- Right-click **Copy as** and **QR code as** in Input, Variables and
+  the Graph window's list write the same forms, to paste or as a code;
+  **Form ▾** in the QR Code window rewrites its text.
 - A code holding definitions shows **Add to definitions** when read:
   they are added to yours (a name in both takes the code's, the others
   stay), and its Graph equations are added and drawn. A notice line in

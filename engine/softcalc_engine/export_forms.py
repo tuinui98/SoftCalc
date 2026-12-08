@@ -1,0 +1,530 @@
+"""export_forms.py - A formula written for other programs (owner 2026-12-08).
+
+export(engine, form, text, graph) writes a function, a variable, an
+expression or a Graph equation in one of FORMS:
+
+    wolfram  Wolfram Language (Mathematica)   f[x_] := x^2 + Sin[x]
+    wa       a Wolfram|Alpha link              https://www.wolframalpha.com/input?i=...
+    matlab   MATLAB / Octave                   f = @(x) x.^2 + sin(x);
+    python   Python with NumPy                 def f(x): return x**2 + np.sin(x)
+    latex    LaTeX                             f(x) = x^{2} + \\sin\\left(x\\right)
+
+text is a name (a function or variable of yours), a definition line, an
+expression or an equation `lhs = rhs` in x and y. graph says the text
+comes from the Graph's list: there a text without '=' is `y = text`.
+The variables and functions it uses go first, as their own lines (the
+owner's choice ค); the Wolfram|Alpha link keeps no state, so there they
+are put in as values and bodies. The angle setting is followed: in
+degrees sin(x) is Sin[x Degree], sind(x), np.sin(np.radians(x)).
+A name or operation another program has no counterpart for is refused
+(CalcError "Can't write fv() in MATLAB"), never guessed.
+"""
+
+import keyword
+import re
+import urllib.parse
+
+import mpmath
+
+from .errors import CalcError
+from .functions import Functions
+from .parser import parse, parse_line
+
+FORMS = {"wolfram": "Wolfram Language", "wa": "Wolfram|Alpha", "matlab": "MATLAB", "python": "Python",
+         "latex": "LaTeX"}
+WA_URL = "https://www.wolframalpha.com/input?i="
+PLOT_RANGE = 10    # Plot and ContourPlot from -10 to 10
+PLOT_POINTS = 400
+NAME = re.compile(r"[A-Za-z_]\w*\Z")
+TRIG = ("sin", "cos", "tan")
+ARC = ("asin", "acos", "atan")
+ANGLE_TURN = {"deg": "180", "grad": "200"}
+
+# Prec levels: higher binds tighter
+ADD, MUL, NEG, POW, POST, ATOM = 1, 2, 3, 4, 5, 6
+
+WOLFRAM_NAMES = {"sqrt": "Sqrt", "abs": "Abs", "exp": "Exp", "ln": "Log", "log10": "Log10",
+                 "sin": "Sin", "cos": "Cos", "tan": "Tan", "asin": "ArcSin", "acos": "ArcCos",
+                 "atan": "ArcTan", "sinh": "Sinh", "cosh": "Cosh", "tanh": "Tanh", "asinh": "ArcSinh",
+                 "acosh": "ArcCosh", "atanh": "ArcTanh", "gamma": "Gamma", "erf": "Erf", "erfc": "Erfc",
+                 "ceil": "Ceiling", "floor": "Floor", "round": "Round"}
+MATLAB_NAMES = {"sqrt": "sqrt", "abs": "abs", "exp": "exp", "ln": "log", "log10": "log10",
+                "sin": "sin", "cos": "cos", "tan": "tan", "asin": "asin", "acos": "acos", "atan": "atan",
+                "sinh": "sinh", "cosh": "cosh", "tanh": "tanh", "asinh": "asinh", "acosh": "acosh",
+                "atanh": "atanh", "gamma": "gamma", "erf": "erf", "erfc": "erfc", "ceil": "ceil",
+                "floor": "floor", "round": "round"}
+PYTHON_NAMES = {"sqrt": "np.sqrt", "abs": "np.abs", "exp": "np.exp", "ln": "np.log", "log10": "np.log10",
+                "sin": "np.sin", "cos": "np.cos", "tan": "np.tan", "asin": "np.arcsin", "acos": "np.arccos",
+                "atan": "np.arctan", "sinh": "np.sinh", "cosh": "np.cosh", "tanh": "np.tanh",
+                "asinh": "np.arcsinh", "acosh": "np.arccosh", "atanh": "np.arctanh",
+                "gamma": "special.gamma", "erf": "special.erf", "erfc": "special.erfc", "ceil": "np.ceil",
+                "floor": "np.floor", "round": "np.round"}
+LATEX_NAMES = {"exp": "\\exp", "ln": "\\ln", "log10": "\\log_{10}", "sin": "\\sin", "cos": "\\cos",
+               "tan": "\\tan", "asin": "\\arcsin", "acos": "\\arccos", "atan": "\\arctan", "sinh": "\\sinh",
+               "cosh": "\\cosh", "tanh": "\\tanh", "asinh": "\\operatorname{arsinh}",
+               "acosh": "\\operatorname{arcosh}", "atanh": "\\operatorname{artanh}", "gamma": "\\Gamma",
+               "erf": "\\operatorname{erf}", "erfc": "\\operatorname{erfc}", "round": "\\operatorname{round}"}
+WOLFRAM_RESERVED = {"c", "d", "e", "i", "k", "n", "o"}    # one-letter names Wolfram keeps
+
+
+def is_form(word):
+    return word.lower() in FORMS
+
+
+def export(engine, form, text, graph=False):
+    """The text written in form; raises CalcError naming what cannot be written."""
+    key = form.lower()
+    if key not in FORMS:
+        raise CalcError(f"Unknown form '{form}': {', '.join(FORMS)}")
+    text = text.strip()
+    if text == "":
+        raise CalcError("Type a name or a formula to write")
+    return Writer(engine, key).write(text, graph)
+
+
+class Writer:
+    """Writes one text in one form, with the definitions it uses."""
+
+    def __init__(self, engine, form):
+        self.engine = engine
+        self.form = form
+        self.inline = form == "wa"
+        self.style = "wolfram" if form == "wa" else form
+        self.angle = engine.settings.angle
+        self.builtins = Functions(self.angle, engine.settings.word_size)
+        self.needs = set()    # python imports: np, special, plt
+        self.used_vars = []    # lower-case names, in order of first use
+        self.used_fns = []    # lower-case names, a function after the ones it calls
+
+    #==================================================================
+    #  BLOCK 1 — Reading : what the text is
+    #==================================================================
+    def write(self, text, graph):
+        is_function = lambda name: self.engine.is_function(name, self.builtins)
+        if NAME.match(text):
+            key = text.lower()
+            if key in self.engine.functions:
+                return self.lines(self.function_line(key), [key])
+            if key in self.engine.variables:
+                return self.lines(self.variable_line(key), [], own_var=key)
+            if key in ("pi", "e"):
+                return self.lines(self.expression(("name", key), set()), [])
+            if not graph:
+                raise CalcError(f"Unknown name '{text}'")
+        if "=" not in text:
+            if graph:
+                return self.equation(("name", "y"), parse(text, is_function))
+            tree = parse(text, is_function)
+            self.collect(tree, set())
+            return self.lines(self.expression(tree, set()), [])
+        try:
+            tree = parse_line(text, is_function)
+        except CalcError:
+            tree = None
+        if tree is not None and tree[0] == "define" and not graph:
+            _, name, params, body = tree
+            self.collect(body, {p.lower() for p in params})
+            return self.lines(self.define_line(name, params, body), [])
+        if tree is not None and tree[0] == "assign" and not graph:
+            _, name, body = tree
+            free = self.free_axes(body)
+            if not free:
+                self.collect(body, set())
+                return self.lines(self.assign_line(name, self.expression(body, set())), [])
+        sides = text.split("=")
+        if len(sides) != 2 or not sides[0].strip() or not sides[1].strip():
+            raise CalcError("An equation needs one '=' with something on both sides")
+        return self.equation(parse(sides[0], is_function), parse(sides[1], is_function))
+
+    def free_axes(self, node):
+        """x and y read in a tree that are not variables of yours."""
+        return {n for n in self.engine.names_in(node) if n in ("x", "y") and n not in self.engine.variables}
+
+    def collect(self, node, params):
+        """Notes the variables and functions a tree uses; refuses unknown names."""
+        if isinstance(node, list):
+            for child in node:
+                self.collect(child, params)
+            return
+        if not isinstance(node, tuple):
+            return
+        kind = node[0]
+        if kind == "name":
+            key = node[1].lower()
+            if key in params or key in ("pi", "e", "i", "j"):
+                return
+            if key in self.engine.variables:
+                if key not in self.used_vars:
+                    self.used_vars.append(key)
+                return
+            if key in ("x", "y"):
+                return
+            raise CalcError(f"Unknown name '{node[1]}'")
+        if kind == "call":
+            key = node[1].lower()
+            if key in self.engine.functions and key not in self.used_fns:
+                fn = self.engine.functions[key]
+                self.collect(fn.body, {p.lower() for p in fn.params})
+                if key not in self.used_fns:
+                    self.used_fns.append(key)
+            self.collect(node[2], params)
+            return
+        for child in node[1:]:
+            self.collect(child, params)
+
+    #==================================================================
+    #  BLOCK 2 — Lines : definitions first, then the text
+    #==================================================================
+    def lines(self, last, extra_fns, own_var=None):
+        """The used definitions' lines, then last; extra_fns are already in used_fns order."""
+        out = []
+        if not self.inline:
+            for key in self.used_vars:
+                if key != own_var:
+                    out.append(self.variable_line(key))
+            for key in self.used_fns:
+                if key not in extra_fns:
+                    fn = self.engine.functions[key]
+                    out.append(self.define_line(fn.name, fn.params, fn.body))
+        out.append(last)
+        text = "\n".join(self.imports() + out)
+        if self.form == "wa":
+            return WA_URL + urllib.parse.quote_plus(text)
+        return text
+
+    def imports(self):
+        if self.style != "python":
+            return []
+        out = []
+        if "np" in self.needs:
+            out.append("import numpy as np")
+        if "special" in self.needs:
+            out.append("from scipy import special")
+        if "plt" in self.needs:
+            out.append("import matplotlib.pyplot as plt")
+        return out + ([""] if out else [])
+
+    def variable_line(self, key):
+        name, value = self.engine.variables[key]
+        return self.assign_line(name, self.value_text(value, name))
+
+    def assign_line(self, name, value_text):
+        self.check_name(name)
+        if self.inline:
+            return value_text
+        if self.style == "latex":
+            return f"{self.latex_name(name)} = {value_text}"
+        end = ";" if self.style in ("matlab", "wolfram") else ""
+        return f"{name} = {value_text}{end}"
+
+    def function_line(self, key):
+        fn = self.engine.functions[key]
+        params = {p.lower() for p in fn.params}
+        self.collect(fn.body, params)
+        if key in self.used_fns:
+            self.used_fns.remove(key)
+        self.used_fns.append(key)
+        return self.define_line(fn.name, fn.params, fn.body)
+
+    def define_line(self, name, params, body):
+        self.check_name(name)
+        for param in params:
+            self.check_name(param)
+        own = {p.lower() for p in params}
+        if self.inline:
+            return self.expression(body, own)
+        text = self.expression(body, own)
+        if self.style == "wolfram":
+            return f"{name}[{', '.join(p + '_' for p in params)}] := {text}"
+        if self.style == "matlab":
+            return f"{name} = @({', '.join(params)}) {text};"
+        if self.style == "python":
+            return f"def {name}({', '.join(params)}):\n    return {text}\n"
+        return f"{self.latex_name(name)}\\left({', '.join(self.latex_name(p) for p in params)}\\right) = {text}"
+
+    def equation(self, lhs, rhs):
+        """A Graph equation: y = f(x) plots f, any other draws lhs = rhs."""
+        self.collect(lhs, {"x", "y"})
+        self.collect(rhs, {"x", "y"})
+        if not set(self.engine.names_in(("bin", "-", lhs, rhs))) & {"x", "y"}:
+            raise CalcError("An equation needs x or y")
+        plain = lhs == ("name", "y") and "y" not in self.free_axes(rhs)
+        left = self.expression(lhs, {"x", "y"})
+        right = self.expression(rhs, {"x", "y"})
+        r = PLOT_RANGE
+        if self.style == "latex":
+            return self.lines(f"{left} = {right}", [])
+        if self.style == "wolfram":
+            if plain:
+                return self.lines(f"Plot[{right}, {{x, -{r}, {r}}}]", [])
+            return self.lines(f"ContourPlot[{left} == {right}, {{x, -{r}, {r}}}, {{y, -{r}, {r}}}]", [])
+        if self.style == "matlab":
+            if plain:
+                return self.lines(f"fplot(@(x) {right})", [])
+            return self.lines(f"fimplicit(@(x, y) {left} - {self.wrap_side(rhs, right)})", [])
+        self.needs.update(("np", "plt"))
+        space = f"np.linspace(-{r}, {r}, {PLOT_POINTS})"
+        if plain:
+            return self.lines(f"x = {space}\nplt.plot(x, {right} + 0*x)\nplt.show()", [])
+        return self.lines(f"x, y = np.meshgrid({space}, {space})\n"
+                          f"plt.contour(x, y, {left} - {self.wrap_side(rhs, right)}, [0])\nplt.show()", [])
+
+    def wrap_side(self, node, text):
+        """The right side after a minus: in brackets unless it binds tighter."""
+        return self.paren(text) if self.node(node, {"x", "y"})[1] <= ADD or node[0] == "neg" else text
+
+    #==================================================================
+    #  BLOCK 3 — Names and values
+    #==================================================================
+    def check_name(self, name):
+        if self.style == "wolfram" and not self.inline:
+            if "_" in name:
+                raise CalcError(f"Can't write {name} in Wolfram Language: '_' has a meaning there")
+            if name.lower() in WOLFRAM_RESERVED and len(name) == 1 and name.isupper():
+                raise CalcError(f"Can't write {name} in Wolfram Language: the name is taken")
+        if self.style == "python" and keyword.iskeyword(name):
+            raise CalcError(f"Can't write {name} in Python: it is a keyword")
+
+    def latex_name(self, name):
+        text = name.replace("_", "\\_")
+        return text if len(name) == 1 else f"\\mathrm{{{text}}}"
+
+    def value_text(self, value, name):
+        """A variable's value as a literal of the form."""
+        if isinstance(value, mpmath.mpc) and value.imag != 0:
+            real = self.number_text(value.real)
+            imag = self.number_text(abs(value.imag))
+            sign = "-" if value.imag < 0 else "+"
+            unit = {"wolfram": "*I", "matlab": "i", "python": "j", "latex": "i"}[self.style]
+            return f"{real} {sign} {imag}{unit}"
+        if isinstance(value, mpmath.mpc):
+            value = value.real
+        if not isinstance(value, mpmath.mpf):
+            raise CalcError(f"Can't write {name}: it is not a number")
+        return self.number_text(value)
+
+    def number_text(self, value):
+        digits = self.engine.settings.precision
+        if mpmath.isinf(value) or mpmath.isnan(value):
+            raise CalcError("Can't write a number that is not finite")
+        if value == mpmath.floor(value) and abs(value) < mpmath.mpf(10) ** 15:
+            text = str(int(value))
+        else:
+            text = mpmath.nstr(value, digits, strip_zeros=True)
+        return self.literal(text)
+
+    def literal(self, text):
+        """A decimal literal, its exponent as the form writes one."""
+        match = re.fullmatch(r"(-?[\d.]+)[eE]([-+]?\d+)", text)
+        if not match:
+            return text
+        mantissa, power = match.group(1), int(match.group(2))
+        if self.style == "wolfram":
+            return f"{mantissa}*^{power}"
+        if self.style == "latex":
+            return f"{mantissa} \\times 10^{{{power}}}"
+        return f"{mantissa}e{power}"
+
+    #==================================================================
+    #  BLOCK 4 — Expressions
+    #==================================================================
+    def expression(self, node, params):
+        return self.node(node, params)[0]
+
+    def node(self, node, params):
+        """(text, level) of one tree node."""
+        kind = node[0]
+        if kind == "num":
+            _, text, base = node
+            return (self.literal(text) if base == 10 else str(int(text, base))), ATOM
+        if kind == "imag":
+            unit = {"wolfram": "*I", "matlab": "i", "python": "j", "latex": "i"}[self.style]
+            return f"{node[1]}{unit}", (MUL if self.style == "wolfram" else ATOM)
+        if kind == "name":
+            return self.name(node[1], params), ATOM
+        if kind == "neg" or kind == "pos":
+            text, level = self.node(node[1], params)
+            if level < NEG:
+                text = self.paren(text)
+            return (f"-{text}" if kind == "neg" else text), NEG
+        if kind == "post":
+            return self.postfix(node[1], node[2], params)
+        if kind == "mul":
+            return self.binary("*", node[1], node[2], params, implicit=True)
+        if kind == "bin":
+            return self.binary(node[1], node[2], node[3], params)
+        if kind == "call":
+            return self.call(node[1], node[2], params)
+        what = {"ref": "$n", "date": "a date", "duration": "a duration", "str": "a text", "list": "a list",
+                "conv": "a unit conversion", "fmt": "a format tag", "rnw": "a roman or word number"}
+        raise CalcError(f"Can't write {what.get(kind, kind)} in {FORMS[self.form]}")
+
+    def paren(self, text):
+        return f"\\left({text}\\right)" if self.style == "latex" else f"({text})"
+
+    def name(self, name, params):
+        key = name.lower()
+        if key in params:
+            return self.latex_name(name) if self.style == "latex" else name
+        if key == "pi":
+            return {"wolfram": "Pi", "matlab": "pi", "python": self.np("pi"), "latex": "\\pi"}[self.style]
+        if key == "e" and key not in self.engine.variables:
+            return {"wolfram": "E", "matlab": "exp(1)", "python": self.np("e"), "latex": "e"}[self.style]
+        if key in ("i", "j") and key not in self.engine.variables:
+            return {"wolfram": "I", "matlab": "1i", "python": "1j", "latex": "i"}[self.style]
+        if self.inline and key in self.engine.variables:
+            display, value = self.engine.variables[key]
+            text = self.value_text(value, display)
+            return self.paren(text) if text.startswith("-") or " " in text else text
+        if key in self.engine.variables:
+            return self.latex_name(self.engine.variables[key][0]) if self.style == "latex" else self.engine.variables[key][0]
+        return self.latex_name(name) if self.style == "latex" else name
+
+    def np(self, name):
+        self.needs.add("np")
+        return f"np.{name}"
+
+    def binary(self, op, left, right, params, implicit=False):
+        lt, ll = self.node(left, params)
+        rt, rl = self.node(right, params)
+        if op in ("+", "-"):
+            lt = self.paren(lt) if ll < ADD else lt
+            rt = self.paren(rt) if rl <= ADD or right[0] == "neg" else rt
+            return f"{lt} {op} {rt}", ADD
+        if op == "^":
+            if self.style == "latex":
+                lt = self.paren(lt) if ll <= POW else lt
+                return f"{lt}^{{{rt}}}", POW
+            lt = self.paren(lt) if ll <= POW else lt
+            rt = self.paren(rt) if rl <= POW else rt
+            sym = {"wolfram": "^", "matlab": ".^", "python": "**"}[self.style]
+            return f"{lt}{sym}{rt}", POW
+        if op == "mod":
+            if self.style == "latex":
+                lt = self.paren(lt) if ll < MUL else lt
+                rt = self.paren(rt) if rl <= MUL else rt
+                return f"{lt} \\bmod {rt}", MUL
+            name = {"wolfram": "Mod", "matlab": "mod", "python": self.np("mod")}[self.style]
+            return self.call_text(name, [self.expression(left, params), self.expression(right, params)]), ATOM
+        if op == "/" and self.style == "latex":
+            return f"\\frac{{{self.expression(left, params)}}}{{{self.expression(right, params)}}}", POW    # a power's base gets brackets
+        lt = self.paren(lt) if ll < MUL else lt
+        rt = self.paren(rt) if rl <= MUL or right[0] == "neg" else rt
+        if self.style == "latex":
+            sym = " " if implicit else " \\cdot "
+        else:
+            sym = {"wolfram": "*", "matlab": ".*" if op == "*" else "./", "python": op}[self.style]
+            if self.style == "wolfram":
+                sym = op
+        return f"{lt}{sym}{rt}", MUL
+
+    def postfix(self, op, child, params):
+        if op == "%":
+            return self.binary("/", child, ("num", "100", 10), params)
+        text, level = self.node(child, params)
+        if self.style in ("wolfram", "latex"):
+            text = self.paren(text) if level < POST else text
+            return f"{text}!", POST
+        name = "gamma" if self.style == "matlab" else "special.gamma"
+        if self.style == "python":
+            self.needs.add("special")
+        return self.call_text(name, [f"{self.expression(child, params)} + 1"]), ATOM
+
+    def call_text(self, name, args):
+        if self.style == "wolfram":
+            return f"{name}[{', '.join(args)}]"
+        if self.style == "latex":
+            return f"{name}\\left({', '.join(args)}\\right)"
+        return f"{name}({', '.join(args)})"
+
+    def call(self, name, args, params):
+        key = name.lower()
+        if key in self.engine.functions:
+            fn = self.engine.functions[key]
+            if self.inline:
+                return self.node(self.substitute(fn, args), params)
+            texts = [self.expression(a, params) for a in args]
+            shown = self.latex_name(fn.name) if self.style == "latex" else fn.name
+            return self.call_text(shown, texts), ATOM
+        table = {"wolfram": WOLFRAM_NAMES, "matlab": MATLAB_NAMES, "python": PYTHON_NAMES,
+                 "latex": LATEX_NAMES}[self.style]
+        if key not in table and not (self.style == "latex" and key in ("sqrt", "abs", "ceil", "floor")):
+            raise CalcError(f"Can't write {name}() in {FORMS[self.form]}")
+        if key == "round" and len(args) > 1 and self.style == "wolfram":
+            texts = [self.expression(a, params) for a in args]
+            return f"Round[{texts[0]}, 10^-({texts[1]})]", ATOM
+        if key == "round" and len(args) > 1 and self.style == "latex":
+            texts = [self.expression(a, params) for a in args]
+            return f"\\operatorname{{round}}\\left({texts[0]}, {texts[1]}\\right)", ATOM
+        if len(args) != 1 and key != "round":
+            raise CalcError(f"{name}() takes one value")
+        if self.style == "latex":
+            inner = self.expression(args[0], params)
+            if key == "sqrt":
+                return f"\\sqrt{{{inner}}}", ATOM
+            if key == "abs":
+                return f"\\left|{inner}\\right|", ATOM
+            if key == "ceil":
+                return f"\\left\\lceil {inner}\\right\\rceil", ATOM
+            if key == "floor":
+                return f"\\left\\lfloor {inner}\\right\\rfloor", ATOM
+        if self.style == "python":
+            self.needs.add("special" if table[key].startswith("special.") else "np")
+        if self.angle != "rad" and key in TRIG:
+            return self.trig(key, table[key], args[0], params), ATOM
+        if self.angle != "rad" and key in ARC:
+            return self.arc(key, table[key], args[0], params)
+        return self.call_text(table[key], [self.expression(a, params) for a in args]), ATOM
+
+    #==================================================================
+    #  BLOCK 5 — Angles : degrees and grads as the setting says
+    #==================================================================
+    def trig(self, key, name, arg, params):
+        inner, level = self.node(arg, params)
+        if self.style == "matlab" and self.angle == "deg":
+            return f"{key}d({inner})"
+        if self.style == "latex":
+            mark = "^{\\circ}" if self.angle == "deg" else "^{\\mathrm{g}}"
+            inner = self.paren(inner) if level < ATOM else inner
+            return f"{name}\\left({inner}{mark}\\right)"
+        turn = ANGLE_TURN[self.angle]
+        inner = self.paren(inner) if level < MUL else inner
+        if self.style == "wolfram":
+            scale = "Degree" if self.angle == "deg" else f"Pi/{turn}"
+            return f"{name}[{inner}*{scale}]"
+        if self.style == "python":
+            return f"{name}(np.radians({self.expression(arg, params)}))" if self.angle == "deg" \
+                else f"{name}({inner}*np.pi/{turn})"
+        return f"{name}({inner}*pi/{turn})"
+
+    def arc(self, key, name, arg, params):
+        inner = self.expression(arg, params)
+        if self.style == "matlab" and self.angle == "deg":
+            return f"{key}d({inner})", ATOM
+        if self.style == "latex":
+            return self.call_text(name, [inner]), ATOM
+        turn = ANGLE_TURN[self.angle]
+        if self.style == "wolfram":
+            scale = "/Degree" if self.angle == "deg" else f"*{turn}/Pi"
+            return f"{name}[{inner}]{scale}", MUL
+        if self.style == "python":
+            if self.angle == "deg":
+                return f"np.degrees({name}({inner}))", ATOM
+            return f"{name}({inner})*{turn}/np.pi", MUL
+        return f"{name}({inner})*{turn}/pi", MUL
+
+    #==================================================================
+    #  BLOCK 6 — Inlining : a function's body with its arguments in place
+    #==================================================================
+    def substitute(self, fn, args):
+        values = {p.lower(): a for p, a in zip(fn.params, args)}
+
+        def walk(node):
+            if isinstance(node, list):
+                return [walk(n) for n in node]
+            if not isinstance(node, tuple):
+                return node
+            if node[0] == "name" and node[1].lower() in values:
+                return values[node[1].lower()]
+            return tuple(walk(n) for n in node)
+        return walk(fn.body)

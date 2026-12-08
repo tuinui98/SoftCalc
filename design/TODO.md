@@ -807,10 +807,16 @@ ends 1:1, the drag insert line is visible enough on dark.
         `defs`, `graph`, `all` as .pcf text (owner: names OK); read back,
         Add to definitions adds (a name in both takes the code's, as a
         phone's Import), Graph equations added and drawn.
-  - [ ] One function to Wolfram / MATLAB (owner 2026-12-08: next round;
-        forms to pick: Wolfram Alpha, Mathematica, MATLAB, Octave,
-        Python/NumPy; a table of function names, "cannot convert" for
-        ones the other side lacks).
+  - [x] (built 2026-12-08, desktop) Other programs' forms
+        (export_forms.py): Wolfram Language, a Wolfram|Alpha link,
+        MATLAB / Octave, Python (NumPy), LaTeX (owner: as proposed, ก-จ).
+        A function, variable, expression or Graph equation, with the
+        definitions it uses first (the link puts values in); the angle
+        setting followed; "Can't write fv() in MATLAB" for what has no
+        counterpart. `:qr matlab f`; Copy as ▸ and QR code as ▸ in the
+        Input, Variables and Graph list menus; Form ▾ in the QR window.
+  - [ ] Later forms: Excel / Google Sheets, links to GeoGebra, Desmos,
+        Google (check first that each takes a formula in its link).
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a

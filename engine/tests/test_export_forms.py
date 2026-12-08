@@ -1,0 +1,128 @@
+"""tests/test_export_forms.py - Formulas written for other programs (export_forms.py, owner 2026-12-08)."""
+
+import math
+import types
+import urllib.parse
+
+import pytest
+
+from softcalc_engine import export_forms
+from softcalc_engine.engine import Engine
+from softcalc_engine.errors import CalcError
+
+
+def engine_with(*lines, angle="rad"):
+    engine = Engine()
+    engine.import_pcf("")
+    engine.settings.angle = angle
+    for line in lines:
+        assert engine.evaluate(line).kind != "error", line
+    return engine
+
+
+def run_python(code, name, *args):
+    """Runs the Python form with math standing in for NumPy and SciPy, and calls name."""
+    np = types.SimpleNamespace(sqrt=math.sqrt, abs=abs, exp=math.exp, log=math.log, log10=math.log10,
+                               sin=math.sin, cos=math.cos, tan=math.tan, arcsin=math.asin, arccos=math.acos,
+                               arctan=math.atan, sinh=math.sinh, cosh=math.cosh, tanh=math.tanh,
+                               arcsinh=math.asinh, arccosh=math.acosh, arctanh=math.atanh, ceil=math.ceil,
+                               floor=math.floor, mod=lambda a, b: a % b, radians=math.radians,
+                               degrees=math.degrees, pi=math.pi, e=math.e)
+    special = types.SimpleNamespace(gamma=math.gamma, erf=math.erf, erfc=math.erfc)
+    body = "\n".join(line for line in code.splitlines() if not line.startswith(("import ", "from ")))
+    scope = {"np": np, "special": special}
+    exec(body, scope)
+    return scope[name](*args)
+
+
+def test_function_with_what_it_uses():
+    engine = engine_with("a=5", "g(t)=a*t+1", "f(x)=x^2+sin(x)+g(x)/3")
+    assert export_forms.export(engine, "wolfram", "f") == (
+        "a = 5;\ng[t_] := a*t + 1\nf[x_] := x^2 + Sin[x] + g[x]/3")
+    assert export_forms.export(engine, "matlab", "f") == (
+        "a = 5;\ng = @(t) a.*t + 1;\nf = @(x) x.^2 + sin(x) + g(x)./3;")
+    assert export_forms.export(engine, "latex", "f").endswith(
+        "f\\left(x\\right) = x^{2} + \\sin\\left(x\\right) + \\frac{g\\left(x\\right)}{3}")
+
+
+def test_wolfram_alpha_link_puts_values_and_bodies_in():
+    engine = engine_with("a=-5", "g(t)=a*t+1", "f(x)=x^2+g(x)/3")
+    link = export_forms.export(engine, "wa", "f")
+    assert link.startswith(export_forms.WA_URL)
+    assert urllib.parse.unquote_plus(link[len(export_forms.WA_URL):]) == "x^2 + ((-5)*x + 1)/3"
+
+
+@pytest.mark.parametrize("body", ["x^2+sin(x)-3x", "sqrt(abs(x))*exp(-x)/ln(x+2)", "2^-x+log10(x)",
+                                  "(x+1)!+5%", "x mod 0.3 + cosh(x)", "-x^2+atan(x)*gamma(x+1)",
+                                  "erf(x)+floor(10x)+ceil(x)"])
+def test_python_form_gives_the_same_value(body):
+    engine = engine_with(f"f(x)={body}")
+    code = export_forms.export(engine, "python", "f")
+    expected = float(engine.evaluate("f(0.7)").value)
+    assert run_python(code, "f", 0.7) == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize("angle", ["deg", "grad"])
+def test_angles_follow_the_setting(angle):
+    engine = engine_with("f(x)=sin(x)+acos(x/100)", angle=angle)
+    code = export_forms.export(engine, "python", "f")
+    expected = float(engine.evaluate("f(30)").value)
+    assert run_python(code, "f", 30) == pytest.approx(expected, rel=1e-12)
+    if angle == "deg":
+        assert export_forms.export(engine, "matlab", "f") == "f = @(x) sind(x) + acosd(x./100);"
+        assert export_forms.export(engine, "wolfram", "f") == "f[x_] := Sin[x*Degree] + ArcCos[x/100]/Degree"
+
+
+def test_equations():
+    engine = engine_with()
+    assert export_forms.export(engine, "wolfram", "x^2+y^2=4") == (
+        "ContourPlot[x^2 + y^2 == 4, {x, -10, 10}, {y, -10, 10}]")
+    assert export_forms.export(engine, "matlab", "x^2+y^2=4+x") == "fimplicit(@(x, y) x.^2 + y.^2 - (4 + x))"
+    assert export_forms.export(engine, "matlab", "y=2^-x") == "fplot(@(x) 2.^(-x))"
+    assert export_forms.export(engine, "wolfram", "x^2", graph=True) == "Plot[x^2, {x, -10, 10}]"
+    assert "plt.contour(x, y, x**2 + y**2 - 4, [0])" in export_forms.export(engine, "python", "x^2+y^2=4")
+
+
+def test_definition_lines_and_variables():
+    engine = engine_with("a=2.5")
+    assert export_forms.export(engine, "python", "a") == "a = 2.5"
+    assert export_forms.export(engine, "matlab", "h(x,y)=a*x+y") == "a = 2.5;\nh = @(x, y) a.*x + y;"
+    assert export_forms.export(engine, "wolfram", "b=a*2") == "a = 2.5;\nb = a*2;"
+    assert export_forms.export(engine, "wolfram", "1.5e20*pi") == "1.5*^20*Pi"
+    assert export_forms.export(engine, "latex", "1.5e20*pi") == "1.5 \\times 10^{20} \\cdot \\pi"
+
+
+@pytest.mark.parametrize("form, text, message", [
+    ("matlab", "fv(1, 2, 3)", "Can't write fv() in MATLAB"),
+    ("wolfram", "z+1", "Unknown name 'z'"),
+    ("python", "nosuch", "Unknown name 'nosuch'"),
+    ("latex", "1 [ft->in]", "Can't write a unit conversion in LaTeX"),
+    ("excel", "1", "Unknown form 'excel'"),
+])
+def test_refused(form, text, message):
+    with pytest.raises(CalcError, match=message.replace("(", r"\(").replace(")", r"\)").replace("[", r"\[")):
+        export_forms.export(engine_with(), form, text)
+
+
+def test_qr_lines():
+    engine = engine_with("f(x)=x^2+1")
+    reply = engine.evaluate(":qr matlab f")
+    assert reply.qr == {"text": "f = @(x) x.^2 + 1;"}
+    assert reply.text == "QR code in MATLAB, 18 bytes"
+    assert engine.evaluate(':qr "matlab"').qr == {"text": "matlab"}
+    assert engine.evaluate(":qr python").text == "ERROR:Type a name or a formula after :qr python"
+
+
+def test_server_operation():
+    from softcalc_engine.server import Dispatcher
+    d = Dispatcher()
+    d.handle({"op": "eval", "input": "f(x)=x^2"})
+    assert d.handle({"op": "export_form", "form": "wolfram", "text": "f"})["text"] == "f[x_] := x^2"
+    assert d.handle({"op": "export_form", "form": "matlab", "text": "x^3", "graph": True})["text"] == "fplot(@(x) x.^3)"
+    reply = d.handle({"op": "export_form", "form": "matlab", "text": "fv(1,2,3)"})
+    assert reply["ok"] is False and reply["error"] == "Can't write fv() in MATLAB"
+
+
+def test_equation_needs_an_axis():
+    with pytest.raises(CalcError, match="An equation needs x or y"):
+        export_forms.export(engine_with(), "matlab", "2*(5+1) = 12")

@@ -143,6 +143,7 @@ internal sealed partial class MainForm : Form
 		QrWindow.Send = text => OpenQr().ShowText(text);
 		QrWindow.ToInput = PutInInput;
 		QrWindow.AddDefinitions = AddDefinitionsAsync;
+		QrWindow.Export = _session.ExportFormAsync;
 		_history.ClearClicked += async (_, _) => await ClearHistoryAsync();
 		_input.KeyDown += OnInputKeyDown;
 		_input.TextChanged += (_, _) =>
@@ -1209,6 +1210,7 @@ internal sealed partial class MainForm : Form
 			undo, new ToolStripSeparator(), cut, copy, paste, delete, new ToolStripSeparator(),
 			selectAll, clear, new ToolStripSeparator(), qr,
 		});
+		menu.Items.AddRange(QrWindow.FormItems(() => _input.SelectionLength > 0 ? _input.SelectedText : _input.Text));
 		menu.Opening += (_, _) =>
 		{
 			bool editable = !_input.ReadOnly;

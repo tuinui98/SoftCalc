@@ -210,7 +210,11 @@ Help 01, 14, 17.
 Tests: UI `dotnet test` 489 passed; web 140.
 
 Since 1.15.1, not released yet: the Timers window's stopwatch clock
-no longer flickers (drawn off screen). QR codes, desktop (owner
+no longer flickers (drawn off screen). Other programs' forms (owner
+2026-12-08, export_forms.py, `export_form` op): Wolfram Language, a
+Wolfram|Alpha link, MATLAB / Octave, Python (NumPy), LaTeX; `:qr matlab
+f`, Copy as ▸ / QR code as ▸ (Input, Variables, Graph list), Form ▾ in
+the QR window. QR codes, desktop (owner
 2026-12-03; web later): `:qr text` with `$n` / `#n` filled in by the
 engine (qr.py; the engine keeps each result's line, `lines`, and
 restore_results takes `inputs`), `:qr` alone the clipboard; the QR Code

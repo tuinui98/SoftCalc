@@ -35,6 +35,7 @@ from . import commands
 from . import number_formats
 from . import timers
 from . import qr
+from . import export_forms
 from . import currency
 from . import fastplot
 
@@ -270,7 +271,8 @@ class Engine:
             return self.timer_command(text)
         if qr.is_qr(text):
             try:
-                action, said = qr.parse(text, self.result_text, self.line_text, self.export_pcf)
+                action, said = qr.parse(text, self.result_text, self.line_text, self.export_pcf,
+                                        lambda form, formula: export_forms.export(self, form, formula))
             except CalcError as exc:
                 return EvalResult("error", text, f"ERROR:{exc}", text)
             return EvalResult("definition", text, said, text, qr=action)
