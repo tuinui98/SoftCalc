@@ -137,3 +137,18 @@ def test_server_operation():
 def test_equation_needs_an_axis():
     with pytest.raises(CalcError, match="An equation needs x or y"):
         export_forms.export(engine_with(), "matlab", "2*(5+1) = 12")
+
+
+def test_matrices():
+    """Owner 2026-12-08: inv([[pi,25,i],...]) was refused; NumPy output checked by hand against SoftCalc."""
+    engine = engine_with("m=[[1,2],[3,4]]", "v=[1,2]")
+    owner = "inv([[pi,25,i],[3,-i,2*pi],[7*e,sqrt(i),74]])"
+    link = export_forms.export(engine, "wa", owner)
+    assert urllib.parse.unquote_plus(link[len(export_forms.WA_URL):]) == (
+        "inv({{pi, 25, i}, {3, -i, 2*pi}, {7*e, sqrt(i), 74}})")
+    assert export_forms.export(engine, "wolfram", "m*m+2*m") == "m = {{1, 2}, {3, 4}};\nm.m + 2*m"
+    assert export_forms.export(engine, "matlab", "m^-1*v") == "m = [1, 2; 3, 4];\nv = [1, 2];\ninv(m) * v.'"
+    assert export_forms.export(engine, "python", "m^3").endswith("np.linalg.matrix_power(m, 3)")
+    assert export_forms.export(engine, "python", "det(transpose(m))").endswith("np.linalg.det(np.transpose(m))")
+    assert export_forms.export(engine, "latex", "transpose(m)^-1").endswith(r"\left(m^{\mathsf{T}}\right)^{-1}")
+    assert export_forms.export(engine, "matlab", "sin(v)+v*3") == "v = [1, 2];\nsin(v) + v.*3"

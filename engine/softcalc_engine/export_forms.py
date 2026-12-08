@@ -30,6 +30,7 @@ import mpmath
 
 from .errors import CalcError
 from .functions import Functions
+from .matrix import Matrix
 from .parser import parse, parse_line
 
 FORMS = {"wolfram": "Wolfram Language", "wa": "Wolfram|Alpha", "matlab": "MATLAB", "python": "Python",
@@ -71,7 +72,20 @@ LATEX_NAMES = {"exp": "\\exp", "ln": "\\ln", "log10": "\\log_{10}", "sin": "\\si
                "cosh": "\\cosh", "tanh": "\\tanh", "asinh": "\\operatorname{arsinh}",
                "acosh": "\\operatorname{arcosh}", "atanh": "\\operatorname{artanh}", "gamma": "\\Gamma",
                "erf": "\\operatorname{erf}", "erfc": "\\operatorname{erfc}", "round": "\\operatorname{round}"}
-WOLFRAM_RESERVED = {"c", "d", "e", "i", "k", "n", "o"}    # one-letter names Wolfram keeps
+# Matrix functions (owner 2026-12-08); latex inv and transpose are marks, not names
+MATRIX_NAMES = {
+    "wolfram": {"inv": "Inverse", "det": "Det", "transpose": "Transpose", "trace": "Tr", "rank": "MatrixRank",
+                "eig": "Eigenvalues"},
+    "wa": {"inv": "inv", "det": "det", "transpose": "transpose", "trace": "trace", "rank": "rank",
+           "eig": "eigenvalues"},
+    "matlab": {"inv": "inv", "det": "det", "transpose": "transpose", "trace": "trace", "rank": "rank",
+               "eig": "eig"},
+    "python": {"inv": "np.linalg.inv", "det": "np.linalg.det", "transpose": "np.transpose", "trace": "np.trace",
+               "rank": "np.linalg.matrix_rank", "eig": "np.linalg.eigvals"},
+    "latex": {"inv": "", "det": "\\det", "transpose": "", "trace": "\\operatorname{tr}",
+              "rank": "\\operatorname{rank}", "eig": "\\operatorname{eig}"},
+}
+WOLFRAM_RESERVED ={"c", "d", "e", "i", "k", "n", "o"}    # one-letter names Wolfram keeps
 
 
 def is_form(word):
@@ -300,6 +314,9 @@ class Writer:
 
     def value_text(self, value, name):
         """A variable's value as a literal of the form."""
+        if isinstance(value, Matrix):
+            rows = [[self.value_text(cell, name) for cell in row] for row in value.rows]
+            return self.grid_text(rows, not value.flat)
         if isinstance(value, mpmath.mpc) and value.imag != 0:
             real = self.number_text(value.real)
             imag = self.number_text(abs(value.imag))
@@ -366,7 +383,11 @@ class Writer:
             return self.binary(node[1], node[2], node[3], params)
         if kind == "call":
             return self.call(node[1], node[2], params)
-        what = {"ref": "$n", "date": "a date", "duration": "a duration", "str": "a text", "list": "a list",
+        if kind == "list":
+            grid = self.is_grid(node)
+            rows = [item[1] for item in node[1]] if grid else [node[1]]
+            return self.grid_text([[self.expression(c, params) for c in row] for row in rows], grid), ATOM
+        what = {"ref": "$n", "date": "a date", "duration": "a duration", "str": "a text",
                 "conv": "a unit conversion", "fmt": "a format tag", "rnw": "a roman or word number"}
         raise CalcError(f"Can't write {what.get(kind, kind)} in {FORMS[self.form]}")
 
@@ -386,6 +407,8 @@ class Writer:
         if self.inline and key in self.engine.variables:
             display, value = self.engine.variables[key]
             text = self.value_text(value, display)
+            if isinstance(value, Matrix):
+                return text
             return self.paren(text) if text.startswith("-") or " " in text else text
         if key in self.engine.variables:
             return self.latex_name(self.engine.variables[key][0]) if self.style == "latex" else self.engine.variables[key][0]
@@ -398,6 +421,14 @@ class Writer:
     def binary(self, op, left, right, params, implicit=False):
         lt, ll = self.node(left, params)
         rt, rl = self.node(right, params)
+        if op == "*" and self.shape(left, params) and self.shape(right, params):
+            if self.style == "matlab" and self.shape(right, params) == "list":
+                rt, rl = (rt if rl == ATOM else self.paren(rt)) + ".'", ATOM    # a list on the right is a column
+            return self.matrix_product(lt, ll, rt, rl, right), MUL
+        if op == "^" and self.shape(left, params) == "matrix":
+            if right == ("neg", ("num", "1", 10)):
+                return self.matrix_call("inv", "inv", [left], params)
+            return self.matrix_power(lt, ll, rt, rl)
         if op in ("+", "-"):
             lt = self.paren(lt) if ll < ADD else lt
             rt = self.paren(rt) if rl <= ADD or right[0] == "neg" else rt
@@ -457,6 +488,8 @@ class Writer:
             texts = [self.expression(a, params) for a in args]
             shown = self.latex_name(fn.name) if self.style == "latex" else fn.name
             return self.call_text(shown, texts), ATOM
+        if key in MATRIX_NAMES[self.style]:
+            return self.matrix_call(key, name, args, params)
         table = {"wolfram": WOLFRAM_NAMES, "wa": WA_NAMES, "matlab": MATLAB_NAMES, "python": PYTHON_NAMES,
                  "latex": LATEX_NAMES}[self.style]
         if key not in table and not (self.style == "latex" and key in ("sqrt", "abs", "ceil", "floor")):
@@ -525,7 +558,94 @@ class Writer:
         return f"{name}({inner})*{turn}/pi", MUL
 
     #==================================================================
-    #  BLOCK 6 — Inlining : a function's body with its arguments in place
+    #  BLOCK 6 — Matrices : lists, products, powers, matrix functions
+    #==================================================================
+    @staticmethod
+    def is_grid(node):
+        return all(isinstance(item, tuple) and item[0] == "list" for item in node[1])
+
+    def grid_text(self, rows, grid):
+        """A list (one row) or a matrix, as the form writes one."""
+        if self.style in ("wolfram", "wa"):
+            lines = ["{" + ", ".join(row) + "}" for row in rows]
+            return "{" + ", ".join(lines) + "}" if grid else lines[0]
+        if self.style == "matlab":
+            return "[" + "; ".join(", ".join(row) for row in rows) + "]"
+        if self.style == "python":
+            self.needs.add("np")
+            lines = ["[" + ", ".join(row) + "]" for row in rows]
+            return "np.array(" + ("[" + ", ".join(lines) + "]" if grid else lines[0]) + ")"
+        return "\\begin{pmatrix} " + " \\\\ ".join(" & ".join(row) for row in rows) + " \\end{pmatrix}"
+
+    def shape(self, node, params):
+        """'matrix', 'list' or None (a number, or cannot tell): what a tree gives."""
+        kind = node[0]
+        if kind == "list":
+            return "matrix" if self.is_grid(node) else "list"
+        if kind == "name":
+            key = node[1].lower()
+            if key in params or key not in self.engine.variables:
+                return None
+            value = self.engine.variables[key][1]
+            if isinstance(value, Matrix):
+                return "list" if value.flat else "matrix"
+            return None
+        if kind in ("neg", "pos"):
+            return self.shape(node[1], params)
+        if kind == "post":
+            return self.shape(node[2], params)
+        if kind in ("bin", "mul"):
+            op, left, right = (node[1], node[2], node[3]) if kind == "bin" else ("*", node[1], node[2])
+            sl, sr = self.shape(left, params), self.shape(right, params)
+            if op == "^":
+                return sl
+            return "matrix" if "matrix" in (sl, sr) else sl or sr
+        if kind == "call":
+            key, args = node[1].lower(), node[2]
+            if key in self.engine.functions:
+                fn = self.engine.functions[key]
+                return self.shape(self.substitute(fn, args), params)
+            if key in ("inv", "transpose"):
+                return "matrix"
+            if key == "eig":
+                return "list"
+            if key in MATRIX_NAMES["wolfram"] or len(args) != 1:
+                return None
+            return self.shape(args[0], params)
+        return None
+
+    def matrix_product(self, lt, ll, rt, rl, right):
+        lt = self.paren(lt) if ll < MUL else lt
+        rt = self.paren(rt) if rl <= MUL or right[0] == "neg" else rt
+        sym = {"wolfram": ".", "wa": ".", "matlab": " * ", "python": " @ ", "latex": " "}[self.style]
+        return f"{lt}{sym}{rt}"
+
+    def matrix_power(self, lt, ll, rt, rl):
+        if self.style in ("wolfram", "wa"):
+            return f"MatrixPower[{lt}, {rt}]", ATOM
+        if self.style == "python":
+            return f"np.linalg.matrix_power({lt}, {rt})", ATOM
+        lt = self.paren(lt) if ll <= POW else lt
+        if self.style == "latex":
+            return f"{lt}^{{{rt}}}", POW
+        rt = self.paren(rt) if rl <= POW else rt
+        return f"{lt}^{rt}", POW
+
+    def matrix_call(self, key, name, args, params):
+        if len(args) != 1:
+            raise CalcError(f"{name}() takes one value")
+        inner, level = self.node(args[0], params)
+        written = MATRIX_NAMES[self.style][key]
+        if self.style == "latex" and key in ("inv", "transpose"):
+            inner = self.paren(inner) if level < ATOM else inner
+            mark = "-1" if key == "inv" else "\\mathsf{T}"
+            return f"{inner}^{{{mark}}}", POW
+        if self.style == "python":
+            self.needs.add("np")
+        return self.call_text(written, [inner]), ATOM
+
+    #==================================================================
+    #  BLOCK 7 — Inlining : a function's body with its arguments in place
     #==================================================================
     def substitute(self, fn, args):
         values = {p.lower(): a for p, a in zip(fn.params, args)}

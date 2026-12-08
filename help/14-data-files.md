@@ -118,6 +118,12 @@ A QR code carries a text to a phone: its camera reads it.
   the link, and so on. A function another program does not have, such
   as `fv`, is refused: `Can't write fv() in MATLAB`. Wolfram and NumPy
   round a half to even, SoftCalc away from zero.
+  Lists and matrices go too, with `inv`, `det`, `transpose`, `trace`,
+  `rank` and `eig`: `inv([[1,2],[3,4]])` is
+  `Inverse[{{1, 2}, {3, 4}}]`, `inv([1, 2; 3, 4])` and so on, and a
+  matrix times a matrix is `m.m`, `m * m` or `m @ m`. Inside a
+  function of yours a matrix passed in is not known as one, so there
+  `*` is written cell by cell.
 
   | form | `f(x)=x^2+sin(x)` |
   |---|---|
