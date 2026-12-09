@@ -15,6 +15,14 @@
 // info line says what the text holds (Logic/QrReader.cs Kind); a link gets
 // Open link (never opened by itself), a network Copy password. To Input
 // puts a one-line text in the main window's Input, not worked out.
+//
+// Layout (owner 2026-12-09): an Input group (a History line from a list, its
+// expression and result or its result only; Wi-Fi, PromptPay, Open file,
+// Clipboard: paste, or Windows' clipboard history) and an Output group (To
+// Input, Copy image, Save as image, Convert to, Open link / Copy password,
+// Add to definitions) on top; the code, with a column kept for mask and
+// penalty settings; the info line, the bytes bar and the text below. No
+// Close button: Esc or the title bar.
 
 using System.Diagnostics;
 using SoftCalc.Engine;
@@ -38,8 +46,9 @@ internal sealed class QrWindow : Form
 	private readonly BytesBar _bar = new() { Dock = DockStyle.Bottom, Height = 8 };
 	private readonly System.Windows.Forms.Timer _typed = new() { Interval = 200 };    // redraw after typing stops
 	private readonly Label _info = new() { Dock = DockStyle.Bottom, Height = 36, TextAlign = ContentAlignment.MiddleLeft };
-	private readonly Button _older = new() { Text = "◀", Width = 32 };
-	private readonly Button _newer = new() { Text = "▶", Width = 32 };
+	// owner 2026-12-09: History and Result became a list of History lines and what of a line to send
+	private readonly ComboBox _lines = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, MaxDropDownItems = 20 };
+	private readonly ComboBox _part = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Items = { "Line = result", "Result" } };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
 	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
 	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
@@ -51,7 +60,6 @@ internal sealed class QrWindow : Form
 	private bool _setting;    // the text set by the window, not typed
 	private string? _error;    // why there is no code
 	private HistoryEntry? _entry;    // the History line shown, or null for a text
-	private bool _whole;    // the History line's expression and result, or its result only
 
 	public QrWindow(Func<IReadOnlyList<HistoryEntry>> results)
 	{
@@ -60,18 +68,43 @@ internal sealed class QrWindow : Form
 		ShowInTaskbar = false;
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
-		ClientSize = new Size(380, 480);
-		MinimumSize = new Size(300, 360);
-		var history = new Button { Text = "&History", AutoSize = true };
-		var result = new Button { Text = "&Result", AutoSize = true };
-		var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
+		ClientSize = new Size(640, 600);
+		MinimumSize = new Size(560, 520);
+		KeyPreview = true;
+		KeyDown += (_, e) =>
+		{
+			if (e.KeyCode == Keys.Escape && !_lines.DroppedDown && !_part.DroppedDown)
+			{
+				Close();
+			}
+		};
+		_part.SelectedIndex = 1;
+		//==================================================================
+		//  BLOCK 1 — Input : History lines, Wi-Fi, PromptPay, file, clipboard
+		//==================================================================
 		var wifi = new Button { Text = "&Wi-Fi...", AutoSize = true };
 		var promptPay = new Button { Text = "Prompt&Pay...", AutoSize = true };
-		history.Click += (_, _) => ShowEntry(_entry ?? Results().LastOrDefault(), whole: true);
-		result.Click += (_, _) => ShowEntry(_entry ?? Results().LastOrDefault(), whole: false);
-		_older.Click += (_, _) => Step(-1);
-		_newer.Click += (_, _) => Step(+1);
-		_save.Click += (_, _) => SaveImage();
+		var openFile = new Button { Text = "&Open file...", AutoSize = true };
+		var clip = new Button { Text = "&Clipboard ▾", AutoSize = true };
+		var clipMenu = new ContextMenuStrip();
+		clipMenu.Items.Add("&Paste: a text, or a picture to read", null, (_, _) => PasteClipboard());
+		clipMenu.Items.Add("Clipboard &history... (Win+V)", null, (_, _) => ClipboardHistory());
+		clip.Click += (_, _) => clipMenu.Show(clip, new Point(0, clip.Height));
+		_lines.DropDown += (_, _) => FillLines();
+		_lines.SelectedIndexChanged += (_, _) =>
+		{
+			if (!_setting && _lines.SelectedItem is LineItem item)
+			{
+				ShowEntry(item.Entry, _part.SelectedIndex == 0);
+			}
+		};
+		_part.SelectedIndexChanged += (_, _) =>
+		{
+			if (!_setting && _entry != null)
+			{
+				ShowEntry(_entry, _part.SelectedIndex == 0);
+			}
+		};
 		promptPay.Click += (_, _) =>
 		{
 			if (PromptPayDialog.Ask(this, Amount()) is { } code)
@@ -79,7 +112,6 @@ internal sealed class QrWindow : Form
 				ShowText(code);
 			}
 		};
-		_copy.Click += (_, _) => CopyImage();
 		wifi.Click += (_, _) =>
 		{
 			if (WifiDialog.Ask(this) is { } network)
@@ -87,33 +119,18 @@ internal sealed class QrWindow : Form
 				ShowText(network);
 			}
 		};
-		_text.TextChanged += (_, _) =>
-		{
-			if (_setting)
-			{
-				return;
-			}
-			_entry = null;    // typed: no longer a History line
-			_readFrom = null;
-			_found.Visible = false;
-			_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(_text.Text);
-			_typed.Stop();
-			_typed.Start();
-		};
-		_typed.Tick += (_, _) =>
-		{
-			_typed.Stop();
-			Draw(_text.Text.ReplaceLineEndings("\n"), keepText: true);
-		};
-		FormClosed += (_, _) => _typed.Dispose();
-		close.Click += (_, _) => Close();
-		var read = new Button { Text = "Rea&d ▾", AutoSize = true };
-		var readMenu = new ContextMenuStrip();
-		readMenu.Items.Add("From the &clipboard", null, (_, _) => ReadClipboard());
-		readMenu.Items.Add("From a &picture file...", null, (_, _) => ReadFile());
-		read.Click += (_, _) => readMenu.Show(read, new Point(0, read.Height));
+		openFile.Click += (_, _) => ReadFile();
+		var linesRow = Row(new Label { Text = "&History:", AutoSize = true, Anchor = AnchorStyles.Left }, _lines, _part);
+		var input = Group("Input", linesRow, Row(wifi, promptPay, openFile, clip));
+		// end BLOCK 1
+
+		//==================================================================
+		//  BLOCK 2 — Output : the code to Input, as a picture, for other programs
+		//==================================================================
+		_save.Click += (_, _) => SaveImage();
+		_copy.Click += (_, _) => CopyImage();
 		// the text written for another program, in place (owner 2026-12-08)
-		var form = new Button { Text = "&Form ▾", AutoSize = true };
+		var form = new Button { Text = "Con&vert to ▾", AutoSize = true };
 		var formMenu = new ContextMenuStrip();
 		foreach (var (key, label) in Forms)
 		{
@@ -149,6 +166,32 @@ internal sealed class QrWindow : Form
 				}
 			}
 		};
+		var output = Group("Output", Row(_toInput, _copy, _save), Row(form, _act, _addDefs));
+		// end BLOCK 2
+
+		//==================================================================
+		//  BLOCK 3 — Text : typed, pasted, read from a picture
+		//==================================================================
+		_text.TextChanged += (_, _) =>
+		{
+			if (_setting)
+			{
+				return;
+			}
+			_entry = null;    // typed: no longer a History line
+			_readFrom = null;
+			_found.Visible = false;
+			SelectLine(null);
+			_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(_text.Text);
+			_typed.Stop();
+			_typed.Start();
+		};
+		_typed.Tick += (_, _) =>
+		{
+			_typed.Stop();
+			Draw(_text.Text.ReplaceLineEndings("\n"), keepText: true);
+		};
+		FormClosed += (_, _) => _typed.Dispose();
 		_found.SelectedIndexChanged += (_, _) =>
 		{
 			if (!_setting && _found.SelectedItem is FoundItem item)
@@ -169,28 +212,43 @@ internal sealed class QrWindow : Form
 		DragEnter += (_, e) => e.Effect = e.Data != null && (e.Data.GetDataPresent(DataFormats.FileDrop)
 			|| e.Data.GetDataPresent(DataFormats.Bitmap)) ? DragDropEffects.Copy : DragDropEffects.None;
 		DragDrop += (_, e) => ReadDropped(e.Data);
-		new ToolTip().SetToolTip(read, "Read the QR codes in a picture: a screen clip (Win+Shift+S) on the clipboard, or a file;"
-			+ " a picture dropped here too");
-		new ToolTip().SetToolTip(_toInput, "Put the text in the main window's Input (one line)");
-		new ToolTip().SetToolTip(history, "A History line: its expression and result");
-		new ToolTip().SetToolTip(result, "A History line's result");
-		new ToolTip().SetToolTip(_older, "The result before");
-		new ToolTip().SetToolTip(_newer, "The result after");
-		new ToolTip().SetToolTip(wifi, "A code that joins a phone to a Wi-Fi network");
-		new ToolTip().SetToolTip(promptPay, "A code to receive money by PromptPay; the amount from the result shown");
-		new ToolTip().SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
-		new ToolTip().SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
-		var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, WrapContents = true, Padding = new Padding(4) };
-		buttons.Controls.AddRange(new Control[] { history, result, _older, _newer, wifi, promptPay, read, form, _act, _toInput, _addDefs, _copy, _save, close });
-		Controls.Add(_view);
-		Controls.Add(_found);
+		// end BLOCK 3
+
+		//==================================================================
+		//  BLOCK 4 — Layout : groups on top, the code and a settings column, the text below
+		//==================================================================
+		var tips = new ToolTip();
+		tips.SetToolTip(_lines, "A History line; the list below picks its expression and result, or the result only");
+		tips.SetToolTip(clip, "Paste the clipboard's text, or read the QR codes in its picture (a screen clip, Win+Shift+S);"
+			+ " or pick from Windows' clipboard history");
+		tips.SetToolTip(openFile, "Read the QR codes in a picture file; a picture dropped here is read too");
+		tips.SetToolTip(form, "Write the text for another program: Wolfram, MATLAB, Python, LaTeX");
+		tips.SetToolTip(_toInput, "Put the text in the main window's Input (one line)");
+		tips.SetToolTip(wifi, "A code that joins a phone to a Wi-Fi network");
+		tips.SetToolTip(promptPay, "A code to receive money by PromptPay; the amount from the result shown");
+		tips.SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
+		tips.SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
+		var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(4, 4, 4, 0) };
+		top.Controls.AddRange(new Control[] { input, output });
+		// kept for the mask and penalty settings (owner 2026-12-09, TODO)
+		var settings = new GroupBox { Text = "Code", Dock = DockStyle.Right, Width = 170, Padding = new Padding(8) };
+		settings.Controls.Add(new Label
+		{
+			Text = "Mask and penalty settings: later.", Dock = DockStyle.Top, AutoSize = false, Height = 40,
+			ForeColor = SystemColors.GrayText,
+		});
+		var middle = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4) };
+		middle.Controls.Add(_view);
+		middle.Controls.Add(_found);
+		middle.Controls.Add(settings);
+		Controls.Add(middle);
+		Controls.Add(top);
 		Controls.Add(_info);
 		Controls.Add(_bar);
 		Controls.Add(_text);
-		Controls.Add(buttons);
-		CancelButton = close;
 		_view.Resize += (_, _) => ShowInfo();
 		WindowMemory.Remember(this, "qr");    // owner 2026-12-03: its size and place kept
+		// end BLOCK 4
 	}
 
 	/// <summary>Opens the window with a text: set by the main window (one a process).</summary>
@@ -305,9 +363,14 @@ internal sealed class QrWindow : Form
 	/// <summary>A History line as the whole line gives it: the line as typed, then its result.</summary>
 	public static string LineOf(HistoryEntry entry) => entry.Input.StartsWith(':') ? entry.DisplayInput : entry.Input;
 
+	internal string TextShown => _text.Text;
+
+	internal string? LinePicked => (_lines.SelectedItem as LineItem)?.ToString();
+
 	public void ShowText(string text)
 	{
 		_entry = null;
+		SelectLine(null);
 		_readFrom = null;
 		_found.Visible = false;
 		Draw(text);
@@ -323,22 +386,104 @@ internal sealed class QrWindow : Form
 			return;
 		}
 		_entry = entry;
-		_whole = whole;
+		_setting = true;
+		_part.SelectedIndex = whole ? 0 : 1;
+		_setting = false;
+		SelectLine(entry);
 		Draw(whole ? $"{LineOf(entry)} = {entry.Text}" : entry.Text);
 	}
 
 	private List<HistoryEntry> Results() => _results().Where(e => e.Kind == "result").ToList();
 
-	private void Step(int by)
+	// The History lines, newest first; the one shown stays picked
+	private void FillLines()
 	{
-		var list = Results();
-		int at = _entry != null ? list.IndexOf(_entry) : list.Count;
-		int to = Math.Clamp(at + by, 0, list.Count - 1);
-		if (list.Count > 0)
+		_setting = true;
+		_lines.BeginUpdate();
+		_lines.Items.Clear();
+		foreach (var entry in Enumerable.Reverse(Results()))
 		{
-			ShowEntry(list[to], _whole);
+			_lines.Items.Add(new LineItem(entry));
+		}
+		_lines.EndUpdate();
+		_setting = false;
+		SelectLine(_entry);
+	}
+
+	private void SelectLine(HistoryEntry? entry)
+	{
+		_setting = true;
+		if (entry != null && !_lines.Items.Cast<LineItem>().Any(item => item.Entry == entry))
+		{
+			_lines.Items.Insert(0, new LineItem(entry));
+		}
+		_lines.SelectedItem = _lines.Items.Cast<LineItem>().FirstOrDefault(item => item.Entry == entry);
+		if (entry == null)
+		{
+			_lines.SelectedIndex = -1;
+		}
+		_setting = false;
+	}
+
+	private sealed class LineItem(HistoryEntry entry)
+	{
+		public HistoryEntry Entry { get; } = entry;
+
+		public override string ToString()
+		{
+			string text = $"{LineOf(Entry)} = {Entry.Text}".ReplaceLineEndings(" ");
+			return text.Length > 90 ? text[..89] + "…" : text;
 		}
 	}
+
+	private static FlowLayoutPanel Row(params Control[] controls)
+	{
+		var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+		row.Controls.AddRange(controls);
+		return row;
+	}
+
+	private static GroupBox Group(string title, params Control[] rows)
+	{
+		var stack = new FlowLayoutPanel
+		{
+			Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+		};
+		stack.Controls.AddRange(rows);
+		var group = new GroupBox { Text = title, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 4, 6, 4) };
+		group.Controls.Add(stack);
+		return group;
+	}
+
+	// The clipboard's text as a code, or the QR codes in its picture
+	private void PasteClipboard()
+	{
+		if (Clipboard.ContainsText() && Clipboard.GetText() is { Length: > 0 } text)
+		{
+			ShowText(text);
+		}
+		else
+		{
+			ReadClipboard();
+		}
+	}
+
+	// Windows' clipboard history (Win+V) over the text box, all of it picked: a text picked replaces it, a
+	// picture comes as Ctrl+V and is read (owner 2026-12-09)
+	private void ClipboardHistory()
+	{
+		_text.Focus();
+		_text.SelectAll();
+		const byte win = 0x5B, v = 0x56;
+		const uint up = 0x0002;
+		KeyEvent(win, 0, 0, UIntPtr.Zero);
+		KeyEvent(v, 0, 0, UIntPtr.Zero);
+		KeyEvent(v, 0, up, UIntPtr.Zero);
+		KeyEvent(win, 0, up, UIntPtr.Zero);
+	}
+
+	[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "keybd_event")]
+	private static extern void KeyEvent(byte key, byte scan, uint flags, UIntPtr extra);
 
 	private void Draw(string text, bool keepText = false)
 	{
@@ -365,10 +510,6 @@ internal sealed class QrWindow : Form
 		_addDefs.Visible = Definitions(text) != null;
 		ShowInfo();
 		_save.Enabled = _copy.Enabled = code != null;
-		var list = Results();
-		int at = _entry != null ? list.IndexOf(_entry) : list.Count;
-		_older.Enabled = at > 0 && list.Count > 0;
-		_newer.Enabled = at >= 0 && at < list.Count - 1;
 	}
 
 	// The size, and a word when the modules are too small on screen for a camera (owner 2026-12-03: a tablet

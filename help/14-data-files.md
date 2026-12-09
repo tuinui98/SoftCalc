@@ -139,7 +139,7 @@ A QR code carries a text to a phone: its camera reads it.
   `fplot(@(x) 2.^(-x))`, `x^2+y^2=4` with `ContourPlot` or `fimplicit`.
 - Right-click **Copy as** and **QR code as** in Input, Variables and
   the Graph window's list write the same forms, to paste or as a code;
-  **Form ▾** in the QR Code window rewrites its text.
+  **Convert to ▾** in the QR Code window rewrites its text.
 - A code holding definitions shows **Add to definitions** when read:
   they are added to yours (a name in both takes the code's, the others
   stay), and its Graph equations are added and drawn. A notice line in
@@ -147,10 +147,13 @@ A QR code carries a text to a phone: its camera reads it.
 - Right-click **Send via QR code...** in History (the line's result),
   Input (the selection, or the whole line), Variables (`name=value`)
   and the Graph window's list (the function or equation as typed).
-- The **QR Code** window: **History** puts a History line in as
-  `expression = result`, **Result** its result only, ◀ ▶ go to the
-  result before and after. Type in the text box below the code to
-  change it: the code follows. The thin bar under it shows the text's
+- The **QR Code** window has an **Input** group and an **Output**
+  group at the top, the code below them, and the text box at the
+  bottom; a column beside the code is kept for settings to come. Esc
+  closes it. **History** in Input lists the History lines, newest first:
+  pick one, and the list beside it sends `expression = result` or the
+  result only. Type in the text box below the code to change it: the
+  code follows. The thin bar under it shows the text's
   bytes, with a mark at 300 (see below); it turns orange past the mark
   and red past 2953. **Copy image** puts the code on the clipboard, to
   paste in a chat or a document. **Save as image...** writes a PNG, or
@@ -167,10 +170,13 @@ A QR code carries a text to a phone: its camera reads it.
   result shown, or the newest one, when it is a number; leave it blank
   and the payer types it. The ID is kept until SoftCalc closes, never
   saved. Check the name the bank app shows before the first real use.
-- **Read ▾** reads the QR codes in a picture: **From the clipboard**
-  (clip the code on screen with Win+Shift+S first) or **From a picture
-  file...**; a picture or a picture file dropped on the window is read
-  too, and Ctrl+V in the text box reads a picture on the clipboard. The
+- **Open file...** reads the QR codes in a picture file. **Clipboard ▾**
+  > **Paste** takes the clipboard: its text as a code, or the codes in
+  its picture (clip the code on screen with Win+Shift+S first);
+  **Clipboard history...** opens Windows' clipboard history (Win+V;
+  Windows asks to turn it on the first time) to pick an older one. A
+  picture or a picture file dropped on the window is read too, and
+  Ctrl+V in the text box reads a picture on the clipboard. The
   text goes in the text box and its code is drawn again. With several
   codes in the picture, a list at the top picks one.
 - The line under the code says what the text holds: a link, a Wi-Fi
@@ -178,7 +184,8 @@ A QR code carries a text to a phone: its camera reads it.
   event, a place, a payment code (such as PromptPay) or text. A link
   gets **Open link**, which opens it in the browser; nothing opens by
   itself. A network with a password gets **Copy password**.
-- **To Input** puts a one-line text in Input, to work out or change.
+- In Output, **To Input** puts a one-line text in Input, to work out or
+  change.
 - The code is dark on white in every theme. Thai and other letters go
   as UTF-8. Up to 2953 bytes fit (about 980 Thai letters); a longer
   text says `Too long for a QR code`.

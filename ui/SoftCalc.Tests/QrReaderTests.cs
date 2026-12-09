@@ -91,6 +91,30 @@ public class QrReaderTests
 	}
 
 	[Fact]
+	public void WindowPicksHistoryLinesAndHasItsHelpTopic()
+	{
+		// owner 2026-12-09: History and Result became a list of History lines and a choice of what to send
+		var entries = new List<SoftCalc.UI.HistoryEntry>
+		{
+			new("result", "2*(5+1)", "2*(5+1)", "12"),
+			new("definition", "a=5", "a=5", "5"),
+			new("result", "a+1", "a+1", "6"),
+		};
+		using var window = new SoftCalc.UI.QrWindow(() => entries);
+		Assert.Equal("data-files", SoftCalc.UI.HelpWindow.TopicFor(window));
+		Assert.Equal("14-data-files", HelpTopics.Find("data-files").Id);
+		window.ShowEntry(entries[0], whole: true);
+		Assert.Equal("2*(5+1) = 12", window.TextShown);
+		Assert.Equal("2*(5+1) = 12", window.LinePicked);
+		window.ShowEntry(entries[2], whole: false);
+		Assert.Equal("6", window.TextShown);
+		Assert.Equal("a+1 = 6", window.LinePicked);
+		window.ShowText("typed");
+		Assert.Equal("typed", window.TextShown);
+		Assert.Null(window.LinePicked);
+	}
+
+	[Fact]
 	public void WifiNameAndPassword()
 	{
 		var found = QrReader.Kind(QrPayload.Wifi("บ้าน 5G", "a;b", WifiSecurity.Wpa, false));
