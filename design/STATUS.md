@@ -209,6 +209,39 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
+Since 1.15.1, not released yet: the Timers window's stopwatch clock
+no longer flickers (drawn off screen). QR window layout (owner 2026-12-09):
+Input group (History line list with Line / Line = result / Result,
+Wi-Fi, PromptPay, Open file, Clipboard: paste or Win+V history), Output
+group (To Input, Copy image, Save as image, Convert to ▾, Open link,
+Add to definitions), a Code column kept for mask and penalty, Clear by
+the text, no Close (Esc); Tools > QR Code with the IconMCP qr-code icon;
+`:qr` alone: clipboard text, or its picture read, or just the window.
+Lists and matrices in the forms (inv, det, transpose, trace, rank, eig);
+the Wolfram|Alpha link in plain maths. Other programs' forms (owner
+2026-12-08, export_forms.py, `export_form` op): Wolfram Language, a
+Wolfram|Alpha link, MATLAB / Octave, Python (NumPy), LaTeX; `:qr matlab
+f`, Copy as ▸ / QR code as ▸ (Input, Variables, Graph list), Form ▾ in
+the QR window. QR codes, desktop (owner
+2026-12-03; web later): `:qr text` with `$n` / `#n` filled in by the
+engine (qr.py; the engine keeps each result's line, `lines`, and
+restore_results takes `inputs`), `:qr` alone the clipboard; the QR Code
+window (QrWindow.cs: History / Result, ◀ ▶, Save as image), drawn by
+SoftCalc from the encoder's modules (QRCoder 1.9.0, since 2026-12-08 ZXing.Net 0.16.11) (Logic/QrCode.cs, level M or L,
+UTF-8, quiet zone); Send via QR code... in the History, Input,
+Variables and Graph list menus. Tests read the codes back (ZXing.Net
+0.16.11, tests only). Help 14. QR window round 1 (owner 2026-12-08):
+the text can be typed in, a bytes bar (300 mark, 2953), Copy image,
+Save as PNG or SVG (QrCode.Svg), Wi-Fi... (WifiDialog.cs,
+Logic/QrPayload.cs: WIFI: text, nothing kept). ZXing.Net 0.16.11 makes and
+reads codes in the app (QRCoder removed). Round 2: Read ▾ (clipboard,
+picture file, drop, Ctrl+V) with Logic/QrReader.cs, the text's kind on
+the info line, Open link, Copy password, To Input. Round 3:
+PromptPay... (Logic/PromptPay.cs, PromptPayDialog.cs), read codes name
+the payee and amount. Whole sets: `:qr vars/fns/defs/graph/all`
+(engine qr.py SETS, export_pcf(variables, functions); the UI adds
+[Graph]), Add to definitions (MainForm.Qr.cs AddDefinitionsAsync).
+
 Version 1.15.1 (2026-12-03): a lap's History line is the line that
 took it (`:sw lap`, `:lap water`), the lap time its result, so Enter on
 an empty Input takes another lap; Stop keeps its total as the line

@@ -388,6 +388,7 @@ internal sealed class HelpWindow : Form
 				CompoundWindow => "finance",
 				RandomWindow => "random",
 				CryptoWindow => "cryptocurrency",
+				QrWindow => "data-files",
 				DefinitionEditor => "variables-functions",
 				CustomizeRibbonDialog => "ribbon",
 				MainForm => "getting-started",

@@ -790,6 +790,97 @@ ends 1:1, the drag insert line is visible enough on dark.
       Copy menu, Result first, text as shown; level M, dropping to L when
       too long, else "Too long for a QR code (N of 2953 bytes)"; UTF-8
       set explicitly, checked with Thai.
+- Owner 2026-12-03 (desktop first, web after): libraries allowed
+  (QRCoder 1.9.0, qrcode-generator 2.0.4; ZXing.Net 0.16.11 and jsQR
+  1.4.0 for tests only). Desktop since 2026-12-08: ZXing.Net 0.16.11 makes and reads codes in the app; QRCoder removed (owner: one library, mask choice later).
+  - [x] (built 2026-12-03, desktop) Engine `:qr text`: `$n` in the text is result n as shown, `#n`
+        line n's expression as typed (`:qr #3 = $3`); `:qr` alone takes
+        the clipboard's text (the UI reads it). The engine gives the
+        final text and whether it fits; the UI draws.
+  - [x] (built 2026-12-03, desktop) A QR code window: the code and its text; History / Result
+        buttons put a History line in, ◀ ▶ go through the list; Save as
+        image (PNG). More of its UI later.
+  - [x] (built 2026-12-03, desktop) Send via QR code... in the History,
+        Input, Variables and Graph functions menus (one shared item builder; the menus
+        stay their own).
+  - [x] (built 2026-12-08, desktop) Whole sets: `:qr vars`, `fns`,
+        `defs`, `graph`, `all` as .pcf text (owner: names OK); read back,
+        Add to definitions adds (a name in both takes the code's, as a
+        phone's Import), Graph equations added and drawn.
+  - [x] (built 2026-12-08, desktop) Other programs' forms
+        (export_forms.py): Wolfram Language, a Wolfram|Alpha link,
+        MATLAB / Octave, Python (NumPy), LaTeX (owner: as proposed, ก-จ).
+        A function, variable, expression or Graph equation, with the
+        definitions it uses first (the link puts values in); the angle
+        setting followed; "Can't write fv() in MATLAB" for what has no
+        counterpart. `:qr matlab f`; Copy as ▸ and QR code as ▸ in the
+        Input, Variables and Graph list menus; Form ▾ in the QR window.
+  - [ ] Later forms: Excel / Google Sheets, links to GeoGebra, Desmos,
+        Google (check first that each takes a formula in its link).
+  - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
+        1.4.0 for tests).
+  - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
+        dialog (name, password with Show, WPA/WEP/None, hidden) gives
+        WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing
+        kept, not in History. A `:qr wifi` command: not made, later if wanted.
+  - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
+        the text box can be typed in (the code follows after 200 ms), a
+        bytes bar (mark at 300, orange past it, red past 2953), Copy
+        image (PNG at 10 px a module), Save as image writes PNG or SVG.
+  - Ideas for the QR window (proposed 2026-12-08; owner: all OK, keep
+    as notes, cut and detail when built). ★ = recommended.
+    - Making, payload kinds: Wi-Fi★ (above); PromptPay★ (EMVCo, CRC16,
+      the amount from a result; a code to be paid, never to pay; test
+      with a real bank app); URL, tel:, SMS, e-mail; vCard/MECARD;
+      event; geo:.
+    - Making, window tools: editable text with a live code and a byte
+      bar (300 / 2953)★; Copy image★; Save SVG★; pick level L/M/Q/H;
+      full screen (F11); Print; a list of codes made / favourites.
+      Colours, a logo, round dots: see Style below (owner wants them).
+    - Reading (a reader library in the app): from the clipboard
+      (Win+Shift+S)★; from a picture file or a drop★; a screen region;
+      several codes in one picture; 1D barcodes. Not recommended: a
+      webcam.
+    - After reading: show the text and its kind (URL with an Open
+      button, never opened by itself; Wi-Fi; PromptPay)★; To Input, a
+      definition line to definitions★.
+    - Proposed order: 1. editable text + byte bar, Copy image, SVG,
+      Wi-Fi; 2. read from clipboard and file, kinds, To Input;
+      3. PromptPay, whole sets; then the rest as used.
+  - [x] (built 2026-12-08, desktop) Round 2: Read ▾ from the clipboard
+        or a picture file, a drop, Ctrl+V of a picture in the text box
+        (Logic/QrReader.cs: ZXing QRCodeMultiReader, TRY_HARDER, then
+        inverted; several codes top to bottom, a list picks one). Kind
+        by ZXing's parsers (link, Wi-Fi, e-mail, phone, SMS, contact,
+        event, place) and EMVCo 000201 for payments; Open link (http/s
+        only, on click), Copy password, To Input (one line). Several
+        lines to definitions: with the whole-set commands.
+  - [x] (built 2026-12-08, desktop) Round 3, PromptPay: PromptPay... in
+        the QR window (Logic/PromptPay.cs, PromptPayDialog.cs): phone
+        (0066 form), national/tax ID or e-wallet; amount from the
+        result shown (blank: the payer types it; 01 11 or 12); CRC-16
+        CCITT-FALSE. Read: payee, amount, a wrong checksum said. ID kept
+        for the run only. Not yet tried with a real bank app.
+  - [ ] Mask and penalty (owner 2026-12-08; with the print work). Why: the
+        same text as codes that do not look the same.
+        - Mask: Auto or 0-7. Audit: the 8 masks with dark %, penalty N1
+          (runs of 5+), N2 (2x2 blocks), N3 (finder-like 1:1:3:1:1), N4
+          (dark away from 50%), the total; mark Auto's pick and the one
+          chosen, "worse than auto by N", and readable (ZXing reads it
+          back). ZXing.Net: QrMaskPattern, MaskUtil.applyMaskPenaltyRule1..4.
+        - The user can change the penalty weights (rule blocks), and Auto
+          then picks by them.
+        - Level L/M/Q/H choice in the same round.
+  - [ ] Print (owner 2026-12-08): codes printed in one go; a choice to
+        make each code of the same text look different (other masks).
+  - [ ] Style, for print (owner 2026-12-08; was "not recommended", the
+        owner wants it): rounded blocks (corners cut), circle dots, a
+        logo on top (level H), a text and a decorated frame around the
+        code. Each styled code read back by ZXing before it is used,
+        with a warning when it does not read.
+  - Not doing: a PNG/GIF picture in a QR code (no standard way a
+    scanner shows one; a data: URI fits only a tiny picture). Reading a
+    QR code (picture, camera, clipboard) is a later step, maybe.
 
 ## Chrome extension (owner 2026-11-26, no hurry)
 - [ ] SoftCalc's engine in a simple Chrome extension: Input and a short

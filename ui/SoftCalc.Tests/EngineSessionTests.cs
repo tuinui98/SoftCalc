@@ -74,7 +74,7 @@ public sealed class EngineSessionTests : IAsyncLifetime
 	{
 		await Session.ChangeSettingsAsync(new System.Text.Json.Nodes.JsonObject { ["precision"] = 128 });
 		await Session.EvalAsync("y=7");
-		Session.ResultTexts = () => ["10", "20"];
+		Session.ResultTexts = () => [new("5*2", "10"), new("4*5", "20")];
 		string? said = null;
 		Session.Restarted += (_, reason) => said = reason;
 		await Session.RestartNowAsync("typed :restart");
@@ -84,6 +84,7 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Assert.Equal(128, (int?)Session.Settings["precision"]);
 		Assert.Equal("27", (await Session.EvalAsync("y+answer")).Text);
 		Assert.Equal("17", (await Session.EvalAsync("y+$3")).Text);    // $1 is the newest (27)
+		Assert.Equal("4*5 = 20", (string?)(await Session.EvalAsync(":qr #3 = $3")).Qr?["text"]);    // #n came back too
 	}
 
 	// A request waiting while :restart runs takes the new engine, so there is one restart, not two (owner 2026-11-30)
@@ -267,7 +268,7 @@ public sealed class EngineSessionTests : IAsyncLifetime
 	[Fact]
 	public async Task RestoreResultsFeedsAnswerAndRefs()
 	{
-		Assert.Equal(2, await Session.RestoreResultsAsync(new[] { "10", "Tuesday, 27 October 2026", "0xFF" }));
+		Assert.Equal(2, await Session.RestoreResultsAsync(new ResultLine[] { new("10", "10"), new("", "Tuesday, 27 October 2026"), new("255", "0xFF") }));
 		Assert.Equal("256", (await Session.EvalAsync("answer+1")).Text);
 		Assert.Equal("10", (await Session.EvalAsync("$4")).Text);    // the long date keeps its place
 	}
@@ -282,6 +283,16 @@ public sealed class EngineSessionTests : IAsyncLifetime
 		Assert.Equal("0x1F = 31", await Session.HintAsync("0x1F", 4));
 		Assert.StartsWith("sqrt(x)", await Session.HintAsync("sqrt(31", 7));
 		Assert.Null(await Session.HintAsync("1+2", 3));
+	}
+
+	[Fact]
+	public async Task ExportFormWritesAFunctionOrSaysWhyNot()
+	{
+		await Session.EvalAsync("f(x)=x^2+1");
+		Assert.Equal("f = @(x) x.^2 + 1;", await Session.ExportFormAsync("matlab", "f", false));
+		Assert.Equal("Plot[x^3, {x, -10, 10}]", await Session.ExportFormAsync("wolfram", "x^3", true));
+		var error = await Assert.ThrowsAsync<EngineRequestException>(() => Session.ExportFormAsync("matlab", "fv(1,2,3)", false));
+		Assert.Equal("Can't write fv() in MATLAB", error.Message);
 	}
 
 	[Fact]

@@ -16,7 +16,10 @@ namespace SoftCalc.Engine;
 // SettingsChanged: a `:` line changed the settings (owner 2026-11-26); Settings already holds them
 internal sealed record EvalReply(string Kind, string Input, string DisplayInput, string Text, string Note = "",
 	bool SettingsChanged = false, JsonObject? Timer = null,    // Timer: a :sw/:timer/:alarm line's action (engine timers.py)
-	FormatsState? Formats = null);
+	FormatsState? Formats = null, JsonObject? Qr = null);    // Qr: a :qr line's {text} or {clipboard} (engine qr.py)
+
+// A History result for restore_results: its text, and the line it came from as typed (`#n` in :qr)
+internal sealed record ResultLine(string Input, string Text);
 
 // The number formats (`:fmt`, owner 2026-11-30, engine number_formats.py): those on (none: off),
 // the minutes without use before they go off, the seconds left, and whether they just went off
@@ -88,7 +91,7 @@ internal sealed class EngineSession : IDisposable
 	public event EventHandler<string>? Restarted;
 
 	// History's result texts, oldest first: answer and $n come back from them after a restart
-	public Func<IEnumerable<string>>? ResultTexts { get; set; }
+	public Func<IEnumerable<ResultLine>>? ResultTexts { get; set; }
 
 	// Raised with the full definitions text after it changed (definition, delete, import)
 	public event EventHandler<string>? DefinitionsChanged;
@@ -158,7 +161,8 @@ internal sealed class EngineSession : IDisposable
 		var result = new EvalReply(
 			(string?)reply["kind"] ?? "error", (string?)reply["input"] ?? input,
 			(string?)reply["display_input"] ?? input, (string?)reply["text"] ?? "", (string?)reply["note"] ?? "",
-			reply["settings"] is JsonObject, reply["timer"]?.DeepClone() as JsonObject, FormatsState.From(reply["formats"]));
+			reply["settings"] is JsonObject, reply["timer"]?.DeepClone() as JsonObject, FormatsState.From(reply["formats"]),
+			reply["qr"]?.DeepClone() as JsonObject);
 		if (reply["settings"] is JsonObject changed)
 		{
 			foreach (var (key, value) in changed)
@@ -489,6 +493,14 @@ internal sealed class EngineSession : IDisposable
 		DefinitionsChanged?.Invoke(this, _definitions);
 	}
 
+	// A name or formula written for another program (export_forms.py, owner 2026-12-08); an
+	// EngineRequestException names what cannot be written
+	public async Task<string> ExportFormAsync(string form, string text, bool graph)
+	{
+		var reply = await GuardedAsync("export_form", new JsonObject { ["form"] = form, ["text"] = text, ["graph"] = graph });
+		return (string?)reply["text"] ?? "";
+	}
+
 	// Replaces all user definitions; returns the skipped lines as "line N: text (reason)"
 	public async Task<IReadOnlyList<string>> ImportDefinitionsAsync(string text)
 	{
@@ -500,12 +512,17 @@ internal sealed class EngineSession : IDisposable
 	}
 
 	// Rebuilds answer and $n from saved History results (oldest first)
-	public async Task<int> RestoreResultsAsync(IEnumerable<string> texts)
+	public async Task<int> RestoreResultsAsync(IEnumerable<ResultLine> lines)
 	{
-		var array = new JsonArray(texts.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
-		var reply = await GuardedAsync("restore_results", new JsonObject { ["texts"] = array });
+		var reply = await GuardedAsync("restore_results", RestoreRequest(lines.ToList()));
 		return (int?)reply["restored"] ?? 0;
 	}
+
+	private static JsonObject RestoreRequest(IReadOnlyList<ResultLine> lines) => new()
+	{
+		["texts"] = new JsonArray(lines.Select(l => (JsonNode?)JsonValue.Create(l.Text)).ToArray()),
+		["inputs"] = new JsonArray(lines.Select(l => (JsonNode?)JsonValue.Create(l.Input)).ToArray()),
+	};
 
 	public async Task RefreshSnapshotAsync()
 	{
@@ -542,10 +559,9 @@ internal sealed class EngineSession : IDisposable
 		{
 			await RequestAsync("decks", _decks.DeepClone().AsObject(), QuickTimeout);
 		}
-		if (ResultTexts?.Invoke() is { } texts)
+		if (ResultTexts?.Invoke() is { } lines)
 		{
-			var array = new JsonArray(texts.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
-			await RequestAsync("restore_results", new JsonObject { ["texts"] = array }, QuickTimeout);
+			await RequestAsync("restore_results", RestoreRequest(lines.ToList()), QuickTimeout);
 		}
 		LastRestart = clock.Elapsed;
 		Restarted?.Invoke(this, reason);

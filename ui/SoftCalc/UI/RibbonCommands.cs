@@ -49,6 +49,7 @@ internal sealed class RibbonCommands
 		["View/Decimal Places/Fewer"] = "decimal-decrease",
 		["Conversions"] = "swap-horizontal",
 		["Tools/Random"] = "random",
+		["Tools/QR Code"] = "qr-code",
 		["View/Numeric Calc"] = "keypad",
 		["View/History View"] = "history",
 		["View/Advanced View"] = "advanced-view",

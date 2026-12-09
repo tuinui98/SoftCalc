@@ -3,6 +3,8 @@ tools/IconMaker) come from IconMCP, https://iconmcp.com/ , downloaded
 2026-11-06. Licence page: https://iconmcp.com/licence
 random, keypad, history, advanced-view and power were added 2026-11-15
 from the owner's ribbon, where they were chosen on iconmcp.com.
+qr-code was added 2026-12-09, chosen by the owner on iconmcp.com
+(library, icon qr-code); its ink gradient became currentColor.
 
 IconMCP licence: MIT
 

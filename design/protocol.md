@@ -57,6 +57,23 @@ by the engine. Only `plot` and the `schedule` graph series send floats.
   may be a calculation (`:timer 0:05*3`, `:alarm now+0:15`); `seconds` is
   from the engine's now, so the UI adds it to its own clock. No `$n`, no
   answer; the stopwatch's message is a stand-in the UI replaces.
+- `:qr` lines (owner 2026-12-03, `qr.py`) answer `kind: "definition"`,
+  a message (`QR code, 20 bytes`) and `qr`: `{"text": "2*(5+1) = 12"}`,
+  the text with `$n` (result n as shown) and `#n` (the line it came
+  from, as typed) filled in, quotes around it taken off; `:qr` alone
+  gives `{"clipboard": true}` (the UI reads its clipboard: a text is
+  sent, a picture is read as a QR code, else the window just opens,
+  owner 2026-12-09). Over 2953
+  bytes as UTF-8, an unknown `$n` / `#n` or nothing left is an error.
+  No `$n`, no answer. Whole sets (owner 2026-12-08): `:qr vars`, `:qr
+  fns`, `:qr defs` give `{"text": ...}` with the .pcf lines of those
+  kinds (an error when there are none); `:qr graph` and `:qr all` give
+  `{"set": "graph" | "all", "text": definitions ("" for graph)}`: the
+  UI adds `[Graph]` and its equations. Other programs' forms (owner
+  2026-12-08, `export_forms.py`): `:qr wolfram|wa|matlab|python|latex
+  name-or-formula` gives `{"text": ...}`, the text written for that
+  program (`wa`: a Wolfram|Alpha link), message `QR code in MATLAB, 18
+  bytes`.
 - Number formats (owner 2026-11-30, `number_formats.py`): `:fmt` turns
   them on (`20k`, `4.7u`, `3Gi`, `2.5 billion`), `:fmt off`, `:fmt 30m`;
   `[fmt] 20k/2500` for one line. A line read with them answers `input` =
@@ -202,12 +219,24 @@ letters on); the innermost unclosed call. Rules and wording are in
 `{}` -> `{"text": "<file content>"}`. The UI writes it as UTF-16 LE
 without BOM (SPEC 8).
 
+### `export_form`
+`{"form": "wolfram" | "wa" | "matlab" | "python" | "latex", "text": "f",
+"graph": false}` -> `{"text": "f = @(x) x.^2 + 1;"}` (owner 2026-12-08,
+`export_forms.py`). text: a function or variable name, a definition
+line, an expression or an equation `lhs = rhs` in x and y; graph: from
+the Graph's list (a text without `=` is `y = text`). The definitions it
+uses come first; `wa` puts their values and bodies in. A name or
+operation the program has no counterpart for is an error (`Can't write
+fv() in MATLAB`).
+
 ### `pcf_import`
 `{"text": "<file content>"}` -> `{"skipped": [{"line": 2, "text": "zzv=",
 "reason": "..."}]}`. The UI decodes the file (UTF-16 LE or UTF-8).
 
 ### `restore_results`
-`{"texts": ["5", "0xFF", "(3+4i)", ...]}` -> `{"restored": <int>}`.
+`{"texts": ["5", "0xFF", "(3+4i)", ...], "inputs": ["2+3", "255", ...]}` -> `{"restored": <int>}`.
+`inputs` (optional, owner 2026-12-03): the lines the results came from,
+as typed, for `#n` in `:qr`; without it `#n` of those is empty.
 Result texts from a saved History, oldest first, are parsed back into
 values for `answer` and `$n` (M7). Text-only results (long dates) and
 lines that no longer parse come back as text, so `$n` numbers the same

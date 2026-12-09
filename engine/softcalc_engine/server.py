@@ -12,7 +12,7 @@ import sys
 
 import mpmath
 
-from . import __version__, compound_sheet, crypto, currency, finance, menu, units
+from . import __version__, compound_sheet, crypto, currency, export_forms, finance, menu, units
 from .dates import ZONES
 from .cards import decks_from
 from .engine import Engine, Settings
@@ -127,6 +127,7 @@ class Dispatcher:
             "hint": self.op_hint,
             "delete_result": self.op_delete_result,
             "pcf_export": lambda request: {"text": self.engine.export_pcf()},
+            "export_form": self.op_export_form,
             "pcf_import": self.op_pcf_import,
             "restore_results": self.op_restore_results,
             "schedule": self.op_schedule,
@@ -157,6 +158,15 @@ class Dispatcher:
     #------------------------------------------------------------------
     #  Operations
     #------------------------------------------------------------------
+    def op_export_form(self, request):
+        """{"form": wolfram|wa|matlab|python|latex, "text": a name or formula, "graph": bool}: the text
+        written for that program (export_forms.py, owner 2026-12-08)."""
+        form = request.get("form")
+        text = request.get("text")
+        if not isinstance(form, str) or not isinstance(text, str):
+            raise RequestError("export_form needs form and text")
+        return {"text": export_forms.export(self.engine, form, text, bool(request.get("graph")))}
+
     def op_eval(self, request):
         result = self.engine.evaluate(argument(request, "input", str))
         reply = {"kind": result.kind, "input": result.input,
@@ -165,6 +175,8 @@ class Dispatcher:
             reply["settings"] = self.current_settings()    # a `:` line (commands.py); the UI keeps them
         if result.timer is not None:
             reply["timer"] = result.timer    # a stopwatch, timer or alarm line (timers.py); the UI acts
+        if result.qr is not None:
+            reply["qr"] = result.qr    # a :qr line (qr.py); the UI draws the code
         reply["formats"] = self.engine.formats.state(result.formats_ended)    # `:fmt` (number_formats.py)
         return reply
 
@@ -284,9 +296,10 @@ class Dispatcher:
 
     def op_restore_results(self, request):
         texts = argument(request, "texts", list)
-        if not all(isinstance(text, str) for text in texts):
-            raise RequestError("'texts' must be a list of strings")
-        return {"restored": self.engine.restore_results(texts)}
+        inputs = argument(request, "inputs", list, [], required=False)
+        if not all(isinstance(text, str) for text in texts + inputs):
+            raise RequestError("'texts' and 'inputs' must be lists of strings")
+        return {"restored": self.engine.restore_results(texts, inputs)}
 
     def op_decks(self, request):
         """card()'s decks (owner 2026-11-24): the UI's own and ready-made decks."""

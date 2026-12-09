@@ -14,6 +14,7 @@ import re
 
 from . import commands
 from . import timers
+from . import qr
 from .errors import CalcError
 from .lexer import tokenize
 
@@ -205,6 +206,8 @@ def hint_for(text, caret, lookup_user):
     """
     if commands.is_command(text) and timers.is_timer(left_of(text, caret)):
         return timers.hint(left_of(text, caret))    # stopwatch, timer, alarm (owner 2026-11-28)
+    if commands.is_command(text) and qr.is_qr(left_of(text, caret)):
+        return qr.hint(left_of(text, caret))    # owner 2026-12-03
     if commands.is_command(text):
         return commands.hint(left_of(text, caret))    # a settings line (owner 2026-11-26)
     if text.lstrip().startswith("?"):

@@ -129,7 +129,8 @@ public sealed class SvgIconTests
 	{
 		var names = SvgIcon.BuiltIn();
 		Assert.Contains("trash", names);
-		Assert.Equal(14, names.Count);
+		Assert.Contains("qr-code", names);
+		Assert.Equal(15, names.Count);
 		Assert.All(names, n => Assert.Null(SvgIcon.Problem(SvgIcon.EmbeddedText(n))));
 	}
 

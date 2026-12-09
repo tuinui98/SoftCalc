@@ -76,7 +76,7 @@ internal sealed partial class MainForm
 			});
 		}
 		_lastWasResult = saved.Count > 0 && saved[^1].Kind == "result";
-		await _session.RestoreResultsAsync(saved.Where(s => s.Kind == "result").Select(s => s.Text));
+		await _session.RestoreResultsAsync(ResultLines(_history.Entries));
 		if (_settingsWarning != null)
 		{
 			AddNotice("(settings reset)", _settingsWarning);
@@ -322,7 +322,7 @@ internal sealed partial class MainForm
 		}
 		_lastWasResult = merged.Entries.Count > 0 && merged.Entries[^1].Kind == "result";
 		await _session.ClearHistoryAsync();
-		await _session.RestoreResultsAsync(merged.Entries.Where(s => s.Kind == "result").Select(s => s.Text));
+		await _session.RestoreResultsAsync(ResultLines(_history.Entries));
 		int added = merged.Entries.Count(e => !known.Contains(e.Id));
 		AddNotice($"(History imported: {added} new line(s))", string.Join("; ", report));
 	}
@@ -336,8 +336,21 @@ internal sealed partial class MainForm
 		}
 		var (definitions, graph) = PcfFile.SplitGraph(PcfFile.Read(dialog.FileName));
 		var skipped = (await _session.ImportDefinitionsAsync(definitions)).ToList();
-		// [Graph] equations after the definitions, which they may use; ones already there are
-		// left as they are, a bad one is skipped like a bad definition (owner 2026-11-19)
+		await AddGraphEquationsAsync(graph, skipped);
+		await RefreshStateAsync();
+		_graphSettings.NotifyChanged();
+		if (skipped.Count > 0)
+		{
+			MessageBox.Show(this, "These lines were skipped:\r\n\r\n" + string.Join("\r\n", skipped.Take(20)),
+				"Load Functions & Variables", MessageBoxButtons.OK, MessageBoxIcon.Information);
+		}
+	}
+
+	// [Graph] equations after the definitions, which they may use; ones already there are
+	// left as they are, a bad one is skipped like a bad definition (owner 2026-11-19). Gives how many were added.
+	private async Task<int> AddGraphEquationsAsync(IReadOnlyList<(int Line, string Text)> graph, List<string> skipped)
+	{
+		int added = 0;
 		foreach (var (line, text) in graph)
 		{
 			if (_graphSettings.Equations.Any(e => string.Equals(e, text, StringComparison.OrdinalIgnoreCase)))
@@ -353,13 +366,8 @@ internal sealed partial class MainForm
 			}
 			_graphSettings.Equations.Add(text);
 			_graphSettings.SetShown(text, true);
+			added++;
 		}
-		await RefreshStateAsync();
-		_graphSettings.NotifyChanged();
-		if (skipped.Count > 0)
-		{
-			MessageBox.Show(this, "These lines were skipped:\r\n\r\n" + string.Join("\r\n", skipped.Take(20)),
-				"Load Functions & Variables", MessageBoxButtons.OK, MessageBoxIcon.Information);
-		}
+		return added;
 	}
 }

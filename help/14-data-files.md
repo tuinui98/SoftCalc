@@ -86,6 +86,118 @@ back with the decks.
 On the phone, Import adds definitions to the ones there instead of
 replacing them.
 
+<!-- desktop -->
+## QR codes
+
+A QR code carries a text to a phone: its camera reads it.
+
+```
+:qr 2.5 kg rice, 180 baht
+:qr #3 = $3
+:qr
+```
+
+- `:qr text` shows the text as a QR code. `$n` in it is result `n` as
+  History shows it, `#n` the line that gave it, as typed: after
+  `2*(5+1)` gives 12, `:qr #1 = $1` sends `2*(5+1) = 12`. Quotes around
+  the whole text keep spaces at its ends.
+- `:qr` alone takes the clipboard: a text is sent as a code; a picture
+  is read as a QR code (the window says when none is found in it);
+  with neither, the window just opens. Tools > **QR Code...**, or that
+  button on the ribbon (Customize Ribbon), opens the window too.
+- Whole sets, to give another SoftCalc your definitions: `:qr vars`
+  (your variables), `:qr fns` (your functions), `:qr defs` (both),
+  `:qr graph` (the Graph's equations) and `:qr all` (all of them). The
+  text is as in a `.pcf` file: a line a definition, the equations below
+  a `[Graph]` line. `:qr "vars"` sends the word itself.
+- Other programs: `:qr wolfram f`, `:qr wa f`, `:qr matlab f`,
+  `:qr python f` and `:qr latex f` send function `f` (or a variable, an
+  expression, or an equation in x and y) written for Wolfram Language
+  (Mathematica), a Wolfram|Alpha link that works it out or draws it,
+  MATLAB or Octave, Python with NumPy, or LaTeX. The variables and
+  functions it uses come first, as their own lines; the link puts their
+  values in and is written in plain maths, `sin(x)`. In degrees,
+  `sin(x)` is written as `Sin[x*Degree]`, `sind(x)`, `sin(x*pi/180)` in
+  the link, and so on. A function another program does not have, such
+  as `fv`, is refused: `Can't write fv() in MATLAB`. Wolfram and NumPy
+  round a half to even, SoftCalc away from zero.
+  Lists and matrices go too, with `inv`, `det`, `transpose`, `trace`,
+  `rank` and `eig`: `inv([[1,2],[3,4]])` is
+  `Inverse[{{1, 2}, {3, 4}}]`, `inv([1, 2; 3, 4])` and so on, and a
+  matrix times a matrix is `m.m`, `m * m` or `m @ m`. Inside a
+  function of yours a matrix passed in is not known as one, so there
+  `*` is written cell by cell.
+
+  | form | `f(x)=x^2+sin(x)` |
+  |---|---|
+  | Wolfram Language | `f[x_] := x^2 + Sin[x]` |
+  | MATLAB | `f = @(x) x.^2 + sin(x);` |
+  | Python | `def f(x): return x**2 + np.sin(x)` |
+  | LaTeX | `f\left(x\right) = x^{2} + \sin\left(x\right)` |
+
+  An equation is drawn: `y = 2^-x` as `Plot[2^(-x), {x, -10, 10}]` or
+  `fplot(@(x) 2.^(-x))`, `x^2+y^2=4` with `ContourPlot` or `fimplicit`.
+- Right-click **Copy as** and **QR code as** in Input, Variables and
+  the Graph window's list write the same forms, to paste or as a code;
+  **Convert to ▾** in the QR Code window rewrites its text.
+- A code holding definitions shows **Add to definitions** when read:
+  they are added to yours (a name in both takes the code's, the others
+  stay), and its Graph equations are added and drawn. A notice line in
+  History says how many there are now.
+- Right-click **Send via QR code...** in History (the line's result),
+  Input (the selection, or the whole line), Variables (`name=value`)
+  and the Graph window's list (the function or equation as typed).
+- The **QR Code** window has an **Input** group and an **Output**
+  group at the top, the code below them, and the text box at the
+  bottom; a column beside the code is kept for settings to come. Esc
+  closes it. **History** in Input lists the History lines, newest first:
+  pick one, and the list beside it sends the line only (the expression
+  as typed), `expression = result` or the result only. **Clear** beside
+  the text box empties it. Type in the text box below the code to change it: the
+  code follows. The thin bar under it shows the text's
+  bytes, with a mark at 300 (see below); it turns orange past the mark
+  and red past 2953. **Copy image** puts the code on the clipboard, to
+  paste in a chat or a document. **Save as image...** writes a PNG, or
+  an SVG that prints sharp at any size.
+- **Wi-Fi...** makes a code a phone joins a network from: type the
+  network's name and password and pick its security (WPA, WPA2 and WPA3
+  are one choice; None for an open network); tick Hidden for a network
+  that does not broadcast its name. The password is not kept anywhere,
+  and the code does not go to History; it is in the text box, so anyone
+  who sees the window sees it.
+- **PromptPay...** makes a code to receive money by PromptPay: a bank
+  app scans it and pays you. Type your PromptPay ID (a phone number, a
+  national or tax ID, or an e-wallet ID). The amount starts as the
+  result shown, or the newest one, when it is a number; leave it blank
+  and the payer types it. The ID is kept until SoftCalc closes, never
+  saved. Check the name the bank app shows before the first real use.
+- **Open file...** reads the QR codes in a picture file. **Clipboard ▾**
+  > **Paste** takes the clipboard: its text as a code, or the codes in
+  its picture (clip the code on screen with Win+Shift+S first);
+  **Clipboard history...** opens Windows' clipboard history (Win+V;
+  Windows asks to turn it on the first time) to pick an older one. A
+  picture or a picture file dropped on the window is read too, and
+  Ctrl+V in the text box reads a picture on the clipboard. The
+  text goes in the text box and its code is drawn again. With several
+  codes in the picture, a list at the top picks one.
+- The line under the code says what the text holds: a link, a Wi-Fi
+  network, an e-mail, a phone number, a text message, a contact, an
+  event, a place, a payment code (such as PromptPay) or text. A link
+  gets **Open link**, which opens it in the browser; nothing opens by
+  itself. A network with a password gets **Copy password**.
+- In Output, **To Input** puts a one-line text in Input, to work out or
+  change.
+- The code is dark on white in every theme. Thai and other letters go
+  as UTF-8. Up to 2953 bytes fit (about 980 Thai letters); a longer
+  text says `Too long for a QR code`.
+- Over 300 bytes (about 100 Thai letters) the window says the code is
+  large: some scanners cannot read it, such as one built into a tablet,
+  while a phone camera or LINE's scanner reads them all. Google Lens may
+  not read a QR code that holds plain text.
+- When the window says the code is small, make it larger or save the
+  image: a camera needs about 4 screen pixels a module.
+<!-- /desktop -->
+
 ## Clearing
 
 View > Clear History (ribbon: **Clear**) empties History at once; it
