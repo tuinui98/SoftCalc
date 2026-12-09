@@ -2,7 +2,7 @@
 //
 // Opened by `:qr` in Input and by Send via QR code... in the History, Input,
 // Variables and Graph menus (MenuItem builds that item for each). History
-// and Result put a History line's whole line or its result in; ◀ ▶ go to the
+// and Result put a History line's whole line or its result in (now a list, below); ◀ ▶ went to the
 // older and newer results. The text can be typed in: the code follows it, and
 // a bar shows its bytes against 300 (some scanners stop there) and 2953.
 // Wi-Fi... makes a network's code; Copy image; Save as image writes a PNG or
@@ -41,14 +41,14 @@ internal sealed class QrWindow : Form
 	private readonly CodeView _view = new() { Dock = DockStyle.Fill };
 	private readonly TextBox _text = new()
 	{
-		Dock = DockStyle.Bottom, Multiline = true, Height = 54, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true,
+		Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true,
 	};
 	private readonly BytesBar _bar = new() { Dock = DockStyle.Bottom, Height = 8 };
 	private readonly System.Windows.Forms.Timer _typed = new() { Interval = 200 };    // redraw after typing stops
 	private readonly Label _info = new() { Dock = DockStyle.Bottom, Height = 36, TextAlign = ContentAlignment.MiddleLeft };
 	// owner 2026-12-09: History and Result became a list of History lines and what of a line to send
 	private readonly ComboBox _lines = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, MaxDropDownItems = 20 };
-	private readonly ComboBox _part = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Items = { "Line = result", "Result" } };
+	private readonly ComboBox _part = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Items = { "Line", "Line = result", "Result" } };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
 	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
 	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
@@ -78,7 +78,7 @@ internal sealed class QrWindow : Form
 				Close();
 			}
 		};
-		_part.SelectedIndex = 1;
+		_part.SelectedIndex = (int)LinePart.Result;
 		//==================================================================
 		//  BLOCK 1 — Input : History lines, Wi-Fi, PromptPay, file, clipboard
 		//==================================================================
@@ -95,14 +95,14 @@ internal sealed class QrWindow : Form
 		{
 			if (!_setting && _lines.SelectedItem is LineItem item)
 			{
-				ShowEntry(item.Entry, _part.SelectedIndex == 0);
+				ShowEntry(item.Entry, (LinePart)_part.SelectedIndex);
 			}
 		};
 		_part.SelectedIndexChanged += (_, _) =>
 		{
 			if (!_setting && _entry != null)
 			{
-				ShowEntry(_entry, _part.SelectedIndex == 0);
+				ShowEntry(_entry, (LinePart)_part.SelectedIndex);
 			}
 		};
 		promptPay.Click += (_, _) =>
@@ -218,7 +218,7 @@ internal sealed class QrWindow : Form
 		//  BLOCK 4 — Layout : groups on top, the code and a settings column, the text below
 		//==================================================================
 		var tips = new ToolTip();
-		tips.SetToolTip(_lines, "A History line; the list below picks its expression and result, or the result only");
+		tips.SetToolTip(_lines, "A History line; the list beside it picks the line, the line and its result, or the result only");
 		tips.SetToolTip(clip, "Paste the clipboard's text, or read the QR codes in its picture (a screen clip, Win+Shift+S);"
 			+ " or pick from Windows' clipboard history");
 		tips.SetToolTip(openFile, "Read the QR codes in a picture file; a picture dropped here is read too");
@@ -245,7 +245,17 @@ internal sealed class QrWindow : Form
 		Controls.Add(top);
 		Controls.Add(_info);
 		Controls.Add(_bar);
-		Controls.Add(_text);
+		// owner 2026-12-09: a Clear button beside the text
+		var clear = new Button { Text = "C&lear", Dock = DockStyle.Right, Width = 64 };
+		clear.Click += (_, _) =>
+		{
+			ShowText("");
+			_text.Focus();
+		};
+		var textRow = new Panel { Dock = DockStyle.Bottom, Height = 54 };
+		textRow.Controls.Add(_text);
+		textRow.Controls.Add(clear);
+		Controls.Add(textRow);
 		_view.Resize += (_, _) => ShowInfo();
 		WindowMemory.Remember(this, "qr");    // owner 2026-12-03: its size and place kept
 		// end BLOCK 4
@@ -376,7 +386,15 @@ internal sealed class QrWindow : Form
 		Draw(text);
 	}
 
-	public void ShowEntry(HistoryEntry? entry, bool whole)
+	/// <summary>What of a History line goes in the code (owner 2026-12-09): the order of the list.</summary>
+	public enum LinePart
+	{
+		Line,
+		Whole,
+		Result,
+	}
+
+	public void ShowEntry(HistoryEntry? entry, LinePart part)
 	{
 		_readFrom = null;
 		_found.Visible = false;
@@ -387,10 +405,15 @@ internal sealed class QrWindow : Form
 		}
 		_entry = entry;
 		_setting = true;
-		_part.SelectedIndex = whole ? 0 : 1;
+		_part.SelectedIndex = (int)part;
 		_setting = false;
 		SelectLine(entry);
-		Draw(whole ? $"{LineOf(entry)} = {entry.Text}" : entry.Text);
+		Draw(part switch
+		{
+			LinePart.Line => LineOf(entry),
+			LinePart.Whole => $"{LineOf(entry)} = {entry.Text}",
+			_ => entry.Text,
+		});
 	}
 
 	private List<HistoryEntry> Results() => _results().Where(e => e.Kind == "result").ToList();

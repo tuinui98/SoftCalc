@@ -103,10 +103,12 @@ public class QrReaderTests
 		using var window = new SoftCalc.UI.QrWindow(() => entries);
 		Assert.Equal("data-files", SoftCalc.UI.HelpWindow.TopicFor(window));
 		Assert.Equal("14-data-files", HelpTopics.Find("data-files").Id);
-		window.ShowEntry(entries[0], whole: true);
+		window.ShowEntry(entries[0], SoftCalc.UI.QrWindow.LinePart.Line);
+		Assert.Equal("2*(5+1)", window.TextShown);
+		window.ShowEntry(entries[0], SoftCalc.UI.QrWindow.LinePart.Whole);
 		Assert.Equal("2*(5+1) = 12", window.TextShown);
 		Assert.Equal("2*(5+1) = 12", window.LinePicked);
-		window.ShowEntry(entries[2], whole: false);
+		window.ShowEntry(entries[2], SoftCalc.UI.QrWindow.LinePart.Result);
 		Assert.Equal("6", window.TextShown);
 		Assert.Equal("a+1 = 6", window.LinePicked);
 		window.ShowText("typed");

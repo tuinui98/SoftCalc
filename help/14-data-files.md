@@ -151,8 +151,9 @@ A QR code carries a text to a phone: its camera reads it.
   group at the top, the code below them, and the text box at the
   bottom; a column beside the code is kept for settings to come. Esc
   closes it. **History** in Input lists the History lines, newest first:
-  pick one, and the list beside it sends `expression = result` or the
-  result only. Type in the text box below the code to change it: the
+  pick one, and the list beside it sends the line only (the expression
+  as typed), `expression = result` or the result only. **Clear** beside
+  the text box empties it. Type in the text box below the code to change it: the
   code follows. The thin bar under it shows the text's
   bytes, with a mark at 300 (see below); it turns orange past the mark
   and red past 2953. **Copy image** puts the code on the clipboard, to

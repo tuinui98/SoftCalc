@@ -139,7 +139,7 @@ internal sealed partial class MainForm : Form
 		};
 		_history.ResultClicked += (_, entry) => InsertResult(entry);
 		_history.DeleteClicked += async (_, entry) => await DeleteHistoryEntryAsync(entry);
-		_history.QrClicked += (_, entry) => OpenQr().ShowEntry(entry, whole: false);
+		_history.QrClicked += (_, entry) => OpenQr().ShowEntry(entry, QrWindow.LinePart.Result);
 		QrWindow.Send = text => OpenQr().ShowText(text);
 		QrWindow.ToInput = PutInInput;
 		QrWindow.AddDefinitions = AddDefinitionsAsync;
