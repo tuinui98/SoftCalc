@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-12-03: version 1.15.1 released (a lap's History line is :sw lap, so Enter takes another; F8 keys in every window, without the note). Everything below is committed on `main` and
+Updated 2026-12-09: version 1.16.0 released (QR codes on the desktop: make, read, Wi-Fi, PromptPay, definitions; formulas for Wolfram, MATLAB, Python, LaTeX; stopwatch clock without flicker). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
@@ -209,7 +209,7 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
-Since 1.15.1, not released yet: the Timers window's stopwatch clock
+Version 1.16.0 (2026-12-09): the Timers window's stopwatch clock
 no longer flickers (drawn off screen). QR window layout (owner 2026-12-09):
 Input group (History line list with Line / Line = result / Result,
 Wi-Fi, PromptPay, Open file, Clipboard: paste or Win+V history), Output
