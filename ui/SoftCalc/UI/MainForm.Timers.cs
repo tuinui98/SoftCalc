@@ -57,7 +57,9 @@ internal sealed partial class MainForm
 		{
 			_timersWindow.ShowState(Timers, now, _soundUntil > now);
 		}
-		if (!Timers.Active && _soundUntil <= now && _timersWindow is not { IsDisposed: false, Visible: true })
+		// owner 2026-12-10: only a closed window lets it stop. With the main window minimized the Timers window
+		// reads as not Visible; stopped then, nothing started it again when it came back, so it stayed frozen.
+		if (!Timers.Active && _soundUntil <= now && _timersWindow is not { IsDisposed: false })
 		{
 			_timerTick.Stop();    // nothing to count; a line or the window starts it again
 		}

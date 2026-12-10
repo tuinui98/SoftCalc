@@ -209,6 +209,13 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
+Since 1.16.0, not released yet: the Timers window no longer freezes
+after the main window was minimized (owner 2026-12-10: a timer rang
+while minimized; restored, T+ stood still and the list kept the done
+row). The clock tick stopped once nothing was left to count, because a
+window owned by a minimized one reads as not Visible; it now stops only
+when the Timers window is closed (MainForm.Timers.cs TimerTick).
+
 Version 1.16.0 (2026-12-09): the Timers window's stopwatch clock
 no longer flickers (drawn off screen). QR window layout (owner 2026-12-09):
 Input group (History line list with Line / Line = result / Result,
