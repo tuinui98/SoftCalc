@@ -270,9 +270,11 @@ empty.
 
 ## The Android app (owner 2026-11-18)
 
-Capacitor 8.6.0 puts the built web app (`app/dist`) into an Android app in
-`android/`: package `io.github.tuinui98.softcalc`, Android 7 (SDK 24) and
-later, built against SDK 36. Inside the app there is no service worker
+Capacitor 9.2.0 puts the built web app (`app/dist`) into an Android app in
+`android/`: package `io.github.tuinui98.softcalc`, Android 8 (SDK 26) and
+later, built against and targeting SDK 37 (Android 17), with the Android
+Gradle plugin 9.4.1 and Gradle 9.8.2 (2026-12-12; Capacitor 8 and AGP 8.13
+before, tag `pre-capacitor-9`). Inside the app there is no service worker
 (the files are in the APK), and the system Back goes back through the
 open layers (`@capacitor/app`), leaving only from the main screen.
 
@@ -282,7 +284,12 @@ Tools, installed without admin rights:
 - Android SDK in `%LOCALAPPDATA%\Android\Sdk`: the command-line tools in
   `cmdline-tools\latest`, then `android sdk install platform-tools
   platforms/android-36 build-tools/36.0.0` (`sdkmanager.bat` splits names
-  at `;`).
+  at `;`). The build installs the SDK 37 platform (`platforms/android-37.0`)
+  itself when it is missing.
+- R8 stays off (`minifyEnabled false`): the app's own plugins are found by
+  reflection. Don't take Android Studio's AGP Upgrade Assistant: it writes
+  `android.builtInKotlin=false` and `android.newDsl=false`, which break a
+  Capacitor 9 build.
 
 The release key is never in git. `android/keystore.local.properties`
 (gitignored; the form is in `android/keystore.example.properties`) names

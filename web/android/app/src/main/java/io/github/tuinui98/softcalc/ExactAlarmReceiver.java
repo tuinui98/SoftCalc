@@ -14,7 +14,6 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -83,7 +82,7 @@ public class ExactAlarmReceiver extends BroadcastReceiver
 	private static void post(Context context, int id, String title, String body)
 	{
 		NotificationManager manager = context.getSystemService(NotificationManager.class);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null)
+		if (manager.getNotificationChannel(CHANNEL) == null)    // minSdk 26: channels always exist
 		{
 			NotificationChannel channel = new NotificationChannel(CHANNEL, "Timers and alarms", NotificationManager.IMPORTANCE_HIGH);
 			channel.setDescription("A timer or an alarm is done");

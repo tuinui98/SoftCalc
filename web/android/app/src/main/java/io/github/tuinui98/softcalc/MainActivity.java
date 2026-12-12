@@ -3,14 +3,16 @@
 // Android's start screen (the icon on the dark page colour) hands over to
 // the page's own (index.html: icon, name, version, dots), which stays while
 // the engine loads (owner 2026-11-19). installSplashScreen makes the hand-over
-// the same on Android 7 to 11 as on 12 and later. The app's own plugins
+// the same on Android 8 to 11 as on 12 and later. The app's own plugins
 // (DownloadsPlugin, ExactAlarmsPlugin) are registered before super.onCreate
-// starts the bridge.
+// starts the bridge. Capacitor 9 draws edge to edge (EdgeToEdge.enable after
+// super.onCreate); the page keeps clear of the bars itself.
 
 package io.github.tuinui98.softcalc;
 
 import android.os.Bundle;
 
+import androidx.activity.EdgeToEdge;
 import androidx.core.splashscreen.SplashScreen;
 
 import com.getcapacitor.BridgeActivity;
@@ -25,5 +27,6 @@ public class MainActivity extends BridgeActivity
 		registerPlugin(DownloadsPlugin.class);
 		registerPlugin(ExactAlarmsPlugin.class);
 		super.onCreate(savedInstanceState);
+		EdgeToEdge.enable(this);
 	}
 }
