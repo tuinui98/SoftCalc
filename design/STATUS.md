@@ -224,7 +224,16 @@ bar over the page; a plain timer and an exact one rang with the app away
 (exact: 40 ms late, screen off), an exact one set again after a reboot
 and rang on the second, its notification opened the app; Export to
 Download/SoftCalc and Import back; ECB rates; Back through layers and a
-double Back to leave. Phones (Android 15 and 16) not tried yet.
+double Back to leave. The owner then tried it on his phones and tablet (2026-12-14): no
+problem from the move; Back on About now returns to the main screen (it
+closed the app, 1.15.1 too). The QR Code window's Code column (owner
+2026-12-14, round 4): Level Auto/L/M/Q/H, Mask Auto/0-7, the eight
+masks' dark share and penalties N1-N4 with their total (Auto marked,
+a row clicked picks its mask), and penalty weights (standard 3, 3, 40,
+10) that Auto picks by; the level and the weights kept (settings `qr`),
+the mask back to Auto with each new text. ZXing.Net's QR_MASK_PATTERN
+and MaskUtil; tests: the standard weights pick ZXing's mask, every mask
+reads back at the same size, H is larger than L, the weights move Auto.
 
 Version 1.16.0 (2026-12-09): the Timers window's stopwatch clock
 no longer flickers (drawn off screen). QR window layout (owner 2026-12-09):

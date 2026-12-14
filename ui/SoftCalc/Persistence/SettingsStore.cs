@@ -136,6 +136,13 @@ internal sealed class RandomPrefs
 	public WindowPlacement? Window { get; set; }
 }
 
+// The QR Code window's level and penalty weights (owner 2026-12-14); the mask goes back to Auto with each text
+internal sealed class QrPrefs
+{
+	public string Level { get; set; } = "auto";    // auto (M, else L), L, M, Q or H
+	public int[] Weights { get; set; } = (int[])Logic.QrOptions.StandardWeights.Clone();    // N1, N2, N3, N4
+}
+
 // Tools > Cryptocurrency (design/crypto_plan.md): the tab, the services and the window; never an address typed in it
 internal sealed class CryptoPrefs
 {
@@ -205,6 +212,7 @@ internal sealed class AppSettings
 	public CompoundPrefs Compound { get; set; } = new();
 	public RandomPrefs Random { get; set; } = new();
 	public CryptoPrefs Crypto { get; set; } = new();
+	public QrPrefs Qr { get; set; } = new();
 	// owner 2026-11-29: the other resizable windows' size and place, by name (UI/WindowMemory.cs)
 	public Dictionary<string, WindowPlacement> Windows { get; set; } = new();
 	public TimerState Timers { get; set; } = new();    // stopwatch, timers, alarms (owner 2026-11-28)
@@ -356,6 +364,19 @@ internal static class SettingsStore
 		s.Random ??= new RandomPrefs();
 		s.KeypadHeight = Math.Clamp(s.KeypadHeight, AppSettings.KeypadLeast, 1000);
 		s.Crypto ??= new CryptoPrefs();
+		s.Qr ??= new QrPrefs();
+		if (s.Qr.Level is not ("auto" or "L" or "M" or "Q" or "H"))
+		{
+			s.Qr.Level = "auto";
+		}
+		if (s.Qr.Weights is not { Length: 4 })
+		{
+			s.Qr.Weights = (int[])Logic.QrOptions.StandardWeights.Clone();
+		}
+		for (int i = 0; i < 4; i++)
+		{
+			s.Qr.Weights[i] = Math.Clamp(s.Qr.Weights[i], 0, 999);
+		}
 		s.Timers ??= new TimerState();
 		s.Timers.Laps ??= new List<Lap>();
 		s.Timers.Pauses ??= new List<PauseMark>();

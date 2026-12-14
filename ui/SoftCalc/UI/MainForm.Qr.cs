@@ -28,7 +28,7 @@ internal sealed partial class MainForm
 	{
 		if (_qrWindow == null || _qrWindow.IsDisposed)
 		{
-			_qrWindow = new QrWindow(() => _history.Entries) { Owner = this };
+			_qrWindow = new QrWindow(() => _history.Entries, _prefs.Qr) { Owner = this };
 		}
 		if (!_qrWindow.Visible)
 		{

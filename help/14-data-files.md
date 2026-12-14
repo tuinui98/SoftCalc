@@ -149,7 +149,7 @@ A QR code carries a text to a phone: its camera reads it.
   and the Graph window's list (the function or equation as typed).
 - The **QR Code** window has an **Input** group and an **Output**
   group at the top, the code below them, and the text box at the
-  bottom; a column beside the code is kept for settings to come. Esc
+  bottom; the **Code** column beside the code sets how it is made (below). Esc
   closes it. **History** in Input lists the History lines, newest first:
   pick one, and the list beside it sends the line only (the expression
   as typed), `expression = result` or the result only. **Clear** beside
@@ -196,6 +196,20 @@ A QR code carries a text to a phone: its camera reads it.
   not read a QR code that holds plain text.
 - When the window says the code is small, make it larger or save the
   image: a camera needs about 4 screen pixels a module.
+- The **Code** column: **Level** is how much of the code can be lost
+  (a smudge, a fold) and still read: L 7%, M 15%, Q 25%, H 30%; a higher
+  level makes a larger code. Auto takes M, or L when M cannot hold the
+  text. **Mask** is the pattern laid over the data so the code has no
+  large blocks or runs; every mask reads, and the code keeps its size.
+  The table scores the eight masks: the share of dark modules and four
+  penalties, N1 (runs of 5 or more alike), N2 (2×2 blocks), N3 (runs
+  that look like a corner square) and N4 (dark away from half). Auto
+  takes the lowest total and is marked `auto`; click a row, or pick a
+  number, for that mask, such as to make the same text look different.
+  A new text goes back to Auto. **Penalty weights** set how much each
+  rule counts in the total (the standard's 3, 3, 40 and 10; **Standard**
+  puts them back), and Auto picks by them. The level and the weights are
+  kept; Copy image and Save as image use the code as shown.
 <!-- /desktop -->
 
 ## Clearing

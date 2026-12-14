@@ -114,4 +114,71 @@ public class QrCodeTests
 		Assert.Equal(Color.White.ToArgb(), picture.GetPixel(0, 0).ToArgb());    // the quiet zone
 		Assert.Equal(Color.Black.ToArgb(), picture.GetPixel(4 * 3, 4 * 3).ToArgb());    // a finder's corner
 	}
+
+	//==================================================================
+	//  Mask, level and penalty weights (owner 2026-12-14)
+	//==================================================================
+	[Theory]
+	[InlineData("2*(5+1) = 12")]
+	[InlineData("สวัสดี ครับ 12.5 บาท")]
+	[InlineData("https://example.com/a/b?c=1")]
+	public void StandardWeightsPickAsZxingDoes(string text)
+	{
+		var made = QrCode.Make(text, QrOptions.Auto);
+		var hints = new Dictionary<EncodeHintType, object> { [EncodeHintType.CHARACTER_SET] = "UTF-8", [EncodeHintType.DISABLE_ECI] = true };
+		int zxing = ZXing.QrCode.Internal.Encoder.encode(text, ZXing.QrCode.Internal.ErrorCorrectionLevel.M, hints).MaskPattern;
+		Assert.Equal(zxing, made.AutoMask);
+		Assert.Equal(zxing, made.Code!.Mask);
+		Assert.Equal(8, made.Scores.Count);
+	}
+
+	[Fact]
+	public void EveryMaskReadsBackAtTheSameSize()
+	{
+		const string text = "สวัสดี 2*(5+1) = 12";
+		int version = QrCode.Make(text).Code!.Version;
+		for (int mask = 0; mask < 8; mask++)
+		{
+			var made = QrCode.Make(text, QrOptions.Auto with { Mask = mask });
+			Assert.Equal(mask, made.Code!.Mask);
+			Assert.Equal(version, made.Code.Version);
+			using var picture = made.Code.Picture(4);
+			Assert.Equal(text, Read(picture));
+		}
+		// the masks' patterns differ
+		var a = QrCode.Make(text, QrOptions.Auto with { Mask = 0 }).Code!.Modules;
+		var b = QrCode.Make(text, QrOptions.Auto with { Mask = 1 }).Code!.Modules;
+		Assert.False(a.Cast<bool>().SequenceEqual(b.Cast<bool>()));
+	}
+
+	[Fact]
+	public void LevelsAndTheirSizes()
+	{
+		string text = new string('a', 100);
+		var l = QrCode.Make(text, QrOptions.Auto with { Level = 'L' }).Code!;
+		var h = QrCode.Make(text, QrOptions.Auto with { Level = 'H' }).Code!;
+		Assert.Equal('L', l.Level);
+		Assert.Equal('H', h.Level);
+		Assert.True(h.Version > l.Version);
+		using var picture = h.Picture(4);
+		Assert.Equal(text, Read(picture));
+		var tooLong = QrCode.Make(new string('a', 1500), QrOptions.Auto with { Level = 'H' });
+		Assert.Null(tooLong.Code);
+		Assert.Equal("Too long for a QR code at level H (1500 bytes; a lower level holds more)", tooLong.Error);
+	}
+
+	[Fact]
+	public void WeightsChangeWhatAutoPicks()
+	{
+		const string text = "2*(5+1) = 12";
+		var standard = QrCode.Make(text, QrOptions.Auto);
+		// only N4 counted: Auto takes the mask nearest half dark (the lowest mask on a tie)
+		var onlyN4 = QrCode.Make(text, QrOptions.Auto with { Weights = new[] { 0, 0, 0, 10 } });
+		int nearest = onlyN4.Scores.OrderBy(s => s.N4).ThenBy(s => s.Mask).First().Mask;
+		Assert.Equal(nearest, onlyN4.AutoMask);
+		Assert.All(onlyN4.Scores, s => Assert.Equal(s.N4, s.Total));
+		// the penalties themselves do not change with the weights
+		Assert.Equal(standard.Scores.Select(s => (s.N1, s.N2, s.N3, s.N4)), onlyN4.Scores.Select(s => (s.N1, s.N2, s.N3, s.N4)));
+		Assert.All(standard.Scores, s => Assert.Equal(s.N1 + s.N2 + s.N3 + s.N4, s.Total));
+	}
 }

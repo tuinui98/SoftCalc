@@ -861,7 +861,8 @@ ends 1:1, the drag insert line is visible enough on dark.
         result shown (blank: the payer types it; 01 11 or 12); CRC-16
         CCITT-FALSE. Read: payee, amount, a wrong checksum said. ID kept
         for the run only. Not yet tried with a real bank app.
-  - [ ] Mask and penalty (owner 2026-12-08; with the print work). Why: the
+  - [x] (built 2026-12-14, desktop, round 4; the readable column left out: every
+        mask reads, ZXing tests each; a version choice later, with Print) Mask and penalty (owner 2026-12-08; with the print work). Why: the
         same text as codes that do not look the same.
         - Mask: Auto or 0-7. Audit: the 8 masks with dark %, penalty N1
           (runs of 5+), N2 (2x2 blocks), N3 (finder-like 1:1:3:1:1), N4
