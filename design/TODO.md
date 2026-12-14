@@ -1039,6 +1039,16 @@ ends 1:1, the drag insert line is visible enough on dark.
       "Allow notifications" prompt closes, History is not scrolled to its
       last line (the `:timer` line's message is below the edge until
       scrolled). Fix only if it shows on a real device.
+- [ ] To test again (owner 2026-12-14; not from the Capacitor 9 move, he
+      thinks): on his iQOO phone the first timer after a restart, plain and
+      exact alike, set and then the app swiped away and the screen off, did
+      not ring or notify until the app was opened; later ones rang. Both
+      paths fail together (local-notifications and ExactAlarmsPlugin), so
+      likely the system (OriginOS counting a swipe as a force stop). Tests,
+      each after a restart: (a) the same on the Lenovo tablet (also shows
+      whether 1.15.1 does it; if so, logcat from the tablet, read-only, with
+      his OK); (b) on the iQOO, Home and screen off without the swipe;
+      (c) on the iQOO with background power "allowed" and auto-start on.
 - [x] Built 2026-12-01 (with ✎ and ✕ on each list row, ✎ editing in the Start fields): Timers window opens on the tab that matters (owner 2026-12-01):
       from the menu or the readout at the right of Input, the tab of the
       timer or alarm running (only timers: Timer tab); timers and alarms
@@ -1187,7 +1197,7 @@ its own process), so it can show a value or open the app, not calculate.
 - [ ] Foldables: Play blocks new apps and updates that miss its baseline
       large-screen / foldable quality from April 2027 and wants foldable
       screenshots; target API 37 from August 2027 (no opt-out of the
-      orientation and resizability changes). SoftCalc already targets 36,
+      orientation and resizability changes). SoftCalc targets 37 since Capacitor 9 (2026-12-12),
       locks no orientation or aspect ratio, and handles screen changes
       without a restart. To check on an emulator (Pixel Fold and the
       resizable device) and a real foldable if there is one: the near-square

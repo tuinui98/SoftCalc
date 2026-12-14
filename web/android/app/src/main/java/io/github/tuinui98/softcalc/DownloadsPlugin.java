@@ -3,7 +3,7 @@
 // The web view does not download, and the share sheet needs an app that
 // saves files, which a device may not have. So Export writes straight to
 // Download/SoftCalc: through MediaStore on Android 10 and later, which needs
-// no permission, and as a plain file on Android 7 to 9, after asking for
+// no permission, and as a plain file on Android 8 and 9, after asking for
 // the storage permission (WRITE_EXTERNAL_STORAGE, declared up to SDK 28).
 // The system's file chooser lists the folder, so Import finds the files.
 
@@ -17,6 +17,8 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+
+import androidx.annotation.RequiresApi;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -95,6 +97,7 @@ public class DownloadsPlugin extends Plugin
 		}
 	}
 
+	@RequiresApi(Build.VERSION_CODES.Q)    // MediaStore.Downloads; save() calls it on Android 10 and later only
 	private void writeMediaStore(String name, String type, byte[] bytes) throws IOException
 	{
 		ContentResolver resolver = getContext().getContentResolver();

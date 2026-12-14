@@ -216,6 +216,16 @@ row). The clock tick stopped once nothing was left to count, because a
 window owned by a minimized one reads as not Visible; it now stops only
 when the Timers window is closed (MainForm.Timers.cs TimerTick).
 
+The APK moved to Capacitor 9.2.0 (AGP 9.4.1, Gradle 9.8.2, targetSdk 37,
+minSdk 26, so Android 8 and later; owner 2026-12-12, as another project
+here needs AGP 9; branch capacitor-9, tag pre-capacitor-9). R8 stays off.
+Tried on an API 37 emulator: 1.16.0 updated in place kept History; no
+bar over the page; a plain timer and an exact one rang with the app away
+(exact: 40 ms late, screen off), an exact one set again after a reboot
+and rang on the second, its notification opened the app; Export to
+Download/SoftCalc and Import back; ECB rates; Back through layers and a
+double Back to leave. Phones (Android 15 and 16) not tried yet.
+
 Version 1.16.0 (2026-12-09): the Timers window's stopwatch clock
 no longer flickers (drawn off screen). QR window layout (owner 2026-12-09):
 Input group (History line list with Line / Line = result / Result,

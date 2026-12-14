@@ -652,6 +652,10 @@
 		{
 			return 2;
 		}
+		if (aboutOpen)    // Back goes straight to the main screen (owner 2026-12-14)
+		{
+			return 1;
+		}
 		return sheet !== null ? 1 : 0;
 	}
 	const depth = $derived(layerDepth());
@@ -719,6 +723,11 @@
 		else if (helpOpen && helpTopic) helpTopic = null;
 		else if (graphOpen && graphInner) graphView?.closeInner();
 		else if (randomOpen && randomInner) randomView?.closeInner();
+		else if (aboutOpen)
+		{
+			aboutOpen = false;
+			focusInput();
+		}
 		else if (helpOpen || namesOpen || settingsOpen || graphOpen || compoundOpen || randomOpen || timersOpen)
 		{
 			timersOpen = false;

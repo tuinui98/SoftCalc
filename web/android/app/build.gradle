@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Capacitor 9 (AGP 9, Gradle 9): the variables.gradle values this file uses, named here
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
 // The release signing key is never in git: keystore.local.properties (gitignored,
 // form in keystore.example.properties) names the keystore outside the repo and its passwords.
 // The app's version is SoftCalc's own (ui/SoftCalc/SoftCalc.csproj <Version>, as the desktop and the
@@ -25,7 +33,6 @@ android {
     defaultConfig {
         applicationId "io.github.tuinui98.softcalc"
         minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode softcalcCode
         versionName softcalcName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -47,16 +54,11 @@ android {
     }
     buildTypes {
         release {
-            signingConfig keystoreFile.exists() ? signingConfigs.release : null
+            signingConfig = keystoreFile.exists() ? signingConfigs.release : null
+            // R8 stays off: the plugins are found by reflection (owner 2026-12-12, Capacitor 9)
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-    }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
 
@@ -69,7 +71,6 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'
