@@ -874,11 +874,20 @@ ends 1:1, the drag insert line is visible enough on dark.
         - Level L/M/Q/H choice in the same round.
   - [ ] Print (owner 2026-12-08): codes printed in one go; a choice to
         make each code of the same text look different (other masks).
-  - [ ] Style, for print (owner 2026-12-08; was "not recommended", the
+  - [x] (built 2026-12-15, desktop, round 5) Style, for print (owner 2026-12-08; was "not recommended", the
         owner wants it): rounded blocks (corners cut), circle dots, a
         logo on top (level H), a text and a decorated frame around the
         code. Each styled code read back by ZXing before it is used,
-        with a warning when it does not read.
+        with a warning when it does not read. Built: a Code/Style tab
+        pair; colour sets and six colours (dots, corners, background,
+        frame, outside, text), click to pick or drag onto the code;
+        square/rounded/circle dots and corners; logo (file or drop,
+        Auto level H); frame none/line/rounded/thick; caption typed or
+        from the code; screen, Copy, PNG and SVG (Logic/QrArt.cs).
+  - [ ] Saved codes (owner 2026-12-15): keep codes made and styled in
+        SoftCalc; add, delete, style further, call one back to show.
+  - [ ] Frame decorations (owner 2026-12-15): drag a logo or icon onto
+        the frame to decorate it.
   - Not doing: a PNG/GIF picture in a QR code (no standard way a
     scanner shows one; a data: URI fits only a tiny picture). Reading a
     QR code (picture, camera, clipboard) is a later step, maybe.
