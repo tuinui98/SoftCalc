@@ -318,6 +318,8 @@ internal sealed partial class QrWindow : Form
 	{
 		("wolfram", "&Wolfram Language"), ("wa", "Wolfram|&Alpha link"), ("matlab", "&MATLAB / Octave"),
 		("python", "&Python (NumPy)"), ("latex", "&LaTeX"),
+		("excel", "&Excel / Sheets (cells A1, B1...)"), ("lambda", "Excel / Sheets (LAMBDA)"),
+		("geogebra", "&GeoGebra"), ("desmos", "&Desmos"), ("google", "G&oogle link (a graph)"),
 	};
 
 	/// <summary>Writes a name or formula in a form (form, text, graph): set by the main window.</summary>

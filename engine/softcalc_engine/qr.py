@@ -19,7 +19,9 @@ equations. `:qr "vars"` sends the word itself.
 Other programs' forms (owner 2026-12-08): `:qr wolfram f`, `:qr wa f`,
 `:qr matlab f`, `:qr python f`, `:qr latex f` send function f, a
 variable, an expression or an equation written for that program
-(export_forms.py); `wa` is a Wolfram|Alpha link.
+(export_forms.py); `wa` is a Wolfram|Alpha link. Added 2026-12-16: `excel`
+(cells A1, B1, ...), `lambda` (an Excel LAMBDA), `geogebra`, `desmos`,
+`google` (a search link that draws the graph).
 
 Wi-Fi (owner 2026-12-15): `:qr wifi` alone asks the UI for its Wi-Fi
 form ({"make": "wifi"}); `:qr wifi name password` sends the WIFI: text
@@ -41,9 +43,11 @@ WORDS = ("qr",)
 MAX_BYTES = 2953    # version 40, level L, byte mode
 REFERENCE = re.compile(r"([$#])(\d+)")
 HINT = (':qr text  ($n a result, #n its line; :qr alone: the clipboard; :qr vars, fns, defs, graph, all;'
-        ' :qr wolfram, wa, matlab, python, latex and a name or formula; :qr wifi name password)')
+        ' :qr wolfram, wa, matlab, python, latex, excel, lambda, geogebra, desmos, google and a name or formula;'
+        ' :qr wifi name password)')
 FORM_NAMES = {"wolfram": "Wolfram Language", "wa": "a Wolfram|Alpha link", "matlab": "MATLAB",
-              "python": "Python", "latex": "LaTeX"}
+              "python": "Python", "latex": "LaTeX", "excel": "Excel cells", "lambda": "an Excel LAMBDA",
+              "geogebra": "GeoGebra", "desmos": "Desmos", "google": "a Google link"}
 SETS = {"vars": (True, False), "fns": (False, True), "defs": (True, True), "graph": (False, False), "all": (True, True)}
 NONE = {"vars": "No variables to send", "fns": "No functions to send", "defs": "No variables or functions to send"}
 

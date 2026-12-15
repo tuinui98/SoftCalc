@@ -815,8 +815,13 @@ ends 1:1, the drag insert line is visible enough on dark.
         setting followed; "Can't write fv() in MATLAB" for what has no
         counterpart. `:qr matlab f`; Copy as ▸ and QR code as ▸ in the
         Input, Variables and Graph list menus; Form ▾ in the QR window.
-  - [ ] Later forms: Excel / Google Sheets, links to GeoGebra, Desmos,
-        Google (check first that each takes a formula in its link).
+  - [x] (built 2026-12-16, desktop; owner: 1-4 of the proposal) More forms:
+        Excel / Sheets cells (A1, B1, ...) and LAMBDA, GeoGebra Input
+        text, Desmos LaTeX, a Google search link. Desmos and GeoGebra take
+        no formula in a link (searched): their text is pasted.
+  - [ ] Later forms, owner to pick (2026-12-16): Unicode text (x² + sin(x)),
+        Word UnicodeMath, JavaScript, C/C++, SymPy, Julia, R, a Microsoft
+        Math Solver link (undocumented URL).
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a

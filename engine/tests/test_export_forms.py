@@ -108,7 +108,7 @@ def test_definition_lines_and_variables():
     ("wolfram", "z+1", "Unknown name 'z'"),
     ("python", "nosuch", "Unknown name 'nosuch'"),
     ("latex", "1 [ft->in]", "Can't write a unit conversion in LaTeX"),
-    ("excel", "1", "Unknown form 'excel'"),
+    ("basic", "1", "Unknown form 'basic'"),
 ])
 def test_refused(form, text, message):
     with pytest.raises(CalcError, match=message.replace("(", r"\(").replace(")", r"\)").replace("[", r"\[")):
@@ -152,3 +152,77 @@ def test_matrices():
     assert export_forms.export(engine, "python", "det(transpose(m))").endswith("np.linalg.det(np.transpose(m))")
     assert export_forms.export(engine, "latex", "transpose(m)^-1").endswith(r"\left(m^{\mathsf{T}}\right)^{-1}")
     assert export_forms.export(engine, "matlab", "sin(v)+v*3") == "v = [1, 2];\nsin(v) + v.*3"
+
+
+# Added 2026-12-16: Excel (cells and LAMBDA), GeoGebra, Desmos, a Google link (owner: 1-4)
+def test_excel_cells_and_lambda():
+    engine = engine_with("a=5", "f(x)=a*x^2+sin(x)", "g(x,t)=-x^2+t*f(x)", "m=[[1,2],[3,4]]")
+    assert export_forms.export(engine, "excel", "f") == "=5*A1^2 + SIN(A1)"
+    assert export_forms.export(engine, "excel", "g") == "=-(A1^2) + B1*(5*A1^2 + SIN(A1))"
+    assert export_forms.export(engine, "lambda", "g") == "=LAMBDA(x, t, -(x^2) + t*(5*x^2 + SIN(x)))"
+    assert export_forms.export(engine, "lambda", "sin(x)/x", graph=True) == "=LAMBDA(x, SIN(x)/x)"
+    assert export_forms.export(engine, "excel", "-2^2+5!") == "=-(2^2) + GAMMA(5 + 1)"    # Excel: -2^2 is 4
+    assert export_forms.export(engine, "excel", "round(pi)+round(e,2)+7 mod 3") == \
+        "=ROUND(PI(), 0) + ROUND(EXP(1), 2) + MOD(7, 3)"
+    assert export_forms.export(engine, "excel", "inv(m)*m") == "=MMULT(MINVERSE({1,2;3,4}), {1,2;3,4})"
+    assert export_forms.export(engine, "excel", "det(m)") == "=MDETERM({1,2;3,4})"
+    assert export_forms.export(engine_with("r(x)=2x"), "lambda", "r") == "=LAMBDA(x, 2*x)"    # its name is not written
+
+
+@pytest.mark.parametrize("form, text, message", [
+    ("excel", "2+3i", "complex number in Excel"),
+    ("excel", "x^2+y^2=4", "only y = a formula in x"),
+    ("excel", "[x,2]", "takes numbers only"),
+    ("excel", "trace([[1,2],[3,4]])", "Can't write trace() in Excel"),
+    ("lambda", "f(t1)=t1", "Can't write t1 in Excel: it reads as a cell"),
+    ("lambda", "f(r)=r", "Can't write r in Excel"),
+    ("geogebra", "erfc(1)", "Can't write erfc() in GeoGebra"),
+    ("desmos", "[[1,2],[3,4]]", "Can't write a matrix in Desmos"),
+    ("desmos", "det([[1,2],[3,4]])", "Can't write det() in Desmos"),
+])
+def test_new_forms_refuse(form, text, message):
+    with pytest.raises(CalcError, match=message.replace("(", r"\(").replace(")", r"\)")):
+        export_forms.export(engine_with(), form, text, graph=form == "excel" and "=" in text)
+
+
+def test_excel_angles():
+    engine = engine_with(angle="deg")
+    assert export_forms.export(engine, "excel", "sin(x)+asin(x)", graph=True) == \
+        "=SIN(RADIANS(A1)) + DEGREES(ASIN(A1))"
+    engine.settings.angle = "grad"
+    assert export_forms.export(engine, "excel", "tan(x+1)", graph=True) == "=TAN((A1 + 1)*PI()/200)"
+
+
+def test_geogebra():
+    engine = engine_with("a=5", "f(x)=a*x^2+sin(x)", "m=[[1,2],[3,4]]")
+    assert export_forms.export(engine, "geogebra", "f") == "a = 5\nf(x) = a*x^2 + sin(x)"
+    assert export_forms.export(engine, "geogebra", "x^2+y^2=4", graph=True) == "x^2 + y^2 = 4"
+    assert export_forms.export(engine, "geogebra", "sin(x)/x", graph=True) == "y = sin(x)/x"
+    assert export_forms.export(engine, "geogebra", "inv(m)+m^2") == \
+        "m = {{1, 2}, {3, 4}}\nInvert(m) + m^2"
+    assert export_forms.export(engine, "geogebra", "log10(x)+round(x,2)", graph=True) == "y = lg(x) + round(x, 2)"
+    engine.settings.angle = "deg"
+    assert export_forms.export(engine, "geogebra", "sin(2x)+asin(x)", graph=True) == "y = sin((2*x)°) + arcsin(x)/°"
+
+
+def test_desmos():
+    engine = engine_with("rate=0.07", "f(x)=rate*x^2")
+    assert export_forms.export(engine, "desmos", "f") == \
+        "r_{ate} = 0.07\nf\\left(x\\right) = r_{ate} \\cdot x^{2}"    # one-letter names
+    assert export_forms.export(engine, "desmos", "x^2+y^2=4", graph=True) == "x^{2} + y^{2} = 4"
+    assert export_forms.export(engine, "desmos", "gamma(x)+7 mod 3", graph=True) == \
+        "y = \\left(x - 1\\right)! + \\operatorname{mod}\\left(7, 3\\right)"
+    assert export_forms.export(engine, "desmos", "ceil(x)+log10(x)+[1,2]", graph=True) == \
+        "y = \\operatorname{ceil}\\left(x\\right) + \\log\\left(x\\right) + \\left[1, 2\\right]"
+    engine.settings.angle = "deg"
+    assert export_forms.export(engine, "desmos", "sin(x)", graph=True) == \
+        "y = \\sin\\left(x\\cdot\\frac{\\pi}{180}\\right)"
+
+
+def test_google_link():
+    engine = engine_with("a=5", "f(x)=a*x^2+sin(x)")
+    link = export_forms.export(engine, "google", "f")
+    assert link.startswith("https://www.google.com/search?q=")
+    assert urllib.parse.unquote_plus(link.split("q=", 1)[1]) == "5*x^2 + sin(x)"
+    eq = export_forms.export(engine, "google", "x^2+y^2=4", graph=True)
+    assert urllib.parse.unquote_plus(eq.split("q=", 1)[1]) == "x^2 + y^2 = 4"
