@@ -260,12 +260,37 @@ A QR code carries a text to a phone: its camera reads it.
   square, rounded or circle. **Logo...** puts a picture in the middle (a
   picture file dropped on the code while the tab is open does too);
   Auto level takes H then. **Frame** draws a line, rounded or thick
-  border; **Text** writes a line under the code, or **From the code**
-  takes it from what the code holds (a network's name, a PromptPay
-  payee and amount, a link's site). The window reads the styled code
+  border; **Space** sets the room round it (for decorations). **Text
+  above** and **Text below** write up to two lines each (Enter for the
+  second), or **From the code** takes it from what the code holds (a
+  network's name, a PromptPay payee and amount, a link's site).
+  **Font** picks the texts' font, bold and italic (**Auto**: Segoe UI,
+  Leelawadee UI for Thai), and its size: Auto (as large as fits) or a
+  share of the code's width, made smaller only when a line would not
+  fit. **Icon of the code's kind** puts a Wi-Fi, phone, mail, map pin...
+  icon before the text below. The window reads the styled code
   back and says so in red when it does not read, or when its colours
   are hard for a scanner. The screen, Copy image and Save as image (PNG
   or SVG) use the style, and it is kept. **Plain style** puts it back.
+- The **Icons** tab decorates the picture: 100 icons, **Filled** or
+  **Line**; drag one onto the frame, or click it to add it at the next
+  corner. **Picture file...** (or a picture file dropped on the frame)
+  adds your own picture. A decoration never sits on the code: dropped
+  there, it moves out past the nearest side (give it room with
+  **Space**). On the picture, drag a decoration to move it, turn the
+  wheel over it to size it, and right-click it for its colour (icons
+  take the frame's colour until given one), filled or line, to bring it
+  to the front, or to remove it; a colour dragged onto it colours it
+  too. **Remove all** takes them off. Icons: Phosphor (MIT).
+- The **Saved** tab keeps codes in SoftCalc: **Save as new...** keeps
+  the code shown with its level, version, mask and whole style (its
+  logo and pictures copied into the data folder, so moving the files
+  does not lose them). Double-click one (or **Open**) to show it again,
+  change it and **Update** it, print it or save it as a picture.
+  **Rename...**, **Duplicate** and **Delete...** (asked first; it
+  cannot be undone); the box above searches names and texts. A Wi-Fi
+  password or a PromptPay ID is kept in the data folder as it is: the
+  window asks first.
 - **Print...** prints copies of the code with its style: the number of
   **Copies** and the **QR size** in centimetres, the code's own square
   as a ruler measures it; the window says the whole picture's size with

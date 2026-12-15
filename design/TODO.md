@@ -915,10 +915,18 @@ ends 1:1, the drag insert line is visible enough on dark.
         square/rounded/circle dots and corners; logo (file or drop,
         Auto level H); frame none/line/rounded/thick; caption typed or
         from the code; screen, Copy, PNG and SVG (Logic/QrArt.cs).
-  - [ ] Saved codes (owner 2026-12-15): keep codes made and styled in
-        SoftCalc; add, delete, style further, call one back to show.
-  - [ ] Frame decorations (owner 2026-12-15): drag a logo or icon onto
-        the frame to decorate it.
+  - [x] (built 2026-12-15, desktop, round 8) Saved codes: a Saved tab;
+        qr-codes.json and qr-images\ (pictures copied in by content hash,
+        pruned); Save as new, Update, Open, Rename, Duplicate, Delete
+        (asked; permanent); search; a Wi-Fi password or PromptPay ID
+        kept as typed after asking (Persistence/QrStore.cs).
+  - [x] (built 2026-12-15, desktop, round 8) Frame decorations and texts:
+        text above and below (two lines), font, bold, italic, size (Auto
+        or %), Space round the frame, the kind's icon by the text below;
+        an Icons tab with 100 Phosphor icons (MIT, fill and regular, the
+        owner picked them from a side-by-side of Tabler, Lucide and
+        Phosphor), or a picture file; drag, wheel, right-click; never on
+        the code (2 quiet-zone modules kept clear).
   - Not doing: a PNG/GIF picture in a QR code (no standard way a
     scanner shows one; a data: URI fits only a tiny picture). Reading a
     QR code (picture, camera, clipboard) is a later step, maybe.

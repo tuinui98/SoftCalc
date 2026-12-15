@@ -70,9 +70,11 @@ internal sealed partial class QrWindow
 		codeTab.Controls.Add(code);
 		_styleTab.Controls.Add(StyleColumn());
 		_iconsTab.Controls.Add(IconsColumn());
+		_savedTab.Controls.Add(SavedColumn());
 		_tabs.TabPages.Add(codeTab);
 		_tabs.TabPages.Add(_styleTab);
 		_tabs.TabPages.Add(_iconsTab);
+		_tabs.TabPages.Add(_savedTab);
 		_view.StickersChanged += ShowStyled;
 		_view.StickerMenu += ShowStickerMenu;
 		_view.AllowDrop = true;
