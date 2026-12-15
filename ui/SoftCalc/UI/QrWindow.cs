@@ -2,7 +2,7 @@
 //
 // Opened by `:qr` in Input and by Send via QR code... in the History, Input,
 // Variables and Graph menus (MenuItem builds that item for each). History
-// and Result put a History line's whole line or its result in (now a list, below); â—€ â–¶ went to the
+// and Result put a History line's whole line or its result in (now a list, below); ◀ ▶ went to the
 // older and newer results. The text can be typed in: the code follows it, and
 // a bar shows its bytes against 300 (some scanners stop there) and 2953.
 // Wi-Fi... makes a network's code; Copy image; Save as image writes a PNG or
@@ -100,12 +100,12 @@ internal sealed class QrWindow : Form
 		};
 		_part.SelectedIndex = (int)LinePart.Result;
 		//==================================================================
-		//  BLOCK 1 â€” Input : History lines, Wi-Fi, PromptPay, file, clipboard
+		//  BLOCK 1 — Input : History lines, Wi-Fi, PromptPay, file, clipboard
 		//==================================================================
 		var wifi = new Button { Text = "&Wi-Fi...", AutoSize = true };
 		var promptPay = new Button { Text = "Prompt&Pay...", AutoSize = true };
 		var openFile = new Button { Text = "&Open file...", AutoSize = true };
-		var clip = new Button { Text = "&Clipboard â–¾", AutoSize = true };
+		var clip = new Button { Text = "&Clipboard ▾", AutoSize = true };
 		var clipMenu = new ContextMenuStrip();
 		clipMenu.Items.Add("&Paste: a text, or a picture to read", null, (_, _) => PasteClipboard());
 		clipMenu.Items.Add("Clipboard &history... (Win+V)", null, (_, _) => ClipboardHistory());
@@ -145,12 +145,12 @@ internal sealed class QrWindow : Form
 		// end BLOCK 1
 
 		//==================================================================
-		//  BLOCK 2 â€” Output : the code to Input, as a picture, for other programs
+		//  BLOCK 2 — Output : the code to Input, as a picture, for other programs
 		//==================================================================
 		_save.Click += (_, _) => SaveImage();
 		_copy.Click += (_, _) => CopyImage();
 		// the text written for another program, in place (owner 2026-12-08)
-		var form = new Button { Text = "Con&vert to â–¾", AutoSize = true };
+		var form = new Button { Text = "Con&vert to ▾", AutoSize = true };
 		var formMenu = new ContextMenuStrip();
 		foreach (var (key, label) in Forms)
 		{
@@ -190,7 +190,7 @@ internal sealed class QrWindow : Form
 		// end BLOCK 2
 
 		//==================================================================
-		//  BLOCK 3 â€” Text : typed, pasted, read from a picture
+		//  BLOCK 3 — Text : typed, pasted, read from a picture
 		//==================================================================
 		_text.TextChanged += (_, _) =>
 		{
@@ -235,7 +235,7 @@ internal sealed class QrWindow : Form
 		// end BLOCK 3
 
 		//==================================================================
-		//  BLOCK 4 â€” Layout : groups on top, the code and a settings column, the text below
+		//  BLOCK 4 — Layout : groups on top, the code and a settings column, the text below
 		//==================================================================
 		var tips = new ToolTip();
 		tips.SetToolTip(_lines, "A History line; the list beside it picks the line, the line and its result, or the result only");
@@ -469,7 +469,7 @@ internal sealed class QrWindow : Form
 		public override string ToString()
 		{
 			string text = $"{LineOf(Entry)} = {Entry.Text}".ReplaceLineEndings(" ");
-			return text.Length > 90 ? text[..89] + "â€¦" : text;
+			return text.Length > 90 ? text[..89] + "…" : text;
 		}
 	}
 
