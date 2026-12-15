@@ -16,7 +16,6 @@ expression or a Graph equation in one of FORMS:
     unicode  text for a chat or a note         f(x) = x² + sin(x)
     word     Word's equation editor (UnicodeMath)  f(x) = x^2 + sin(x)
     js       JavaScript                        const f = (x) => x ** 2 + Math.sin(x);
-    mathsolver  a Microsoft Math Solver link   https://mathsolver.microsoft.com/en/solve-problem/...
 
 text is a name (a function or variable of yours), a definition line, an
 expression or an equation `lhs = rhs` in x and y. graph says the text
@@ -43,10 +42,16 @@ The LAMBDA form calls itself on A1, B1, ... (=LAMBDA(x, ...)(A1)): Google
 Sheets refuses a LAMBDA left uncalled in a cell (owner's test
 2026-12-16); for the Name Manager or Named functions drop the call.
 
-Added 2026-12-16 (owner: 5, 6, 7, 11): Unicode text (superscripts, √, π),
+Added 2026-12-16 (owner: 5, 6, 7): Unicode text (superscripts, √, π),
 Word's UnicodeMath (matrices as ■(1&2@3&4)), JavaScript (Math.*; no
-lists, matrices, gamma or complex numbers; % made a floored mod), and a
-Microsoft Math Solver link (its URL is not documented).
+lists, matrices, gamma or complex numbers; % made a floored mod). A
+Microsoft Math Solver link was dropped: the site was retired 2025-07-07
+(its links answer 404).
+
+From the owner's tests 2026-12-16: the Google link writes a function as
+f(x) = ... (Google draws nothing without it); LaTeX of several lines is
+an aligned block (one line ran them together); GeoGebra's several lines
+go in one Execute({"...", "..."}) (its Input bar takes one line).
 """
 
 import keyword
@@ -62,13 +67,10 @@ from .parser import parse, parse_line
 
 FORMS = {"wolfram": "Wolfram Language", "wa": "Wolfram|Alpha", "matlab": "MATLAB", "python": "Python",
          "latex": "LaTeX", "excel": "Excel", "lambda": "Excel", "geogebra": "GeoGebra", "desmos": "Desmos",
-         "google": "Google", "unicode": "Unicode text", "word": "Word", "js": "JavaScript",
-         "mathsolver": "Math Solver"}
+         "google": "Google", "unicode": "Unicode text", "word": "Word", "js": "JavaScript"}
 WA_URL = "https://www.wolframalpha.com/input?i="
 GOOGLE_URL = "https://www.google.com/search?q="
-MATHSOLVER_URL = "https://mathsolver.microsoft.com/en/solve-problem/"
-STYLES = {"google": "wa", "geogebra": "wa", "desmos": "latex", "lambda": "excel", "unicode": "wa", "word": "wa",
-          "mathsolver": "wa"}
+STYLES = {"google": "wa", "geogebra": "wa", "desmos": "latex", "lambda": "excel", "unicode": "wa", "word": "wa"}
 SUPERSCRIPT = str.maketrans("0123456789-+()nixy", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺⁽⁾ⁿⁱˣʸ")
 SUPERSCRIBED = re.compile(r"[0-9nixy()+-]+\Z")    # the form each is written like
 EXCEL_CELL = re.compile(r"([a-z]{1,3}\d+|r\d*c\d*|r|c)\Z", re.IGNORECASE)    # names Excel reads as a cell
@@ -151,7 +153,6 @@ MATRIX_NAMES = {
     "desmos": {},
 }
 MATRIX_NAMES["google"] = MATRIX_NAMES["wa"]
-MATRIX_NAMES["mathsolver"] = MATRIX_NAMES["wa"]
 MATRIX_NAMES["unicode"] = {"inv": "inv", "det": "det", "transpose": "transpose", "trace": "tr", "rank": "rank",
                            "eig": "eig"}
 MATRIX_NAMES["word"] = MATRIX_NAMES["unicode"]
@@ -183,7 +184,7 @@ class Writer:
         self.engine = engine
         self.form = form
         self.style = STYLES.get(form, form)
-        self.inline = form in ("wa", "google", "excel", "lambda", "mathsolver")
+        self.inline = form in ("wa", "google", "excel", "lambda")
         self.pretty = form in ("unicode", "word")
         self.ggb = form == "geogebra"
         self.desmos = form == "desmos"
@@ -287,13 +288,16 @@ class Writer:
                     fn = self.engine.functions[key]
                     out.append(self.define_line(fn.name, fn.params, fn.body))
         out.append(last)
+        if self.style == "latex" and not self.desmos and len(out) > 1:
+            rows = [line.replace(" = ", " &= ", 1) if " = " in line else "& " + line for line in out]
+            return "\\begin{aligned}\n" + " \\\\\n".join(rows) + "\n\\end{aligned}"
+        if self.ggb and len(out) > 1:
+            return "Execute({" + ", ".join('"' + line + '"' for line in out) + "})"    # one line for the Input bar
         text = "\n".join(self.imports() + out)
         if self.form == "wa":
             return WA_URL + urllib.parse.quote_plus(text)
         if self.form == "google":
             return GOOGLE_URL + urllib.parse.quote_plus(text)
-        if self.form == "mathsolver":
-            return MATHSOLVER_URL + urllib.parse.quote(text, safe="")
         if self.style == "excel":
             if self.form == "lambda" and self.axes and not text.startswith("LAMBDA("):
                 text = f"LAMBDA({', '.join(self.axes)}, {text})"
@@ -346,6 +350,8 @@ class Writer:
         own = {p.lower() for p in params}
         if self.form == "excel":
             self.cells = {p.lower(): self.cell(i) for i, p in enumerate(params)}
+        if self.form == "google":
+            return f"{name}({', '.join(params)}) = {self.expression(body, own)}"    # Google draws f(x) = ...
         if self.form == "lambda":
             for param in params:
                 if EXCEL_CELL.match(param):
@@ -384,14 +390,14 @@ class Writer:
                 return self.lines(right, [])
             self.lambda_call = "(A1)"
             return self.lines(f"LAMBDA(x, {right})", [])
-        if self.ggb or self.pretty or self.form == "mathsolver":
+        if self.ggb or self.pretty:
             return self.lines(f"y = {right}" if plain else f"{left} = {right}", [])
         if self.style == "js":
             if plain:
                 return self.lines(f"const y = (x) => {right};", [])
             return self.lines(f"const curve = (x, y) => {left} - {self.wrap_side(rhs, right)};    // 0 on the curve", [])
         if self.form == "google":
-            return self.lines(right if plain else f"{left} = {right}", [])
+            return self.lines(f"f(x) = {right}" if plain else f"{left} = {right}", [])
         if self.style == "latex":
             return self.lines(f"{left} = {right}", [])
         if self.style == "wa":
@@ -604,6 +610,10 @@ class Writer:
                 lt = self.paren(lt) if ll < MUL else lt
                 rt = self.paren(rt) if rl <= MUL else rt
                 return f"{lt} \\bmod {rt}", MUL
+            if self.ggb:
+                a = lt if ll >= MUL else self.paren(lt)
+                b = rt if rl > MUL else self.paren(rt)
+                return f"{a} - {b}*floor({a}/{b})", ADD    # GeoGebra's Graphing app has no Mod
             if self.style == "js":
                 a = lt if ll >= MUL else self.paren(lt)
                 b = rt if rl > MUL else self.paren(rt)
@@ -661,7 +671,7 @@ class Writer:
             return self.matrix_call(key, name, args, params)
         table = {"wolfram": WOLFRAM_NAMES, "wa": WA_NAMES, "matlab": MATLAB_NAMES, "python": PYTHON_NAMES,
                  "latex": LATEX_NAMES, "excel": EXCEL_NAMES, "lambda": EXCEL_NAMES, "geogebra": GEOGEBRA_NAMES,
-                 "desmos": DESMOS_NAMES, "google": WA_NAMES, "mathsolver": WA_NAMES, "unicode": UNICODE_NAMES,
+                 "desmos": DESMOS_NAMES, "google": WA_NAMES, "unicode": UNICODE_NAMES,
                  "word": WORD_NAMES, "js": JS_NAMES}[self.form]
         if self.pretty and key in ("sqrt", "abs", "ceil", "floor") and len(args) == 1:
             inner, level = self.node(args[0], params)
@@ -680,7 +690,7 @@ class Writer:
         if key == "round" and len(args) > 1 and self.style == "latex":
             texts = [self.expression(a, params) for a in args]
             return f"\\operatorname{{round}}\\left({texts[0]}, {texts[1]}\\right)", ATOM
-        if len(args) != 1 and (key != "round" or self.form in ("wa", "google", "mathsolver", "js")):
+        if len(args) != 1 and (key != "round" or self.form in ("wa", "google", "js")):
             raise CalcError(f"{name}() takes one value")
         if key == "round" and self.style == "excel":
             texts = [self.expression(a, params) for a in args]

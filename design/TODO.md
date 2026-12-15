@@ -820,9 +820,11 @@ ends 1:1, the drag insert line is visible enough on dark.
         text, Desmos LaTeX, a Google search link. Desmos and GeoGebra take
         no formula in a link (searched): their text is pasted.
   - [x] (built 2026-12-16; owner: 5, 6, 7, 11) Unicode text, Word
-        UnicodeMath, JavaScript, a Microsoft Math Solver link. The LAMBDA
-        form now calls itself on A1, B1 (owner: Sheets refused an uncalled
-        LAMBDA).
+        UnicodeMath, JavaScript. The Math Solver link was dropped: the site
+        was retired 2025-07-07 (owner's test: its link failed). The LAMBDA
+        form calls itself on A1, B1 (Sheets refused an uncalled LAMBDA);
+        Google gets f(x) = ...; LaTeX lines in aligned; GeoGebra lines in
+        Execute({...}) (owner's tests).
   - [ ] Later forms, owner to pick: C/C++, SymPy, Julia, R.
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).

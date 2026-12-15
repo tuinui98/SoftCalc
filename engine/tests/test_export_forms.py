@@ -42,7 +42,7 @@ def test_function_with_what_it_uses():
     assert export_forms.export(engine, "matlab", "f") == (
         "a = 5;\ng = @(t) a.*t + 1;\nf = @(x) x.^2 + sin(x) + g(x)./3;")
     assert export_forms.export(engine, "latex", "f").endswith(
-        "f\\left(x\\right) = x^{2} + \\sin\\left(x\\right) + \\frac{g\\left(x\\right)}{3}")
+        "f\\left(x\\right) &= x^{2} + \\sin\\left(x\\right) + \\frac{g\\left(x\\right)}{3}\n\\end{aligned}")
 
 
 def test_wolfram_alpha_link_puts_values_and_bodies_in():
@@ -150,7 +150,7 @@ def test_matrices():
     assert export_forms.export(engine, "matlab", "m^-1*v") == "m = [1, 2; 3, 4];\nv = [1, 2];\ninv(m) * v.'"
     assert export_forms.export(engine, "python", "m^3").endswith("np.linalg.matrix_power(m, 3)")
     assert export_forms.export(engine, "python", "det(transpose(m))").endswith("np.linalg.det(np.transpose(m))")
-    assert export_forms.export(engine, "latex", "transpose(m)^-1").endswith(r"\left(m^{\mathsf{T}}\right)^{-1}")
+    assert export_forms.export(engine, "latex", "transpose(m)^-1").endswith(r"\left(m^{\mathsf{T}}\right)^{-1}" "\n\\end{aligned}")
     assert export_forms.export(engine, "matlab", "sin(v)+v*3") == "v = [1, 2];\nsin(v) + v.*3"
 
 
@@ -196,12 +196,13 @@ def test_excel_angles():
 
 def test_geogebra():
     engine = engine_with("a=5", "f(x)=a*x^2+sin(x)", "m=[[1,2],[3,4]]")
-    assert export_forms.export(engine, "geogebra", "f") == "a = 5\nf(x) = a*x^2 + sin(x)"
+    assert export_forms.export(engine, "geogebra", "f") == 'Execute({"a = 5", "f(x) = a*x^2 + sin(x)"})'
     assert export_forms.export(engine, "geogebra", "x^2+y^2=4", graph=True) == "x^2 + y^2 = 4"
     assert export_forms.export(engine, "geogebra", "sin(x)/x", graph=True) == "y = sin(x)/x"
     assert export_forms.export(engine, "geogebra", "inv(m)+m^2") == \
-        "m = {{1, 2}, {3, 4}}\nInvert(m) + m^2"
+        'Execute({"m = {{1, 2}, {3, 4}}", "Invert(m) + m^2"})'
     assert export_forms.export(engine, "geogebra", "log10(x)+round(x,2)", graph=True) == "y = lg(x) + round(x, 2)"
+    assert export_forms.export(engine, "geogebra", "(-7) mod 3") == "-7 - 3*floor(-7/3)"    # no Mod in Graphing
     engine.settings.angle = "deg"
     assert export_forms.export(engine, "geogebra", "sin(2x)+asin(x)", graph=True) == "y = sin((2*x)°) + arcsin(x)/°"
 
@@ -224,7 +225,9 @@ def test_google_link():
     engine = engine_with("a=5", "f(x)=a*x^2+sin(x)")
     link = export_forms.export(engine, "google", "f")
     assert link.startswith("https://www.google.com/search?q=")
-    assert urllib.parse.unquote_plus(link.split("q=", 1)[1]) == "5*x^2 + sin(x)"
+    assert urllib.parse.unquote_plus(link.split("q=", 1)[1]) == "f(x) = 5*x^2 + sin(x)"    # Google draws f(x) = ...
+    graph = export_forms.export(engine, "google", "sin(x)/x", graph=True)
+    assert urllib.parse.unquote_plus(graph.split("q=", 1)[1]) == "f(x) = sin(x)/x"
     eq = export_forms.export(engine, "google", "x^2+y^2=4", graph=True)
     assert urllib.parse.unquote_plus(eq.split("q=", 1)[1]) == "x^2 + y^2 = 4"
 
@@ -258,8 +261,8 @@ def test_javascript():
     assert export_forms.export(engine, "js", "sin(x)", graph=True) == "const y = (x) => Math.sin(x * Math.PI / 180);"
 
 
-def test_math_solver_link():
-    link = export_forms.export(engine_with("f(x)=x^2+sin(x)"), "mathsolver", "f")
-    assert link.startswith("https://mathsolver.microsoft.com/en/solve-problem/")
-    assert urllib.parse.unquote(link.rsplit("/", 1)[1]) == "x^2 + sin(x)"
-    assert "+" not in link.rsplit("/", 1)[1]    # spaces as %20 in a path
+def test_latex_lines_are_aligned():
+    engine = engine_with("a=5", "f(x)=a*x^2")
+    assert export_forms.export(engine, "latex", "f") == \
+        "\\begin{aligned}\na &= 5 \\\\\nf\\left(x\\right) &= a \\cdot x^{2}\n\\end{aligned}"
+    assert export_forms.export(engine, "latex", "x^2") == "x^{2}"    # one line stays as it is
