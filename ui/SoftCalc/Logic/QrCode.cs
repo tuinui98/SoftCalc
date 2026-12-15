@@ -22,8 +22,9 @@ using ZXing.QrCode.Internal;
 
 namespace SoftCalc.Logic;
 
-/// <summary>How to make a code: Level null for Auto (M, else L), Mask null for Auto, the four penalty weights.</summary>
-internal sealed record QrOptions(char? Level, int? Mask, int[] Weights)
+/// <summary>How to make a code: Level null for Auto (M, else L), Mask null for Auto, the four penalty weights,
+/// Version null for the smallest that holds the text.</summary>
+internal sealed record QrOptions(char? Level, int? Mask, int[] Weights, int? Version = null)
 {
 	public static readonly int[] StandardWeights = { 3, 3, 40, 10 };    // N1, N2, N3, N4 in the standard
 	public static readonly QrOptions Auto = new(null, null, StandardWeights);
@@ -65,7 +66,7 @@ internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Byte
 			ZXing.QrCode.Internal.QRCode first;
 			try
 			{
-				first = ZXing.QrCode.Internal.Encoder.encode(text, level, Hints(null, null));
+				first = ZXing.QrCode.Internal.Encoder.encode(text, level, Hints(null, options.Version));
 			}
 			catch (WriterException)
 			{
@@ -98,6 +99,11 @@ internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Byte
 				}
 			}
 			return new QrMade(new QrCode(modules, letter, version, bytes, used), null, scores, auto);
+		}
+		if (options.Version is int asked && Make(text, options with { Version = null }).Code is { } smallest)
+		{
+			return new QrMade(null, $"Too long for version {asked} ({bytes} bytes; version {smallest.Version} or larger at level {smallest.Level})",
+				Array.Empty<MaskScore>(), -1);
 		}
 		string error = options.Level is char named and not 'L'
 			? $"Too long for a QR code at level {named} ({bytes} bytes; a lower level holds more)"

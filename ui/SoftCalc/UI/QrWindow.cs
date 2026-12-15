@@ -67,6 +67,7 @@ internal sealed class QrWindow : Form
 		Items = { "Auto (M, else L)", "L  7%", "M 15%", "Q 25%", "H 30%" } };
 	private readonly ComboBox _mask = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
 		Items = { "Auto", "0", "1", "2", "3", "4", "5", "6", "7" } };
+	private readonly ComboBox _version = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
 	private readonly ListView _scores = new()
 	{
 		Dock = DockStyle.Top, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
@@ -530,6 +531,13 @@ internal sealed class QrWindow : Form
 		var group = new GroupBox { Text = "Code", Dock = DockStyle.Right, Width = 330, Padding = new Padding(8, 4, 8, 4) };
 		_level.SelectedIndex = _prefs.Level switch { "L" => 1, "M" => 2, "Q" => 3, "H" => 4, _ => 0 };
 		_mask.SelectedIndex = 0;
+		_version.Items.Add("Auto (the smallest)");
+		for (int v = 1; v <= 40; v++)
+		{
+			int side = 17 + 4 * v;
+			_version.Items.Add($"{v}  ({side} x {side})");
+		}
+		_version.SelectedIndex = 0;
 		for (int i = 0; i < 4; i++)
 		{
 			_weights[i].Value = _prefs.Weights[i];
@@ -545,6 +553,8 @@ internal sealed class QrWindow : Form
 		choices.Controls.Add(_level, 1, 0);
 		choices.Controls.Add(new Label { Text = "&Mask", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
 		choices.Controls.Add(_mask, 1, 1);
+		choices.Controls.Add(new Label { Text = "&Version", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
+		choices.Controls.Add(_version, 1, 2);
 		var weights = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
 		weights.Controls.Add(new Label { Text = "Penalty weights", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
 		for (int i = 0; i < 4; i++)
@@ -556,6 +566,7 @@ internal sealed class QrWindow : Form
 		weights.Controls.Add(standard);
 		tips.SetToolTip(_level, "How much of the code can be lost and still read; a higher level makes a larger code");
 		tips.SetToolTip(_mask, "The pattern laid over the data; every mask reads, the size stays. Auto: the lowest penalty");
+		tips.SetToolTip(_version, "The size in modules; a larger version holds more and leaves the rest as padding. It stays for the next text");
 		tips.SetToolTip(_scores, "N1 runs of 5 or more, N2 2x2 blocks, N3 finder-like runs, N4 dark away from 50%. Click a row to use that mask");
 		tips.SetToolTip(standard, "The standard's weights: 3, 3, 40, 10");
 		for (int i = 0; i < 4; i++)
@@ -573,6 +584,8 @@ internal sealed class QrWindow : Form
 			Redraw();
 		};
 		_mask.SelectedIndexChanged += (_, _) => Redraw();
+		_version.SelectedIndexChanged += (_, _) => Redraw();
+		Shown += (_, _) => FitScores();
 		_scores.ItemSelectionChanged += (_, e) =>
 		{
 			if (!_showing && e.IsSelected && e.Item?.Tag is int mask)
@@ -608,7 +621,20 @@ internal sealed class QrWindow : Form
 	private QrOptions Options() => new(
 		_level.SelectedIndex switch { 1 => 'L', 2 => 'M', 3 => 'Q', 4 => 'H', _ => null },
 		_mask.SelectedIndex > 0 ? _mask.SelectedIndex - 1 : null,
-		(int[])_prefs.Weights.Clone());
+		(int[])_prefs.Weights.Clone(),
+		_version.SelectedIndex > 0 ? _version.SelectedIndex : null);
+
+	// The table tall enough for all eight masks without a scroll bar (owner 2026-12-15)
+	private void FitScores()
+	{
+		if (!_scores.IsHandleCreated || _scores.Items.Count == 0)
+		{
+			return;
+		}
+		var row = _scores.GetItemRect(0);
+		int frame = _scores.Height - _scores.ClientSize.Height;
+		_scores.Height = row.Top + 8 * row.Height + frame + 2;
+	}
 
 	// The same text again with the column's choices
 	private void Redraw()
@@ -649,6 +675,7 @@ internal sealed class QrWindow : Form
 		}
 		_scores.EndUpdate();
 		_showing = false;
+		FitScores();
 	}
 
 	private void Draw(string text, bool keepText = false)

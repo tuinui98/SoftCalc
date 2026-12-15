@@ -208,8 +208,12 @@ A QR code carries a text to a phone: its camera reads it.
   number, for that mask, such as to make the same text look different.
   A new text goes back to Auto. **Penalty weights** set how much each
   rule counts in the total (the standard's 3, 3, 40 and 10; **Standard**
-  puts them back), and Auto picks by them. The level and the weights are
-  kept; Copy image and Save as image use the code as shown.
+  puts them back), and Auto picks by them. **Version** sets the size,
+  from 1 (21×21 modules) to 40 (177×177); a larger version leaves the
+  rest as padding, and a text too long for it says the smallest that
+  holds it. Auto takes the smallest. The version stays for the next
+  text. The level and the weights are kept; Copy image and Save as
+  image use the code as shown.
 <!-- /desktop -->
 
 ## Clearing

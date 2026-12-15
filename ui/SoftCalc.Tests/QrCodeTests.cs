@@ -168,6 +168,21 @@ public class QrCodeTests
 	}
 
 	[Fact]
+	public void AChosenVersionPadsAndReads()
+	{
+		var made = QrCode.Make("hello", QrOptions.Auto with { Version = 10 });
+		var code = made.Code!;
+		Assert.Equal(10, code.Version);
+		Assert.Equal(17 + 4 * 10 + 8, code.Size);
+		Assert.Equal(8, made.Scores.Count);
+		using var picture = code.Picture(4);
+		Assert.Equal("hello", Read(picture));
+		var small = QrCode.Make(new string('a', 100), QrOptions.Auto with { Version = 1 });
+		Assert.Null(small.Code);
+		Assert.Equal("Too long for version 1 (100 bytes; version 6 or larger at level M)", small.Error);
+	}
+
+	[Fact]
 	public void WeightsChangeWhatAutoPicks()
 	{
 		const string text = "2*(5+1) = 12";
