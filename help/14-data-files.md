@@ -110,6 +110,13 @@ A QR code carries a text to a phone: its camera reads it.
   `:qr graph` (the Graph's equations) and `:qr all` (all of them). The
   text is as in a `.pcf` file: a line a definition, the equations below
   a `[Graph]` line. `:qr "vars"` sends the word itself.
+- `:qr wifi` alone opens the window's Wi-Fi form (below).
+  `:qr wifi name password` makes the code straight away (WPA); add
+  `wep` or `hidden` after the password for those, and leave the
+  password out (or type `""`) for an open network:
+  `:qr wifi "My Home" "pass word" hidden`. Put a word with spaces in
+  quotes. History keeps the line as typed, password and all; use
+  `:qr wifi` alone to keep the password out of it.
 - Other programs: `:qr wolfram f`, `:qr wa f`, `:qr matlab f`,
   `:qr python f` and `:qr latex f` send function `f` (or a variable, an
   expression, or an equation in x and y) written for Wolfram Language
@@ -159,6 +166,8 @@ A QR code carries a text to a phone: its camera reads it.
   and red past 2953. **Copy image** puts the code on the clipboard, to
   paste in a chat or a document. **Save as image...** writes a PNG, or
   an SVG that prints sharp at any size.
+- **Link...** makes a code that opens a web page; `https://` is put
+  before an address without it.
 - **Wi-Fi...** makes a code a phone joins a network from: type the
   network's name and password and pick its security (WPA, WPA2 and WPA3
   are one choice; None for an open network); tick Hidden for a network
@@ -180,11 +189,41 @@ A QR code carries a text to a phone: its camera reads it.
   Ctrl+V in the text box reads a picture on the clipboard. The
   text goes in the text box and its code is drawn again. With several
   codes in the picture, a list at the top picks one.
+- **Make ▾** has the other codes a phone camera acts on, each with its
+  own form: **Phone number** (the phone calls it), **Text message
+  (SMS)** (a number and a message ready to send), **E-mail** (address,
+  subject and body ready to send), **Contact (vCard)** (name, phone,
+  e-mail, organisation, address, website, note, to save in contacts),
+  **Event** (title, start and end, or whole days, place and notes, to
+  add to a calendar) and **Place (map)**. A field that is wrong is
+  named under the form. What a phone does with each is up to the phone
+  and its camera app.
+- Scanners read text messages and events differently, so their forms
+  have a **Form** list: a text message as `sms:...?body=` (Android,
+  the first), `sms:...&body=` (iPhone) or `SMSTO:` (older scanners);
+  an event as a Google Calendar link (the first), a VEVENT, a whole
+  iCalendar or an Outlook.com link (the links open the calendar's
+  new-event page in the browser or its app). The form picked is kept until SoftCalc closes. Try each
+  with your phone.
+- **Place** takes the latitude and longitude as a map copies them
+  (`13.7563, 100.5018`), `geo:`, or a link from Google Maps,
+  OpenStreetMap, Bing Maps, Apple Maps or Longdo Map; a map link on
+  the clipboard is put in by itself. A short link shared from the
+  Google Maps app (`maps.app.goo.gl/...`) holds no place: **Look up**
+  asks Google where it goes (only when pressed). Under the box, in
+  green, **Found:** gives the latitude and longitude as soon as they
+  are found, for any map link; red says what is wrong. **Map ▾** beside it opens a map in the browser, at
+  the place typed or blank, to find a place and copy its link.
+- A place code gets **Open map ▾**: it opens the place in Google Maps,
+  OpenStreetMap, Bing Maps, Apple Maps or Longdo Map in the browser,
+  or copies the latitude and longitude. **Sites in this menu** picks
+  which sites it lists.
 - The line under the code says what the text holds: a link, a Wi-Fi
   network, an e-mail, a phone number, a text message, a contact, an
   event, a place, a payment code (such as PromptPay) or text. A link
   gets **Open link**, which opens it in the browser; nothing opens by
-  itself. A network with a password gets **Copy password**.
+  itself. A network with a password gets **Copy password**, a place
+  **Open map ▾**.
 - In Output, **To Input** puts a one-line text in Input, to work out or
   change.
 - The code is dark on white in every theme. Thai and other letters go

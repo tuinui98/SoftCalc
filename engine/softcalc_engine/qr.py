@@ -21,11 +21,19 @@ Other programs' forms (owner 2026-12-08): `:qr wolfram f`, `:qr wa f`,
 variable, an expression or an equation written for that program
 (export_forms.py); `wa` is a Wolfram|Alpha link.
 
+Wi-Fi (owner 2026-12-15): `:qr wifi` alone asks the UI for its Wi-Fi
+form ({"make": "wifi"}); `:qr wifi name password` sends the WIFI: text
+phones join a network from (WPA), `wep` and `hidden` after the password
+for those, no password (or "") for an open network. Words with spaces go
+in quotes. The line, password and all, is kept in History as typed;
+`:qr wifi` alone keeps the password out of it.
+
 The UI draws at error level M, or L when M cannot hold the text; a text
 over L's byte mode (2953 bytes as UTF-8) is refused here.
 """
 
 import re
+import shlex
 
 from .errors import CalcError
 
@@ -33,7 +41,7 @@ WORDS = ("qr",)
 MAX_BYTES = 2953    # version 40, level L, byte mode
 REFERENCE = re.compile(r"([$#])(\d+)")
 HINT = (':qr text  ($n a result, #n its line; :qr alone: the clipboard; :qr vars, fns, defs, graph, all;'
-        ' :qr wolfram, wa, matlab, python, latex and a name or formula)')
+        ' :qr wolfram, wa, matlab, python, latex and a name or formula; :qr wifi name password)')
 FORM_NAMES = {"wolfram": "Wolfram Language", "wa": "a Wolfram|Alpha link", "matlab": "MATLAB",
               "python": "Python", "latex": "LaTeX"}
 SETS = {"vars": (True, False), "fns": (False, True), "defs": (True, True), "graph": (False, False), "all": (True, True)}
@@ -64,6 +72,8 @@ def parse(text, result_text, line_text, definitions=None, forms=None):
     if rest == "":
         return {"clipboard": True}, "QR code of the clipboard"
     word = rest.lower()
+    if rest.split(None, 1)[0].lower() == "wifi":
+        return wifi(rest[4:].strip())
     if word in SETS and definitions is not None:
         out = definitions(*SETS[word]) if word != "graph" else ""
         if word in NONE and out == "":
@@ -93,6 +103,43 @@ def parse(text, result_text, line_text, definitions=None, forms=None):
     if size > MAX_BYTES:
         raise CalcError(f"Too long for a QR code ({size} of {MAX_BYTES} bytes)")
     return {"text": out}, f"QR code, {size} byte{'' if size == 1 else 's'}"
+
+
+def wifi(words):
+    """(action, said) for `:qr wifi` and what follows it."""
+    if words == "":
+        return {"make": "wifi"}, "Wi-Fi QR code"
+    try:
+        parts = shlex.split(words)
+    except ValueError:
+        raise CalcError("A quote is not closed") from None
+    name = parts[0]
+    password = parts[1] if len(parts) > 1 else ""
+    flags = [flag.lower() for flag in parts[2:]]
+    for flag in flags:
+        if flag not in ("wep", "hidden"):
+            raise CalcError(f"Not a Wi-Fi word: {flag} (wep or hidden after the password)")
+    if name == "":
+        raise CalcError("Type the network's name after :qr wifi")
+    if "wep" in flags and password == "":
+        raise CalcError("A WEP network needs its password")
+    security = "nopass" if password == "" else "WEP" if "wep" in flags else "WPA"
+    out = f"WIFI:T:{security};S:{wifi_escape(name)};"
+    if password != "":
+        out += f"P:{wifi_escape(password)};"
+    if "hidden" in flags:
+        out += "H:true;"
+    out += ";"
+    size = len(out.encode("utf-8"))
+    if size > MAX_BYTES:
+        raise CalcError(f"Too long for a QR code ({size} of {MAX_BYTES} bytes)")
+    kind = "an open" if password == "" else "a WEP" if "wep" in flags else "a"
+    return {"text": out}, f"QR code of {kind} Wi-Fi network, {name}"
+
+
+def wifi_escape(value):
+    """A WIFI: value with \\ ; , : and " escaped, as phones read it."""
+    return re.sub(r'([\\;,:"])', r"\\\1", value)
 
 
 def hint(left):

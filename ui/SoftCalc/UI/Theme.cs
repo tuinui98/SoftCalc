@@ -28,6 +28,9 @@ internal static class Theme
 	// Error text: Firebrick on light, a lighter red on dark
 	public static Color Error => IsDark ? Color.FromArgb(255, 120, 110) : Color.Firebrick;
 
+	// Good news (a place found, owner 2026-12-15): green, never red
+	public static Color Good => IsDark ? Color.FromArgb(120, 210, 130) : Color.FromArgb(0, 120, 40);
+
 	// Graph line colours, readable on light and dark; the first is the system highlight
 	private static readonly Color[] SeriesColours =
 	{

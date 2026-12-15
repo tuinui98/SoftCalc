@@ -85,3 +85,24 @@ def test_whole_sets():
     assert qr_reply(dispatcher, ":qr all")["qr"] == {"set": "all", "text": "a=5\r\nf(x) = x^2+a\r\n"}
     assert qr_reply(dispatcher, ':qr "vars"')["qr"] == {"text": "vars"}    # the word itself
     assert qr_reply(dispatcher, ":qr vars and more")["qr"] == {"text": "vars and more"}
+
+
+def test_wifi():
+    """`:qr wifi` (owner 2026-12-15): alone the UI's form, else the WIFI: text."""
+    dispatcher = Dispatcher()
+    reply = qr_reply(dispatcher, ":qr wifi")
+    assert reply["qr"] == {"make": "wifi"}
+    assert reply["text"] == "Wi-Fi QR code"
+    reply = qr_reply(dispatcher, ":qr wifi Home pw123")
+    assert reply["qr"] == {"text": "WIFI:T:WPA;S:Home;P:pw123;;"}
+    assert reply["text"] == "QR code of a Wi-Fi network, Home"
+    reply = qr_reply(dispatcher, ':qr WiFi "My Net" "p;w:1" hidden')
+    assert reply["qr"] == {"text": "WIFI:T:WPA;S:My Net;P:p\;w\\:1;H:true;;"}
+    assert qr_reply(dispatcher, ":qr wifi Cafe")["qr"] == {"text": "WIFI:T:nopass;S:Cafe;;"}
+    assert qr_reply(dispatcher, ':qr wifi Cafe "" hidden')["qr"] == {"text": "WIFI:T:nopass;S:Cafe;H:true;;"}
+    assert qr_reply(dispatcher, ":qr wifi Old secret WEP")["qr"] == {"text": "WIFI:T:WEP;S:Old;P:secret;;"}
+    assert qr_reply(dispatcher, ":qr wifi a b c")["text"] == "ERROR:Not a Wi-Fi word: c (wep or hidden after the password)"
+    assert qr_reply(dispatcher, ':qr wifi "a b')["text"] == "ERROR:A quote is not closed"
+    assert qr_reply(dispatcher, ':qr wifi "" x')["text"] == "ERROR:Type the network's name after :qr wifi"
+    assert qr_reply(dispatcher, ':qr wifi a "" wep')["text"] == "ERROR:A WEP network needs its password"
+    assert qr_reply(dispatcher, ':qr "wifi"')["qr"] == {"text": "wifi"}    # the word itself

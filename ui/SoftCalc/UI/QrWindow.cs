@@ -89,8 +89,8 @@ internal sealed partial class QrWindow : Form
 		ShowInTaskbar = false;
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
-		ClientSize = new Size(820, 600);
-		MinimumSize = new Size(720, 540);
+		ClientSize = new Size(940, 600);
+		MinimumSize = new Size(800, 540);
 		KeyPreview = true;
 		KeyDown += (_, e) =>
 		{
@@ -101,8 +101,10 @@ internal sealed partial class QrWindow : Form
 		};
 		_part.SelectedIndex = (int)LinePart.Result;
 		//==================================================================
-		//  BLOCK 1 — Input : History lines, Wi-Fi, PromptPay, file, clipboard
+		//  BLOCK 1 — Input : History lines, link, Wi-Fi, PromptPay, file, clipboard, Make
 		//==================================================================
+		// owner 2026-12-15: link, Wi-Fi, PromptPay, file and clipboard in view, the other kinds under Make
+		var link = new Button { Text = "Lin&k...", AutoSize = true };
 		var wifi = new Button { Text = "&Wi-Fi...", AutoSize = true };
 		var promptPay = new Button { Text = "Prompt&Pay...", AutoSize = true };
 		var openFile = new Button { Text = "&Open file...", AutoSize = true };
@@ -111,6 +113,14 @@ internal sealed partial class QrWindow : Form
 		clipMenu.Items.Add("&Paste: a text, or a picture to read", null, (_, _) => PasteClipboard());
 		clipMenu.Items.Add("Clipboard &history... (Win+V)", null, (_, _) => ClipboardHistory());
 		clip.Click += (_, _) => clipMenu.Show(clip, new Point(0, clip.Height));
+		var make = new Button { Text = "&Make ▾", AutoSize = true };
+		var makeMenu = new ContextMenuStrip();
+		foreach (var maker in QrMakeDialog.Makers)
+		{
+			makeMenu.Items.Add(maker.Menu, null, (_, _) => MakeCode(maker));
+		}
+		make.Click += (_, _) => makeMenu.Show(make, new Point(0, make.Height));
+		link.Click += (_, _) => MakeCode(QrMakeDialog.Link);
 		_lines.DropDown += (_, _) => FillLines();
 		_lines.SelectedIndexChanged += (_, _) =>
 		{
@@ -133,16 +143,10 @@ internal sealed partial class QrWindow : Form
 				ShowText(code);
 			}
 		};
-		wifi.Click += (_, _) =>
-		{
-			if (WifiDialog.Ask(this) is { } network)
-			{
-				ShowText(network);
-			}
-		};
+		wifi.Click += (_, _) => MakeWifi();
 		openFile.Click += (_, _) => ReadFile();
 		var linesRow = Row(new Label { Text = "&History:", AutoSize = true, Anchor = AnchorStyles.Left }, _lines, _part);
-		var input = Group("Input", linesRow, Row(wifi, promptPay, openFile, clip));
+		var input = Group("Input", linesRow, Row(link, wifi, promptPay, openFile, clip, make));
 		// end BLOCK 1
 
 		//==================================================================
@@ -254,6 +258,8 @@ internal sealed partial class QrWindow : Form
 		tips.SetToolTip(form, "Write the text for another program: Wolfram, MATLAB, Python, LaTeX");
 		tips.SetToolTip(_toInput, "Put the text in the main window's Input (one line)");
 		tips.SetToolTip(wifi, "A code that joins a phone to a Wi-Fi network");
+		tips.SetToolTip(link, "A code that opens a web page");
+		tips.SetToolTip(make, "A code a phone acts on: call, text, e-mail, a contact to save, an event, a place on a map");
 		tips.SetToolTip(promptPay, "A code to receive money by PromptPay; the amount from the result shown");
 		tips.SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
 		tips.SetToolTip(_print, "Copies of the code on paper, each the same or each with another mask");
@@ -283,6 +289,23 @@ internal sealed partial class QrWindow : Form
 		_view.Resize += (_, _) => ShowInfo();
 		WindowMemory.Remember(this, "qr");    // owner 2026-12-03: its size and place kept
 		// end BLOCK 4
+	}
+
+	/// <summary>The Wi-Fi form (the button, and `:qr wifi` alone); its code shown.</summary>
+	public void MakeWifi()
+	{
+		if (WifiDialog.Ask(this) is { } network)
+		{
+			ShowText(network);
+		}
+	}
+
+	private void MakeCode(QrMaker maker)
+	{
+		if (QrMakeDialog.Ask(this, maker) is { } text)
+		{
+			ShowText(text);
+		}
 	}
 
 	/// <summary>Opens the window with a text: set by the main window (one a process).</summary>
@@ -715,6 +738,7 @@ internal sealed partial class QrWindow : Form
 		{
 			QrKind.Link => "Open &link",
 			QrKind.Wifi when _kind.Password != null => "Cop&y password",
+			QrKind.Place when QrMaps.Find(_kind.Text) != null => "Open &map ▾",
 			_ => "",
 		};
 		_act.Visible = _act.Text.Length > 0;
@@ -779,7 +803,39 @@ internal sealed partial class QrWindow : Form
 			case QrKind.Wifi when _kind.Password != null:
 				Clipboard.SetText(_kind.Password);
 				break;
+			case QrKind.Place when QrMaps.Find(_kind.Text) is { } place:
+				MapMenu(place).Show(_act, new Point(0, _act.Height));
+				break;
 		}
+	}
+
+	// Open map (owner 2026-12-15): the sites kept, in the browser only when one is picked; which are kept below
+	private ContextMenuStrip MapMenu((string Lat, string Lon) place)
+	{
+		var menu = new ContextMenuStrip();
+		foreach (var site in QrMaps.Sites.Where(site => _prefs.MapSites.Contains(site.Key)))
+		{
+			menu.Items.Add(site.Name, null, (_, _) =>
+				Process.Start(new ProcessStartInfo(site.Link(place.Lat, place.Lon)) { UseShellExecute = true }));
+		}
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add("&Copy the latitude and longitude", null, (_, _) => Clipboard.SetText($"{place.Lat}, {place.Lon}"));
+		var choose = new ToolStripMenuItem("&Sites in this menu");
+		foreach (var site in QrMaps.Sites)
+		{
+			var item = new ToolStripMenuItem(site.Name.Replace("&", "")) { Checked = _prefs.MapSites.Contains(site.Key) };
+			item.Click += (_, _) =>
+			{
+				var kept = QrMaps.Keys.Where(key => key == site.Key ? !item.Checked : _prefs.MapSites.Contains(key)).ToArray();
+				if (kept.Length > 0)
+				{
+					_prefs.MapSites = kept;
+				}
+			};
+			choose.DropDownItems.Add(item);
+		}
+		menu.Items.Add(choose);
+		return menu;
 	}
 
 	//==================================================================
