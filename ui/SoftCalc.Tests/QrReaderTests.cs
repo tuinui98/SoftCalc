@@ -100,7 +100,7 @@ public class QrReaderTests
 			new("definition", "a=5", "a=5", "5"),
 			new("result", "a+1", "a+1", "6"),
 		};
-		using var window = new SoftCalc.UI.QrWindow(() => entries);
+		using var window = new SoftCalc.UI.QrWindow(() => entries, new SoftCalc.Persistence.QrPrefs());
 		Assert.Equal("data-files", SoftCalc.UI.HelpWindow.TopicFor(window));
 		Assert.Equal("14-data-files", HelpTopics.Find("data-files").Id);
 		window.ShowEntry(entries[0], SoftCalc.UI.QrWindow.LinePart.Line);

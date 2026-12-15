@@ -2,7 +2,7 @@
 //
 // Opened by `:qr` in Input and by Send via QR code... in the History, Input,
 // Variables and Graph menus (MenuItem builds that item for each). History
-// and Result put a History line's whole line or its result in (now a list, below); ◀ ▶ went to the
+// and Result put a History line's whole line or its result in (now a list, below); â—€ â–¶ went to the
 // older and newer results. The text can be typed in: the code follows it, and
 // a bar shows its bytes against 300 (some scanners stop there) and 2953.
 // Wi-Fi... makes a network's code; Copy image; Save as image writes a PNG or
@@ -27,6 +27,7 @@
 using System.Diagnostics;
 using SoftCalc.Engine;
 using SoftCalc.Logic;
+using SoftCalc.Persistence;
 
 namespace SoftCalc.UI;
 
@@ -60,16 +61,35 @@ internal sealed class QrWindow : Form
 	private bool _setting;    // the text set by the window, not typed
 	private string? _error;    // why there is no code
 	private HistoryEntry? _entry;    // the History line shown, or null for a text
+	// owner 2026-12-14: the Code column, level, mask, the masks' penalties and their weights
+	private readonly QrPrefs _prefs;
+	private readonly ComboBox _level = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+		Items = { "Auto (M, else L)", "L  7%", "M 15%", "Q 25%", "H 30%" } };
+	private readonly ComboBox _mask = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+		Items = { "Auto", "0", "1", "2", "3", "4", "5", "6", "7" } };
+	private readonly ComboBox _version = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+	private readonly ListView _scores = new()
+	{
+		Dock = DockStyle.Top, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
+		HeaderStyle = ColumnHeaderStyle.Nonclickable, Height = 190,
+	};
+	private readonly NumericUpDown[] _weights = Enumerable.Range(0, 4)
+		.Select(_ => new NumericUpDown { Minimum = 0, Maximum = 999, Width = 52 }).ToArray();
+	private readonly Label _maskNote = new() { Dock = DockStyle.Top, AutoSize = false, Height = 34, ForeColor = SystemColors.GrayText };
+	private string? _drawn;    // the text of the code shown: a new text puts the mask back to Auto
+	private QrMade? _made;
+	private bool _showing;    // the column filled by the window, not changed by the user
 
-	public QrWindow(Func<IReadOnlyList<HistoryEntry>> results)
+	public QrWindow(Func<IReadOnlyList<HistoryEntry>> results, QrPrefs prefs)
 	{
 		_results = results;
+		_prefs = prefs;
 		Text = "QR Code";
 		ShowInTaskbar = false;
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
-		ClientSize = new Size(640, 600);
-		MinimumSize = new Size(560, 520);
+		ClientSize = new Size(820, 600);
+		MinimumSize = new Size(720, 540);
 		KeyPreview = true;
 		KeyDown += (_, e) =>
 		{
@@ -80,12 +100,12 @@ internal sealed class QrWindow : Form
 		};
 		_part.SelectedIndex = (int)LinePart.Result;
 		//==================================================================
-		//  BLOCK 1 — Input : History lines, Wi-Fi, PromptPay, file, clipboard
+		//  BLOCK 1 â€” Input : History lines, Wi-Fi, PromptPay, file, clipboard
 		//==================================================================
 		var wifi = new Button { Text = "&Wi-Fi...", AutoSize = true };
 		var promptPay = new Button { Text = "Prompt&Pay...", AutoSize = true };
 		var openFile = new Button { Text = "&Open file...", AutoSize = true };
-		var clip = new Button { Text = "&Clipboard ▾", AutoSize = true };
+		var clip = new Button { Text = "&Clipboard â–¾", AutoSize = true };
 		var clipMenu = new ContextMenuStrip();
 		clipMenu.Items.Add("&Paste: a text, or a picture to read", null, (_, _) => PasteClipboard());
 		clipMenu.Items.Add("Clipboard &history... (Win+V)", null, (_, _) => ClipboardHistory());
@@ -125,12 +145,12 @@ internal sealed class QrWindow : Form
 		// end BLOCK 1
 
 		//==================================================================
-		//  BLOCK 2 — Output : the code to Input, as a picture, for other programs
+		//  BLOCK 2 â€” Output : the code to Input, as a picture, for other programs
 		//==================================================================
 		_save.Click += (_, _) => SaveImage();
 		_copy.Click += (_, _) => CopyImage();
 		// the text written for another program, in place (owner 2026-12-08)
-		var form = new Button { Text = "Con&vert to ▾", AutoSize = true };
+		var form = new Button { Text = "Con&vert to â–¾", AutoSize = true };
 		var formMenu = new ContextMenuStrip();
 		foreach (var (key, label) in Forms)
 		{
@@ -170,7 +190,7 @@ internal sealed class QrWindow : Form
 		// end BLOCK 2
 
 		//==================================================================
-		//  BLOCK 3 — Text : typed, pasted, read from a picture
+		//  BLOCK 3 â€” Text : typed, pasted, read from a picture
 		//==================================================================
 		_text.TextChanged += (_, _) =>
 		{
@@ -215,7 +235,7 @@ internal sealed class QrWindow : Form
 		// end BLOCK 3
 
 		//==================================================================
-		//  BLOCK 4 — Layout : groups on top, the code and a settings column, the text below
+		//  BLOCK 4 â€” Layout : groups on top, the code and a settings column, the text below
 		//==================================================================
 		var tips = new ToolTip();
 		tips.SetToolTip(_lines, "A History line; the list beside it picks the line, the line and its result, or the result only");
@@ -230,13 +250,7 @@ internal sealed class QrWindow : Form
 		tips.SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(4, 4, 4, 0) };
 		top.Controls.AddRange(new Control[] { input, output });
-		// kept for the mask and penalty settings (owner 2026-12-09, TODO)
-		var settings = new GroupBox { Text = "Code", Dock = DockStyle.Right, Width = 170, Padding = new Padding(8) };
-		settings.Controls.Add(new Label
-		{
-			Text = "Mask and penalty settings: later.", Dock = DockStyle.Top, AutoSize = false, Height = 40,
-			ForeColor = SystemColors.GrayText,
-		});
+		var settings = CodeColumn();
 		var middle = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4) };
 		middle.Controls.Add(_view);
 		middle.Controls.Add(_found);
@@ -455,7 +469,7 @@ internal sealed class QrWindow : Form
 		public override string ToString()
 		{
 			string text = $"{LineOf(Entry)} = {Entry.Text}".ReplaceLineEndings(" ");
-			return text.Length > 90 ? text[..89] + "…" : text;
+			return text.Length > 90 ? text[..89] + "â€¦" : text;
 		}
 	}
 
@@ -508,11 +522,176 @@ internal sealed class QrWindow : Form
 	[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "keybd_event")]
 	private static extern void KeyEvent(byte key, byte scan, uint flags, UIntPtr extra);
 
+	//==================================================================
+	//  The Code column (owner 2026-12-14): level, mask, the eight masks' penalties, their weights
+	//==================================================================
+	private GroupBox CodeColumn()
+	{
+		var tips = new ToolTip();
+		var group = new GroupBox { Text = "Code", Dock = DockStyle.Right, Width = 330, Padding = new Padding(8, 4, 8, 4) };
+		_level.SelectedIndex = _prefs.Level switch { "L" => 1, "M" => 2, "Q" => 3, "H" => 4, _ => 0 };
+		_mask.SelectedIndex = 0;
+		_version.Items.Add("Auto (the smallest)");
+		for (int v = 1; v <= 40; v++)
+		{
+			int side = 17 + 4 * v;
+			_version.Items.Add($"{v}  ({side} x {side})");
+		}
+		_version.SelectedIndex = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			_weights[i].Value = _prefs.Weights[i];
+		}
+		foreach (var (title, width) in new[] { ("Mask", 48), ("Dark %", 50), ("N1", 38), ("N2", 38), ("N3", 38), ("N4", 36), ("Total", 54) })
+		{
+			_scores.Columns.Add(title, width, title == "Mask" ? HorizontalAlignment.Left : HorizontalAlignment.Right);
+		}
+		var choices = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+		choices.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+		choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+		choices.Controls.Add(new Label { Text = "&Level", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+		choices.Controls.Add(_level, 1, 0);
+		choices.Controls.Add(new Label { Text = "&Version", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
+		choices.Controls.Add(_version, 1, 1);
+		choices.Controls.Add(new Label { Text = "&Mask", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
+		choices.Controls.Add(_mask, 1, 2);
+		var weights = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
+		weights.Controls.Add(new Label { Text = "Penalty weights", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
+		for (int i = 0; i < 4; i++)
+		{
+			weights.Controls.Add(new Label { Text = $"N{i + 1}", AutoSize = true, Margin = new Padding(0, 6, 0, 0) });
+			weights.Controls.Add(_weights[i]);
+		}
+		var standard = new Button { Text = "S&tandard", AutoSize = true };
+		weights.Controls.Add(standard);
+		tips.SetToolTip(_level, "How much of the code can be lost and still read; a higher level makes a larger code");
+		tips.SetToolTip(_mask, "The pattern laid over the data; every mask reads, the size stays. Auto: the lowest penalty");
+		tips.SetToolTip(_version, "The size in modules; a larger version holds more and leaves the rest as padding. It stays for the next text");
+		tips.SetToolTip(_scores, "N1 runs of 5 or more, N2 2x2 blocks, N3 finder-like runs, N4 dark away from 50%. Click a row to use that mask");
+		tips.SetToolTip(standard, "The standard's weights: 3, 3, 40, 10");
+		for (int i = 0; i < 4; i++)
+		{
+			tips.SetToolTip(_weights[i], "How much this rule counts in the total (standard " + QrOptions.StandardWeights[i] + "); Auto picks by the total");
+		}
+		// Dock Top stacks the last added first
+		group.Controls.Add(_maskNote);
+		group.Controls.Add(weights);
+		group.Controls.Add(_scores);
+		group.Controls.Add(choices);
+		_level.SelectedIndexChanged += (_, _) =>
+		{
+			_prefs.Level = _level.SelectedIndex switch { 1 => "L", 2 => "M", 3 => "Q", 4 => "H", _ => "auto" };
+			Redraw();
+		};
+		_mask.SelectedIndexChanged += (_, _) => Redraw();
+		_version.SelectedIndexChanged += (_, _) => Redraw();
+		Shown += (_, _) => FitScores();
+		_scores.ItemSelectionChanged += (_, e) =>
+		{
+			if (!_showing && e.IsSelected && e.Item?.Tag is int mask)
+			{
+				_mask.SelectedIndex = mask + 1;
+			}
+		};
+		foreach (var box in _weights)
+		{
+			box.ValueChanged += (_, _) =>
+			{
+				for (int i = 0; i < 4; i++)
+				{
+					_prefs.Weights[i] = (int)_weights[i].Value;
+				}
+				Redraw();
+			};
+		}
+		standard.Click += (_, _) =>
+		{
+			_showing = true;
+			for (int i = 0; i < 4; i++)
+			{
+				_weights[i].Value = QrOptions.StandardWeights[i];
+				_prefs.Weights[i] = QrOptions.StandardWeights[i];
+			}
+			_showing = false;
+			Redraw();
+		};
+		return group;
+	}
+
+	private QrOptions Options() => new(
+		_level.SelectedIndex switch { 1 => 'L', 2 => 'M', 3 => 'Q', 4 => 'H', _ => null },
+		_mask.SelectedIndex > 0 ? _mask.SelectedIndex - 1 : null,
+		(int[])_prefs.Weights.Clone(),
+		_version.SelectedIndex > 0 ? _version.SelectedIndex : null);
+
+	// The table tall enough for all eight masks without a scroll bar (owner 2026-12-15)
+	private void FitScores()
+	{
+		if (!_scores.IsHandleCreated || _scores.Items.Count == 0)
+		{
+			return;
+		}
+		var row = _scores.GetItemRect(0);
+		int frame = _scores.Height - _scores.ClientSize.Height;
+		_scores.Height = row.Top + 8 * row.Height + frame + 2;
+	}
+
+	// The same text again with the column's choices
+	private void Redraw()
+	{
+		if (_showing || _drawn == null)
+		{
+			return;
+		}
+		Draw(_drawn, keepText: true);
+	}
+
+	private void ShowScores()
+	{
+		_showing = true;
+		_scores.BeginUpdate();
+		_scores.Items.Clear();
+		var made = _made;
+		if (made?.Code is { } code)
+		{
+			foreach (var score in made.Scores)
+			{
+				string mark = score.Mask == made.AutoMask ? " auto" : "";
+				var item = new ListViewItem(new[]
+				{
+					score.Mask + mark, score.Dark.ToString("0.0"), score.N1.ToString(), score.N2.ToString(),
+					score.N3.ToString(), score.N4.ToString(), score.Total.ToString("0.##"),
+				}) { Tag = score.Mask };
+				_scores.Items.Add(item);
+			}
+			_scores.Items[code.Mask].Selected = true;
+			double worse = made.Scores[code.Mask].Total - made.Scores[made.AutoMask].Total;
+			_maskNote.Text = code.Mask == made.AutoMask ? $"Mask {code.Mask}: the lowest penalty."
+				: $"Mask {code.Mask}: worse than auto (mask {made.AutoMask}) by {worse:0.##}. It reads all the same; a high penalty can make it slower to scan.";
+		}
+		else
+		{
+			_maskNote.Text = "";
+		}
+		_scores.EndUpdate();
+		_showing = false;
+		FitScores();
+	}
+
 	private void Draw(string text, bool keepText = false)
 	{
 		_typed.Stop();
-		var (code, error) = QrCode.Make(text);
+		if (text != _drawn)
+		{
+			_drawn = text;
+			_showing = true;
+			_mask.SelectedIndex = 0;    // Auto
+			_showing = false;
+		}
+		_made = QrCode.Make(text, Options());
+		var (code, error) = (_made.Code, _made.Error);
 		_view.Code = code;
+		ShowScores();
 		if (!keepText)
 		{
 			_setting = true;
@@ -545,7 +724,7 @@ internal sealed class QrWindow : Form
 			_info.Text = what + (_error ?? "");
 			return;
 		}
-		string info = what + $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}";
+		string info = what + $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}, mask {code.Mask}";
 		if (code.Bytes > LargeBytes)
 		{
 			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
