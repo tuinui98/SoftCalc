@@ -45,6 +45,19 @@ public class QrPrintTests
 	}
 
 	[Fact]
+	public void TheSizeIsTheCodesOwnTheQuietZoneAndFrameAdd()
+	{
+		var code = QrCode.Make("hello", QrOptions.Auto).Code!;
+		int n = code.Size - 8;
+		var plain = QrPrint.PictureCm(code, new QrStyle(), null, 4);
+		Assert.Equal(4.0 * (n + 8) / n, plain.Width, 4);
+		Assert.Equal(plain.Width, plain.Height, 4);
+		var framed = QrPrint.PictureCm(code, new QrStyle { Frame = "line" }, "hi", 4);
+		Assert.Equal(4.0 * (n + 8 + 2 + 4) / n, framed.Width, 4);    // a 1-module border and 2-module margin each side
+		Assert.Equal(4.0 * (n + 8 + 2 + 4 + 4) / n, framed.Height, 4);    // and the caption's band
+	}
+
+	[Fact]
 	public void PagesRoundUp()
 	{
 		Assert.Equal(3, QrPrint.Pages(41, (4, 5)));

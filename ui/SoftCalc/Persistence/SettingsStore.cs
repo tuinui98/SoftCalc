@@ -143,8 +143,12 @@ internal sealed class QrPrefs
 	public int[] Weights { get; set; } = (int[])Logic.QrOptions.StandardWeights.Clone();    // N1, N2, N3, N4
 	public Logic.QrStyle Style { get; set; } = new();    // round 5 (owner 2026-12-15)
 	public int PrintCopies { get; set; } = 1;    // round 6: Print...
-	public double PrintCm { get; set; } = 4;    // each picture's width
+	public double PrintCm { get; set; } = 4;    // each code's width, quiet zone, frame and text not counted
 	public bool PrintDiffer { get; set; }    // each copy another mask
+	public double PrintGapMm { get; set; } = 5;    // between pictures
+	public double[] PrintMarginsMm { get; set; } = { 10, 10, 10, 10 };    // left, right, top, bottom
+	public bool PrintLandscape { get; set; }
+	public bool PrintCentre { get; set; } = true;    // the grid centred on the page, else from the top left
 }
 
 // Tools > Cryptocurrency (design/crypto_plan.md): the tab, the services and the window; never an address typed in it
@@ -372,7 +376,16 @@ internal static class SettingsStore
 		s.Qr.Style ??= new Logic.QrStyle();
 		s.Qr.Style.Check();
 		s.Qr.PrintCopies = Math.Clamp(s.Qr.PrintCopies, 1, 500);
-		s.Qr.PrintCm = double.IsFinite(s.Qr.PrintCm) ? Math.Clamp(s.Qr.PrintCm, 1.5, 25) : 4;
+		s.Qr.PrintCm = double.IsFinite(s.Qr.PrintCm) ? Math.Clamp(s.Qr.PrintCm, 1, 25) : 4;
+		s.Qr.PrintGapMm = double.IsFinite(s.Qr.PrintGapMm) ? Math.Clamp(s.Qr.PrintGapMm, 0, 100) : 5;
+		if (s.Qr.PrintMarginsMm is not { Length: 4 } || s.Qr.PrintMarginsMm.Any(m => !double.IsFinite(m)))
+		{
+			s.Qr.PrintMarginsMm = new double[] { 10, 10, 10, 10 };
+		}
+		for (int i = 0; i < 4; i++)
+		{
+			s.Qr.PrintMarginsMm[i] = Math.Clamp(s.Qr.PrintMarginsMm[i], 0, 100);
+		}
 		if (s.Qr.Level is not ("auto" or "L" or "M" or "Q" or "H"))
 		{
 			s.Qr.Level = "auto";

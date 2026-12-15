@@ -39,6 +39,15 @@ internal static class QrPrint
 		return codes;
 	}
 
+	/// <summary>A styled code's whole picture in centimetres when the code itself (the dark modules' square, no quiet
+	/// zone) is codeCm wide.</summary>
+	public static SizeF PictureCm(QrCode code, QrStyle style, string? caption, double codeCm)
+	{
+		var unit = QrArt.Layout(code, style, caption, 1, Point.Empty).Whole.Size;
+		double module = codeCm / (code.Size - 8);
+		return new SizeF((float)(unit.Width * module), (float)(unit.Height * module));
+	}
+
 	/// <summary>How many cells of a size fit in an area, rows and columns, with a gap between them.</summary>
 	public static (int Columns, int Rows) Grid(Size area, Size cell, int gap)
 	{

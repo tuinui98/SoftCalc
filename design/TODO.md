@@ -877,6 +877,12 @@ ends 1:1, the drag insert line is visible enough on dark.
         Built: Print... in Output; copies, width in cm, each copy another
         mask (shown first, then by penalty), a centred grid with 5 mm
         gaps, Preview, the style used (Logic/QrPrint.cs, QrPrintDialog.cs).
+        Owner 2026-12-15: the size is the code's own square (a ruler read
+        3 cm for "4 cm", the frame counted), the whole picture in a note;
+        margins, gap, landscape, centred or top left.
+  - [ ] 1D barcodes, make and read (owner 2026-12-15): EAN-13/UPC,
+        Code 128, Code 39 and the like; ZXing.Net does both (its
+        writers and MultiFormatReader).
   - [x] (built 2026-12-15, desktop, round 5) Style, for print (owner 2026-12-08; was "not recommended", the
         owner wants it): rounded blocks (corners cut), circle dots, a
         logo on top (level H), a text and a decorated frame around the
