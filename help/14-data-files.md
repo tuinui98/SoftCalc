@@ -110,6 +110,13 @@ A QR code carries a text to a phone: its camera reads it.
   `:qr graph` (the Graph's equations) and `:qr all` (all of them). The
   text is as in a `.pcf` file: a line a definition, the equations below
   a `[Graph]` line. `:qr "vars"` sends the word itself.
+- `:qr wifi` alone opens the window's Wi-Fi form (below).
+  `:qr wifi name password` makes the code straight away (WPA); add
+  `wep` or `hidden` after the password for those, and leave the
+  password out (or type `""`) for an open network:
+  `:qr wifi "My Home" "pass word" hidden`. Put a word with spaces in
+  quotes. History keeps the line as typed, password and all; use
+  `:qr wifi` alone to keep the password out of it.
 - Other programs: `:qr wolfram f`, `:qr wa f`, `:qr matlab f`,
   `:qr python f` and `:qr latex f` send function `f` (or a variable, an
   expression, or an equation in x and y) written for Wolfram Language
@@ -159,6 +166,8 @@ A QR code carries a text to a phone: its camera reads it.
   and red past 2953. **Copy image** puts the code on the clipboard, to
   paste in a chat or a document. **Save as image...** writes a PNG, or
   an SVG that prints sharp at any size.
+- **Link...** makes a code that opens a web page; `https://` is put
+  before an address without it.
 - **Wi-Fi...** makes a code a phone joins a network from: type the
   network's name and password and pick its security (WPA, WPA2 and WPA3
   are one choice; None for an open network); tick Hidden for a network
@@ -180,6 +189,16 @@ A QR code carries a text to a phone: its camera reads it.
   Ctrl+V in the text box reads a picture on the clipboard. The
   text goes in the text box and its code is drawn again. With several
   codes in the picture, a list at the top picks one.
+- **Make ▾** has the other codes a phone camera acts on, each with its
+  own form: **Phone number** (the phone calls it), **Text message
+  (SMS)** (a number and a message ready to send), **E-mail** (address,
+  subject and body ready to send), **Contact (vCard)** (name, phone,
+  e-mail, organisation, address, website, note, to save in contacts),
+  **Event** (title, start and end, or whole days, place and notes, to
+  add to a calendar) and **Place (map)** (latitude and longitude, as a
+  map copies them: `13.7563, 100.5018`). A field that is wrong is
+  named under the form. What a phone does with each is up to the phone
+  and its camera app.
 - The line under the code says what the text holds: a link, a Wi-Fi
   network, an e-mail, a phone number, a text message, a contact, an
   event, a place, a payment code (such as PromptPay) or text. A link

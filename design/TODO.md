@@ -822,7 +822,14 @@ ends 1:1, the drag insert line is visible enough on dark.
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
         dialog (name, password with Show, WPA/WEP/None, hidden) gives
         WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing
-        kept, not in History. A `:qr wifi` command: not made, later if wanted.
+        kept, not in History. `:qr wifi` (built 2026-12-15): alone the
+        form; `:qr wifi name password [wep] [hidden]` the code, kept in
+        History as typed.
+  - [x] (built 2026-12-15, desktop) Round 7, more kinds (owner: Link,
+        Wi-Fi, PromptPay, Open file, Clipboard in view; the rest under
+        Make ▾, window wider): tel:, SMSTO:, mailto:, vCard 3.0, VEVENT,
+        geo:. One form each; a wrong field named. Not tried yet on the
+        owner's phones (what each camera app does with each kind).
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
         the text box can be typed in (the code follows after 200 ms), a
         bytes bar (mark at 300, orange past it, red past 2953), Copy

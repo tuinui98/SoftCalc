@@ -101,6 +101,24 @@ internal static class QrReader
 		return new RGBLuminanceSource(gray, copy.Width, copy.Height, RGBLuminanceSource.BitmapFormat.Gray8);
 	}
 
+	/// <summary>A short line for a phone, text message, e-mail, contact, event or place code: whom or where
+	/// (the caption from the code, owner 2026-12-15); null for other texts.</summary>
+	public static string? Brief(string text)
+	{
+		var parsed = ResultParser.parseResult(new Result(text, null, null, BarcodeFormat.QR_CODE));
+		string? brief = parsed switch
+		{
+			TelParsedResult tel => tel.Number,
+			SMSParsedResult sms => sms.Numbers is { Length: > 0 } numbers ? "SMS " + numbers[0] : null,
+			EmailAddressParsedResult email => email.Tos is { Length: > 0 } tos ? tos[0] : null,
+			AddressBookParsedResult card => card.Names is { Length: > 0 } names ? names[0] : card.Org,
+			CalendarParsedResult day => day.Summary,
+			GeoParsedResult geo => FormattableString.Invariant($"{geo.Latitude}, {geo.Longitude}"),
+			_ => null,
+		};
+		return string.IsNullOrWhiteSpace(brief) ? null : brief;
+	}
+
 	/// <summary>What a code's text holds.</summary>
 	public static QrFound Kind(string text)
 	{

@@ -338,7 +338,8 @@ internal sealed partial class QrWindow
 			QrKind.Payment when PromptPay.Read(text) is { } pay =>
 				"PromptPay " + PromptPay.Shown(pay) + (pay.Amount is { } baht ? $"  {baht:#,0.00} THB" : ""),
 			QrKind.Link when Uri.TryCreate(text, UriKind.Absolute, out var uri) => uri.Host,
-			QrKind.Phone or QrKind.Email => text[(text.IndexOf(':') + 1)..],
+			QrKind.Phone or QrKind.Email or QrKind.Sms or QrKind.Contact or QrKind.Event or QrKind.Place
+				=> QrReader.Brief(text) ?? text.ReplaceLineEndings(" "),
 			_ => text.ReplaceLineEndings(" "),
 		};
 		return caption.Length > 48 ? caption[..47] + "…" : caption;

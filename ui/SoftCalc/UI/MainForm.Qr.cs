@@ -8,6 +8,7 @@
 // them. Add to definitions in the window comes back to AddDefinitionsAsync.
 // Tools > QR Code... opens the window as it was. `:qr` alone (owner 2026-12-09):
 // a clipboard text is sent, a picture is read as a code, else the window opens.
+// `:qr wifi` alone (owner 2026-12-15) opens the window's Wi-Fi form.
 
 using SoftCalc.Engine;
 using SoftCalc.Persistence;
@@ -43,6 +44,13 @@ internal sealed partial class MainForm
 		var action = reply.Qr!;
 		string? text = (string?)action["text"];
 		string said = reply.Text;
+		if ((string?)action["make"] == "wifi")
+		{
+			// `:qr wifi` alone (owner 2026-12-15): the form, so the password stays out of History
+			_history.Append(Stamp(new HistoryEntry("definition", input, input, said)));
+			OpenQr().MakeWifi();
+			return;
+		}
 		if ((bool?)action["clipboard"] == true)
 		{
 			text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
