@@ -41,7 +41,7 @@ internal static class QrPrint
 
 	/// <summary>A styled code's whole picture in centimetres when the code itself (the dark modules' square, no quiet
 	/// zone) is codeCm wide.</summary>
-	public static SizeF PictureCm(QrCode code, QrStyle style, string? caption, double codeCm)
+	public static SizeF PictureCm(QrCode code, QrStyle style, QrWords? caption, double codeCm)
 	{
 		var unit = QrArt.Layout(code, style, caption, 1, Point.Empty).Whole.Size;
 		double module = codeCm / (code.Size - 8);

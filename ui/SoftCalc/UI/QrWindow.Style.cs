@@ -7,6 +7,11 @@
 // holds). The code on screen, Copy image and Save as image all use it. A
 // styled code is read back by ZXing; the info line says when it does not
 // read. The style is kept in the settings.
+//
+// Round 8 (owner 2026-12-15): a text above and below (two lines each, typed
+// or from the code), a font with bold and italic, a size (Auto or a share of
+// the code's width), the space round the frame, and an icon for the code's
+// kind beside the text below. Decorations: the Icons tab (QrWindow.Icons.cs).
 
 using SoftCalc.Logic;
 
@@ -25,8 +30,15 @@ internal sealed partial class QrWindow
 		Items = { "Square", "Rounded", "Circle" } };
 	private readonly ComboBox _frame = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
 		Items = { "None", "Line", "Rounded", "Thick" } };
-	private readonly TextBox _caption = new() { Dock = DockStyle.Fill };
+	private readonly TextBox _caption = new() { Dock = DockStyle.Fill, Multiline = true, AcceptsReturn = true, Height = 38 };
 	private readonly CheckBox _captionFromCode = new() { Text = "From the &code", AutoSize = true };
+	private readonly TextBox _topCaption = new() { Dock = DockStyle.Fill, Multiline = true, AcceptsReturn = true, Height = 38 };
+	private readonly CheckBox _topFromCode = new() { Text = "From the code", AutoSize = true };
+	private readonly Button _font = new() { AutoSize = true };
+	private readonly ComboBox _textSize = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 70 };
+	private readonly NumericUpDown _space = new() { Minimum = 2, Maximum = 10, Width = 48 };
+	private readonly CheckBox _kindIcon = new() { Text = "Icon of the code's &kind by the text below", AutoSize = true };
+	private static readonly int[] TextSizes = { 0, 4, 5, 6, 8, 10, 12, 15, 20 };
 	private readonly NumericUpDown _logoSize = new() { Minimum = 10, Maximum = 30, Width = 48 };
 	private readonly Label _logoName = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 7, 3, 0) };
 	private readonly Dictionary<string, Swatch> _swatches = new();
@@ -57,11 +69,15 @@ internal sealed partial class QrWindow
 		var codeTab = new TabPage("Code");
 		codeTab.Controls.Add(code);
 		_styleTab.Controls.Add(StyleColumn());
+		_iconsTab.Controls.Add(IconsColumn());
 		_tabs.TabPages.Add(codeTab);
 		_tabs.TabPages.Add(_styleTab);
+		_tabs.TabPages.Add(_iconsTab);
+		_view.StickersChanged += ShowStyled;
+		_view.StickerMenu += ShowStickerMenu;
 		_view.AllowDrop = true;
 		_view.DragEnter += (_, e) => e.Effect = e.Data == null ? DragDropEffects.None
-			: e.Data.GetDataPresent(ColourFormat) ? DragDropEffects.Copy
+			: e.Data.GetDataPresent(ColourFormat) || e.Data.GetDataPresent(IconFormat) ? DragDropEffects.Copy
 			: e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap) ? DragDropEffects.Copy
 			: DragDropEffects.None;
 		_view.DragDrop += (_, e) => DroppedOnCode(e);
@@ -125,9 +141,22 @@ internal sealed partial class QrWindow
 		logoRow.Controls.AddRange(new Control[] { pickLogo, removeLogo, _logoSize, new Label { Text = "%", AutoSize = true, Margin = new Padding(0, 7, 0, 0) }, _logoName });
 		Row("Logo", logoRow);
 		Row("&Frame", _frame);
-		Row("&Text", _caption);
+		var spaceRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
+		spaceRow.Controls.AddRange(new Control[] { _space, new Label { Text = "modules round the frame", AutoSize = true, Margin = new Padding(0, 7, 0, 0) } });
+		Row("&Space", spaceRow);
+		Row("Text &above", _topCaption);
+		panel.Controls.Add(new Label());
+		panel.Controls.Add(_topFromCode);
+		Row("&Text below", _caption);
 		panel.Controls.Add(new Label());
 		panel.Controls.Add(_captionFromCode);
+		_textSize.Items.AddRange(TextSizes.Select(size => (object)(size == 0 ? "Auto" : $"{size}%")).ToArray());
+		var fontRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0), WrapContents = true };
+		var autoFont = new Button { Text = "A&uto", AutoSize = true };
+		fontRow.Controls.AddRange(new Control[] { _font, autoFont, _textSize });
+		Row("F&ont", fontRow);
+		panel.Controls.Add(new Label());
+		panel.Controls.Add(_kindIcon);
 		var reset = new Button { Text = "Plain st&yle", AutoSize = true, Anchor = AnchorStyles.Left };
 		panel.Controls.Add(new Label());
 		panel.Controls.Add(reset);
@@ -137,7 +166,14 @@ internal sealed partial class QrWindow
 			+ " Auto level takes H then, so 30% of the code can be covered");
 		tips.SetToolTip(_logoSize, "The logo's width, a share of the code's");
 		tips.SetToolTip(_frame, "A border round the code, with a margin outside it");
-		tips.SetToolTip(_caption, "A line under the code");
+		tips.SetToolTip(_caption, "Under the code; two lines at most (Enter for the second)");
+		tips.SetToolTip(_topCaption, "Above the code; two lines at most (Enter for the second)");
+		tips.SetToolTip(_font, "The texts' font, bold and italic");
+		tips.SetToolTip(autoFont, "Segoe UI bold (Leelawadee UI for Thai)");
+		tips.SetToolTip(_textSize, "The letters' height, a share of the code's width; Auto: as large as fits."
+			+ " A set size shrinks when a line would not fit");
+		tips.SetToolTip(_space, "Room outside the frame, for decorations (Icons tab); without a frame, the ground round the code");
+		tips.SetToolTip(_kindIcon, "A Wi-Fi, phone, mail, map pin... icon before the text below, by what the code holds");
 		tips.SetToolTip(_captionFromCode, "The line from what the code holds: a network's name, a PromptPay payee and amount, a link's site");
 		tips.SetToolTip(reset, "Black on white, square, no logo, frame or text");
 		// end BLOCK 2
@@ -160,6 +196,33 @@ internal sealed partial class QrWindow
 		_frame.SelectedIndexChanged += (_, _) => Change(s => s.Frame = QrStyle.Frames[_frame.SelectedIndex]);
 		_caption.TextChanged += (_, _) => Change(s => s.Caption = _caption.Text);
 		_captionFromCode.CheckedChanged += (_, _) => Change(s => s.CaptionFromCode = _captionFromCode.Checked);
+		_topCaption.TextChanged += (_, _) => Change(s => s.TopCaption = _topCaption.Text);
+		_topFromCode.CheckedChanged += (_, _) => Change(s => s.TopFromCode = _topFromCode.Checked);
+		_textSize.SelectedIndexChanged += (_, _) => Change(s => s.TextPercent = TextSizes[Math.Max(0, _textSize.SelectedIndex)]);
+		_space.ValueChanged += (_, _) => Change(s => s.Space = (int)_space.Value);
+		_kindIcon.CheckedChanged += (_, _) => Change(s => s.KindIcon = _kindIcon.Checked);
+		autoFont.Click += (_, _) => Change(s =>
+		{
+			s.Font = "";
+			s.Bold = true;
+			s.Italic = false;
+		});
+		_font.Click += (_, _) =>
+		{
+			var style = _prefs.Style;
+			using var current = new Font(style.Font.Length > 0 ? style.Font : "Segoe UI", 12,
+				(style.Bold ? FontStyle.Bold : 0) | (style.Italic ? FontStyle.Italic : 0));
+			using var dialog = new FontDialog { Font = current, ShowEffects = false, AllowVerticalFonts = false, FontMustExist = true };
+			if (dialog.ShowDialog(this) == DialogResult.OK)
+			{
+				Change(s =>
+				{
+					s.Font = dialog.Font.FontFamily.Name;
+					s.Bold = dialog.Font.Bold;
+					s.Italic = dialog.Font.Italic;
+				});
+			}
+		};
 		_logoSize.ValueChanged += (_, _) => Change(s => s.LogoPercent = (int)_logoSize.Value);
 		pickLogo.Click += (_, _) =>
 		{
@@ -194,9 +257,22 @@ internal sealed partial class QrWindow
 		_dots.SelectedIndex = Array.IndexOf(QrStyle.Shapes, style.Dots);
 		_corners.SelectedIndex = Array.IndexOf(QrStyle.Shapes, style.Corners);
 		_frame.SelectedIndex = Array.IndexOf(QrStyle.Frames, style.Frame);
-		_caption.Text = style.Caption;
+		if (_caption.Text != style.Caption.ReplaceLineEndings("\r\n"))
+		{
+			_caption.Text = style.Caption.ReplaceLineEndings("\r\n");
+		}
 		_captionFromCode.Checked = style.CaptionFromCode;
 		_caption.Enabled = !style.CaptionFromCode;
+		if (_topCaption.Text != style.TopCaption.ReplaceLineEndings("\r\n"))
+		{
+			_topCaption.Text = style.TopCaption.ReplaceLineEndings("\r\n");
+		}
+		_topFromCode.Checked = style.TopFromCode;
+		_topCaption.Enabled = !style.TopFromCode;
+		_font.Text = (style.Font.Length > 0 ? style.Font : "Auto") + (style.Bold ? ", bold" : "") + (style.Italic ? ", italic" : "");
+		_textSize.SelectedIndex = Math.Max(0, Array.IndexOf(TextSizes, style.TextPercent));
+		_space.Value = style.Space;
+		_kindIcon.Checked = style.KindIcon;
 		_logoSize.Value = style.LogoPercent;
 		_logoName.Text = style.Logo.Length == 0 ? "" : Path.GetFileName(style.Logo);
 		foreach (var (part, _) in Parts)
@@ -214,6 +290,7 @@ internal sealed partial class QrWindow
 		}
 		change(_prefs.Style);
 		_caption.Enabled = !_prefs.Style.CaptionFromCode;
+		_topCaption.Enabled = !_prefs.Style.TopFromCode;
 		StyleChanged();
 	}
 
@@ -289,18 +366,40 @@ internal sealed partial class QrWindow
 
 	private void DroppedOnCode(DragEventArgs e)
 	{
+		var point = _view.PointToClient(new Point(e.X, e.Y));
 		if (e.Data?.GetData(ColourFormat) is string hex)
 		{
-			string part = _view.PartAt(_view.PointToClient(new Point(e.X, e.Y)));
-			if (part.Length > 0)
+			string part = _view.PartAt(point);
+			if (part == "sticker" && _view.Code is { } code && _view.Current is { } layout)
+			{
+				int at = QrArt.StickerAt(_prefs.Style, layout, code.Size, point);
+				_prefs.Style.Stickers[at] = _prefs.Style.Stickers[at] with { Color = hex };
+				StyleChanged();
+			}
+			else if (part.Length > 0)
 			{
 				SetColour(part, hex);
 			}
 			return;
 		}
-		if (_tabs.SelectedTab == _styleTab && e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+		if (e.Data?.GetData(IconFormat) is string icon)
 		{
-			SetLogo(files[0]);
+			AddSticker(new QrSticker { Icon = icon, Size = (double)_iconSize.Value / 100 }, point);
+			return;
+		}
+		if (_tabs.SelectedTab is { } tab && (tab == _styleTab || tab == _iconsTab)
+			&& e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+		{
+			// on the code (Style tab): the logo; elsewhere, or in the Icons tab: a decoration
+			bool onCode = _view.Current is { } at && at.Keep.Contains(point);
+			if (tab == _styleTab && onCode)
+			{
+				SetLogo(files[0]);
+			}
+			else if (QrImages.Get(files[0]) != null)
+			{
+				AddSticker(new QrSticker { Image = files[0], Size = (double)_iconSize.Value / 100 }, point);
+			}
 			return;
 		}
 		ReadDropped(e.Data);
@@ -315,18 +414,26 @@ internal sealed partial class QrWindow
 			var plain = new QrStyle();
 			return style.Dots == plain.Dots && style.Corners == plain.Corners && style.Frame == plain.Frame && _logo == null
 				&& style.DotColor == plain.DotColor && style.CornerColor == plain.CornerColor && style.Background == plain.Background
-				&& _view.Caption == null;
+				&& (_view.Caption?.Empty ?? true) && style.Stickers.Count == 0 && style.Space == plain.Space;
 		}
 	}
 
-	// The caption under the code: typed, or from what the code holds
-	private string? Caption()
+	// The texts above and below the code, and the kind's icon
+	private QrWords? Words()
 	{
 		var style = _prefs.Style;
-		if (!style.CaptionFromCode)
+		string? top = style.TopFromCode ? FromCode() : style.TopCaption.Length > 0 ? style.TopCaption : null;
+		string? bottom = style.CaptionFromCode ? FromCode() : style.Caption.Length > 0 ? style.Caption : null;
+		if (top == null && bottom == null)
 		{
-			return style.Caption.Length > 0 ? style.Caption : null;
+			return null;
 		}
+		return new QrWords(top, bottom, _kind == null ? null : QrIconSet.ForKind(_kind.Kind));
+	}
+
+	// A text from what the code holds
+	private string? FromCode()
+	{
 		string text = _drawn ?? "";
 		if (text.Length == 0 || _kind == null)
 		{
@@ -350,7 +457,7 @@ internal sealed partial class QrWindow
 	{
 		_view.Style = _prefs.Style;
 		_view.Logo = _logo;
-		_view.Caption = Caption();
+		_view.Caption = Words();
 		_view.Invalidate();
 		_styleWarning = null;
 		if (_view.Code is { } code && _drawn != null)

@@ -26,6 +26,9 @@
 	<!-- Toolbar icons (IconMCP, MIT: Icons/LICENSE.txt) and the window icon -->
 	<ItemGroup>
 		<EmbeddedResource Include="Icons\*.svg" LogicalName="icons/%(Filename)%(Extension)" />
+		<!-- QR frame icons (Phosphor, MIT: QrIcons/LICENSE.txt), owner 2026-12-15 -->
+		<EmbeddedResource Include="QrIcons\regular\*.svg" LogicalName="qricons/regular/%(Filename)%(Extension)" />
+		<EmbeddedResource Include="QrIcons\fill\*.svg" LogicalName="qricons/fill/%(Filename)%(Extension)" />
 		<EmbeddedResource Include="softcalc.ico" LogicalName="softcalc.ico" />
 		<EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
 	</ItemGroup>

@@ -117,6 +117,8 @@ def main():
         "notices and licences follow.\n\n",
         section("Icons: IconMCP (https://iconmcp.com/), MIT",
                 (ROOT / "ui" / "SoftCalc" / "Icons" / "LICENSE.txt").read_text(encoding="utf-8")),
+        section("QR frame icons: Phosphor Icons (https://phosphoricons.com/), MIT",
+                (ROOT / "ui" / "SoftCalc" / "QrIcons" / "LICENSE.txt").read_text(encoding="utf-8")),
         section("District names: Office of the Royal Society, DGA Open Government License", DISTRICTS),
         section("Playing card pictures: heratexx, \"Classic 4 color poker deck (SVG)\", CC0 1.0", CARDS),
         section("Flags: flag-icons (https://github.com/lipis/flag-icons), MIT",
