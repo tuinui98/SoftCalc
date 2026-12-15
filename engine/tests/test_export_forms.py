@@ -159,14 +159,15 @@ def test_excel_cells_and_lambda():
     engine = engine_with("a=5", "f(x)=a*x^2+sin(x)", "g(x,t)=-x^2+t*f(x)", "m=[[1,2],[3,4]]")
     assert export_forms.export(engine, "excel", "f") == "=5*A1^2 + SIN(A1)"
     assert export_forms.export(engine, "excel", "g") == "=-(A1^2) + B1*(5*A1^2 + SIN(A1))"
-    assert export_forms.export(engine, "lambda", "g") == "=LAMBDA(x, t, -(x^2) + t*(5*x^2 + SIN(x)))"
-    assert export_forms.export(engine, "lambda", "sin(x)/x", graph=True) == "=LAMBDA(x, SIN(x)/x)"
+    assert export_forms.export(engine, "lambda", "g") == "=LAMBDA(x, t, -(x^2) + t*(5*x^2 + SIN(x)))(A1, B1)"
+    assert export_forms.export(engine, "lambda", "sin(x)/x", graph=True) == "=LAMBDA(x, SIN(x)/x)(A1)"
+    assert export_forms.export(engine, "lambda", "x^2+1") == "=LAMBDA(x, x^2 + 1)(A1)"    # Sheets: called
     assert export_forms.export(engine, "excel", "-2^2+5!") == "=-(2^2) + GAMMA(5 + 1)"    # Excel: -2^2 is 4
     assert export_forms.export(engine, "excel", "round(pi)+round(e,2)+7 mod 3") == \
         "=ROUND(PI(), 0) + ROUND(EXP(1), 2) + MOD(7, 3)"
     assert export_forms.export(engine, "excel", "inv(m)*m") == "=MMULT(MINVERSE({1,2;3,4}), {1,2;3,4})"
     assert export_forms.export(engine, "excel", "det(m)") == "=MDETERM({1,2;3,4})"
-    assert export_forms.export(engine_with("r(x)=2x"), "lambda", "r") == "=LAMBDA(x, 2*x)"    # its name is not written
+    assert export_forms.export(engine_with("r(x)=2x"), "lambda", "r") == "=LAMBDA(x, 2*x)(A1)"    # its name is not written
 
 
 @pytest.mark.parametrize("form, text, message", [
@@ -226,3 +227,39 @@ def test_google_link():
     assert urllib.parse.unquote_plus(link.split("q=", 1)[1]) == "5*x^2 + sin(x)"
     eq = export_forms.export(engine, "google", "x^2+y^2=4", graph=True)
     assert urllib.parse.unquote_plus(eq.split("q=", 1)[1]) == "x^2 + y^2 = 4"
+
+
+# Added 2026-12-16 (owner: 5, 6, 7, 11)
+def test_unicode_and_word():
+    engine = engine_with("a=5", "f(x)=a*x^2+sin(x)", "m=[[1,2],[3,4]]")
+    assert export_forms.export(engine, "unicode", "f") == "a = 5\nf(x) = a·x² + sin(x)"
+    assert export_forms.export(engine, "word", "f") == "a = 5\nf(x) = a·x^2 + sin(x)"
+    assert export_forms.export(engine, "unicode", "sqrt(x)/x+abs(x-1)+2x^-1", graph=True) == "y = √x/x + |x - 1| + 2·x⁻¹"
+    assert export_forms.export(engine, "word", "sqrt(x)+log10(x)", graph=True) == "y = √(x) + log_10(x)"
+    assert export_forms.export(engine, "unicode", "1.5e20+pi") == "1.5×10²⁰ + π"
+    assert export_forms.export(engine, "unicode", "inv(m)") == "m = [1, 2; 3, 4]\ninv(m)"
+    assert export_forms.export(engine, "word", "inv(m)") == "m = (■(1&2@3&4))\ninv(m)"
+    engine.settings.angle = "deg"
+    assert export_forms.export(engine, "unicode", "sin(x)", graph=True) == "y = sin(x°)"
+
+
+def test_javascript():
+    engine = engine_with("a=5", "f(x)=a*x^2+sin(x)", "g(x,t)=-x^2+t*f(x)")
+    assert export_forms.export(engine, "js", "g") == ("const a = 5;\nconst f = (x) => a * x ** 2 + Math.sin(x);\n"
+                                                     "const g = (x, t) => -(x ** 2) + t * f(x);")
+    assert export_forms.export(engine, "js", "x^2+y^2=4", graph=True) == \
+        "const curve = (x, y) => x ** 2 + y ** 2 - 4;    // 0 on the curve"
+    assert export_forms.export(engine, "js", "(-7) mod 3") == "((-7 % 3) + 3) % 3"
+    for text, message in [("5!", "no gamma"), ("[1,2]", "list in JavaScript"), ("2+3i", "complex number"),
+                          ("round(x,2)", "takes one value"), ("gamma(x)", "Can't write gamma")]:
+        with pytest.raises(CalcError, match=message):
+            export_forms.export(engine, "js", text, graph=True)
+    engine.settings.angle = "deg"
+    assert export_forms.export(engine, "js", "sin(x)", graph=True) == "const y = (x) => Math.sin(x * Math.PI / 180);"
+
+
+def test_math_solver_link():
+    link = export_forms.export(engine_with("f(x)=x^2+sin(x)"), "mathsolver", "f")
+    assert link.startswith("https://mathsolver.microsoft.com/en/solve-problem/")
+    assert urllib.parse.unquote(link.rsplit("/", 1)[1]) == "x^2 + sin(x)"
+    assert "+" not in link.rsplit("/", 1)[1]    # spaces as %20 in a path

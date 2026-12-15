@@ -819,9 +819,11 @@ ends 1:1, the drag insert line is visible enough on dark.
         Excel / Sheets cells (A1, B1, ...) and LAMBDA, GeoGebra Input
         text, Desmos LaTeX, a Google search link. Desmos and GeoGebra take
         no formula in a link (searched): their text is pasted.
-  - [ ] Later forms, owner to pick (2026-12-16): Unicode text (x² + sin(x)),
-        Word UnicodeMath, JavaScript, C/C++, SymPy, Julia, R, a Microsoft
-        Math Solver link (undocumented URL).
+  - [x] (built 2026-12-16; owner: 5, 6, 7, 11) Unicode text, Word
+        UnicodeMath, JavaScript, a Microsoft Math Solver link. The LAMBDA
+        form now calls itself on A1, B1 (owner: Sheets refused an uncalled
+        LAMBDA).
+  - [ ] Later forms, owner to pick: C/C++, SymPy, Julia, R.
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a

@@ -13,6 +13,10 @@ expression or a Graph equation in one of FORMS:
     geogebra GeoGebra's Input bar               f(x) = x^2 + sin(x)
     desmos   Desmos (LaTeX it reads)           f\\left(x\\right)=x^{2}+\\sin\\left(x\\right)
     google   a Google search link (a graph)    https://www.google.com/search?q=x^2+sin(x)
+    unicode  text for a chat or a note         f(x) = x² + sin(x)
+    word     Word's equation editor (UnicodeMath)  f(x) = x^2 + sin(x)
+    js       JavaScript                        const f = (x) => x ** 2 + Math.sin(x);
+    mathsolver  a Microsoft Math Solver link   https://mathsolver.microsoft.com/en/solve-problem/...
 
 text is a name (a function or variable of yours), a definition line, an
 expression or an equation `lhs = rhs` in x and y. graph says the text
@@ -35,6 +39,14 @@ written -(x^2); {...} takes numbers only; no complex numbers. Desmos has
 one-letter names (rate is r_{ate}), no matrices and no gamma ((x-1)!).
 GeoGebra writes degrees with ° and its definitions one line each.
 Desmos and GeoGebra take no formula in a link: their text is pasted.
+The LAMBDA form calls itself on A1, B1, ... (=LAMBDA(x, ...)(A1)): Google
+Sheets refuses a LAMBDA left uncalled in a cell (owner's test
+2026-12-16); for the Name Manager or Named functions drop the call.
+
+Added 2026-12-16 (owner: 5, 6, 7, 11): Unicode text (superscripts, √, π),
+Word's UnicodeMath (matrices as ■(1&2@3&4)), JavaScript (Math.*; no
+lists, matrices, gamma or complex numbers; % made a floored mod), and a
+Microsoft Math Solver link (its URL is not documented).
 """
 
 import keyword
@@ -50,10 +62,15 @@ from .parser import parse, parse_line
 
 FORMS = {"wolfram": "Wolfram Language", "wa": "Wolfram|Alpha", "matlab": "MATLAB", "python": "Python",
          "latex": "LaTeX", "excel": "Excel", "lambda": "Excel", "geogebra": "GeoGebra", "desmos": "Desmos",
-         "google": "Google"}
+         "google": "Google", "unicode": "Unicode text", "word": "Word", "js": "JavaScript",
+         "mathsolver": "Math Solver"}
 WA_URL = "https://www.wolframalpha.com/input?i="
 GOOGLE_URL = "https://www.google.com/search?q="
-STYLES = {"google": "wa", "geogebra": "wa", "desmos": "latex", "lambda": "excel"}    # the form each is written like
+MATHSOLVER_URL = "https://mathsolver.microsoft.com/en/solve-problem/"
+STYLES = {"google": "wa", "geogebra": "wa", "desmos": "latex", "lambda": "excel", "unicode": "wa", "word": "wa",
+          "mathsolver": "wa"}
+SUPERSCRIPT = str.maketrans("0123456789-+()nixy", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺⁽⁾ⁿⁱˣʸ")
+SUPERSCRIBED = re.compile(r"[0-9nixy()+-]+\Z")    # the form each is written like
 EXCEL_CELL = re.compile(r"([a-z]{1,3}\d+|r\d*c\d*|r|c)\Z", re.IGNORECASE)    # names Excel reads as a cell
 EXCEL_NUMBER = re.compile(r"-?[\d.]+(e[-+]?\d+)?\Z", re.IGNORECASE)
 PLOT_RANGE = 10    # Plot and ContourPlot from -10 to 10
@@ -92,6 +109,16 @@ GEOGEBRA_NAMES = {"sqrt": "sqrt", "abs": "abs", "exp": "exp", "ln": "ln", "log10
                   "sinh": "sinh", "cosh": "cosh", "tanh": "tanh", "asinh": "asinh", "acosh": "acosh",
                   "atanh": "atanh", "gamma": "gamma", "erf": "erf", "ceil": "ceil", "floor": "floor",
                   "round": "round"}
+UNICODE_NAMES = {"exp": "exp", "ln": "ln", "log10": "log₁₀", "sin": "sin", "cos": "cos", "tan": "tan",
+                 "asin": "arcsin", "acos": "arccos", "atan": "arctan", "sinh": "sinh", "cosh": "cosh",
+                 "tanh": "tanh", "asinh": "arsinh", "acosh": "arcosh", "atanh": "artanh", "gamma": "Γ",
+                 "erf": "erf", "erfc": "erfc", "round": "round"}
+WORD_NAMES = {**UNICODE_NAMES, "log10": "log_10"}
+JS_NAMES = {"sqrt": "Math.sqrt", "abs": "Math.abs", "exp": "Math.exp", "ln": "Math.log", "log10": "Math.log10",
+            "sin": "Math.sin", "cos": "Math.cos", "tan": "Math.tan", "asin": "Math.asin", "acos": "Math.acos",
+            "atan": "Math.atan", "sinh": "Math.sinh", "cosh": "Math.cosh", "tanh": "Math.tanh",
+            "asinh": "Math.asinh", "acosh": "Math.acosh", "atanh": "Math.atanh", "ceil": "Math.ceil",
+            "floor": "Math.floor", "round": "Math.round"}
 WA_NAMES = {"sqrt": "sqrt", "abs": "abs", "exp": "exp", "ln": "ln", "log10": "log10", "sin": "sin",
             "cos": "cos", "tan": "tan", "asin": "arcsin", "acos": "arccos", "atan": "arctan", "sinh": "sinh",
             "cosh": "cosh", "tanh": "tanh", "asinh": "arcsinh", "acosh": "arccosh", "atanh": "arctanh",
@@ -124,6 +151,13 @@ MATRIX_NAMES = {
     "desmos": {},
 }
 MATRIX_NAMES["google"] = MATRIX_NAMES["wa"]
+MATRIX_NAMES["mathsolver"] = MATRIX_NAMES["wa"]
+MATRIX_NAMES["unicode"] = {"inv": "inv", "det": "det", "transpose": "transpose", "trace": "tr", "rank": "rank",
+                           "eig": "eig"}
+MATRIX_NAMES["word"] = MATRIX_NAMES["unicode"]
+MATRIX_NAMES["js"] = {}
+JS_RESERVED = {"var", "let", "const", "new", "this", "in", "of", "do", "if", "for", "case", "void", "with",
+               "yield", "class", "delete", "typeof", "return", "switch", "function", "default", "Math"}
 WOLFRAM_RESERVED ={"c", "d", "e", "i", "k", "n", "o"}    # one-letter names Wolfram keeps
 
 
@@ -149,11 +183,13 @@ class Writer:
         self.engine = engine
         self.form = form
         self.style = STYLES.get(form, form)
-        self.inline = form in ("wa", "google", "excel", "lambda")
+        self.inline = form in ("wa", "google", "excel", "lambda", "mathsolver")
+        self.pretty = form in ("unicode", "word")
         self.ggb = form == "geogebra"
         self.desmos = form == "desmos"
         self.cells = {"x": "A1", "y": "B1"}    # the Excel cells form: a parameter's cell
         self.axes = []    # the LAMBDA form: x and y read, for its parameters
+        self.lambda_call = ""    # (A1, B1): the LAMBDA called on cells
         self.angle = engine.settings.angle
         self.builtins = Functions(self.angle, engine.settings.word_size)
         self.needs = set()    # python imports: np, special, plt
@@ -256,9 +292,14 @@ class Writer:
             return WA_URL + urllib.parse.quote_plus(text)
         if self.form == "google":
             return GOOGLE_URL + urllib.parse.quote_plus(text)
+        if self.form == "mathsolver":
+            return MATHSOLVER_URL + urllib.parse.quote(text, safe="")
         if self.style == "excel":
             if self.form == "lambda" and self.axes and not text.startswith("LAMBDA("):
                 text = f"LAMBDA({', '.join(self.axes)}, {text})"
+                self.lambda_call = "(" + ", ".join(self.cell(i) for i in range(len(self.axes))) + ")"
+            if self.form == "lambda" and text.startswith("LAMBDA("):
+                text += self.lambda_call    # Sheets wants a LAMBDA called in a cell
             return "=" + text
         return text
 
@@ -284,6 +325,8 @@ class Writer:
             return value_text
         if self.style == "latex":
             return f"{self.latex_name(name)} = {value_text}"
+        if self.style == "js":
+            return f"const {name} = {value_text};"
         end = ";" if self.style in ("matlab", "wolfram") else ""
         return f"{name} = {value_text}{end}"
 
@@ -307,6 +350,7 @@ class Writer:
             for param in params:
                 if EXCEL_CELL.match(param):
                     raise CalcError(f"Can't write {param} in Excel: it reads as a cell")
+            self.lambda_call = "(" + ", ".join(self.cell(i) for i in range(len(params))) + ")"
             return f"LAMBDA({', '.join(params)}, {self.expression(body, own)})"
         if self.inline:
             return self.expression(body, own)
@@ -317,8 +361,10 @@ class Writer:
             return f"{name} = @({', '.join(params)}) {text};"
         if self.style == "python":
             return f"def {name}({', '.join(params)}):\n    return {text}\n"
-        if self.ggb:
+        if self.ggb or self.pretty:
             return f"{name}({', '.join(params)}) = {text}"
+        if self.style == "js":
+            return f"const {name} = ({', '.join(params)}) => {text};"
         return f"{self.latex_name(name)}\\left({', '.join(self.latex_name(p) for p in params)}\\right) = {text}"
 
     def equation(self, lhs, rhs):
@@ -336,9 +382,14 @@ class Writer:
                 raise CalcError("Can't write an equation in Excel: only y = a formula in x")
             if self.form == "excel":
                 return self.lines(right, [])
+            self.lambda_call = "(A1)"
             return self.lines(f"LAMBDA(x, {right})", [])
-        if self.ggb:
+        if self.ggb or self.pretty or self.form == "mathsolver":
             return self.lines(f"y = {right}" if plain else f"{left} = {right}", [])
+        if self.style == "js":
+            if plain:
+                return self.lines(f"const y = (x) => {right};", [])
+            return self.lines(f"const curve = (x, y) => {left} - {self.wrap_side(rhs, right)};    // 0 on the curve", [])
         if self.form == "google":
             return self.lines(right if plain else f"{left} = {right}", [])
         if self.style == "latex":
@@ -382,6 +433,8 @@ class Writer:
                 raise CalcError(f"Can't write {name} in Wolfram Language: the name is taken")
         if self.style == "python" and keyword.iskeyword(name):
             raise CalcError(f"Can't write {name} in Python: it is a keyword")
+        if self.style == "js" and name in JS_RESERVED:
+            raise CalcError(f"Can't write {name} in JavaScript: it is a keyword")
 
     def latex_name(self, name):
         if self.desmos:
@@ -396,8 +449,8 @@ class Writer:
             rows = [[self.value_text(cell, name) for cell in row] for row in value.rows]
             return self.grid_text(rows, not value.flat)
         if isinstance(value, mpmath.mpc) and value.imag != 0:
-            if self.style == "excel":
-                raise CalcError("Can't write a complex number in Excel")
+            if self.style in ("excel", "js"):
+                raise CalcError(f"Can't write a complex number in {FORMS[self.form]}")
             real = self.number_text(value.real)
             imag = self.number_text(abs(value.imag))
             sign = "-" if value.imag < 0 else "+"
@@ -429,6 +482,10 @@ class Writer:
             return f"{mantissa}*^{power}"
         if self.style == "latex":
             return f"{mantissa} \\times 10^{{{power}}}"
+        if self.form == "unicode":
+            return f"{mantissa}×10{str(power).translate(SUPERSCRIPT)}"
+        if self.form == "word":
+            return f"{mantissa}×10^{power}" if power >= 0 else f"{mantissa}×10^({power})"
         if self.style == "wa":
             return f"({mantissa}*10^({power}))"
         return f"{mantissa}e{power}"
@@ -446,15 +503,15 @@ class Writer:
             _, text, base = node
             return (self.literal(text) if base == 10 else str(int(text, base))), ATOM
         if kind == "imag":
-            if self.style == "excel":
-                raise CalcError("Can't write a complex number in Excel")
+            if self.style in ("excel", "js"):
+                raise CalcError(f"Can't write a complex number in {FORMS[self.form]}")
             unit = {"wolfram": "*I", "wa": "i", "matlab": "i", "python": "j", "latex": "i"}[self.style]
             return f"{node[1]}{unit}", (MUL if self.style == "wolfram" else ATOM)
         if kind == "name":
             return self.name(node[1], params), ATOM
         if kind == "neg" or kind == "pos":
             text, level = self.node(node[1], params)
-            if level < NEG or (self.style == "excel" and level == POW):    # Excel: -2^2 is 4
+            if level < NEG or (self.style in ("excel", "js") and level == POW):    # Excel: -2^2 is 4; JS refuses -2 ** 2
                 text = self.paren(text)
             return (f"-{text}" if kind == "neg" else text), NEG
         if kind == "post":
@@ -489,14 +546,16 @@ class Writer:
         if key in params:
             return self.latex_name(name) if self.style == "latex" else name
         if key == "pi":
-            return {"wolfram": "Pi", "wa": "pi", "matlab": "pi", "python": self.np("pi"), "latex": "\\pi",
-                    "excel": "PI()"}[self.style]
+            if self.pretty:
+                return "π"
+            return {"wolfram": "Pi", "wa": "pi", "matlab": "pi", "python": self.np("pi") if self.style == "python" else "",
+                    "latex": "\\pi", "excel": "PI()", "js": "Math.PI"}[self.style]
         if key == "e" and key not in self.engine.variables:
-            return {"wolfram": "E", "wa": "e", "matlab": "exp(1)", "python": self.np("e"), "latex": "e",
-                    "excel": "EXP(1)"}[self.style]
+            return {"wolfram": "E", "wa": "e", "matlab": "exp(1)", "python": self.np("e") if self.style == "python" else "",
+                    "latex": "e", "excel": "EXP(1)", "js": "Math.E"}[self.style]
         if key in ("i", "j") and key not in self.engine.variables:
-            if self.style == "excel":
-                raise CalcError("Can't write a complex number in Excel")
+            if self.style in ("excel", "js"):
+                raise CalcError(f"Can't write a complex number in {FORMS[self.form]}")
             return {"wolfram": "I", "wa": "i", "matlab": "1i", "python": "1j", "latex": "i"}[self.style]
         if self.inline and key in self.engine.variables:
             display, value = self.engine.variables[key]
@@ -533,7 +592,10 @@ class Writer:
                 return f"{lt}^{{{rt}}}", POW
             lt = self.paren(lt) if ll <= POW else lt
             rt = self.paren(rt) if rl <= POW else rt
-            sym = {"wolfram": "^", "wa": "^", "matlab": ".^", "python": "**", "excel": "^"}[self.style]
+            raw = self.expression(right, params)
+            if self.form == "unicode" and len(raw) <= 4 and SUPERSCRIBED.match(raw.replace(" ", "")):
+                return f"{lt}{raw.replace(' ', '').translate(SUPERSCRIPT)}", POW    # x⁻¹, x²
+            sym = {"wolfram": "^", "wa": "^", "matlab": ".^", "python": "**", "excel": "^", "js": " ** "}[self.style]
             return f"{lt}{sym}{rt}", POW
         if op == "mod":
             if self.desmos:
@@ -542,6 +604,10 @@ class Writer:
                 lt = self.paren(lt) if ll < MUL else lt
                 rt = self.paren(rt) if rl <= MUL else rt
                 return f"{lt} \\bmod {rt}", MUL
+            if self.style == "js":
+                a = lt if ll >= MUL else self.paren(lt)
+                b = rt if rl > MUL else self.paren(rt)
+                return f"(({a} % {b}) + {b}) % {b}", ATOM    # a floored mod, as SoftCalc's
             name = {"wolfram": "Mod", "wa": "mod", "matlab": "mod", "python": self.np("mod") if self.style == "python" else "",
                     "excel": "MOD"}[self.style]
             return self.call_text(name, [self.expression(left, params), self.expression(right, params)]), ATOM
@@ -555,12 +621,18 @@ class Writer:
             sym = {"wolfram": "*", "wa": "*", "matlab": ".*" if op == "*" else "./", "python": op}.get(self.style, op)
             if self.style in ("wolfram", "wa"):
                 sym = op
+            if self.style == "js":
+                sym = f" {op} "
+            if self.pretty and op == "*":
+                sym = "" if implicit and left[0] == "num" and right[0] in ("name", "call") else "·"
         return f"{lt}{sym}{rt}", MUL
 
     def postfix(self, op, child, params):
         if op == "%":
             return self.binary("/", child, ("num", "100", 10), params)
         text, level = self.node(child, params)
+        if self.style == "js":
+            raise CalcError("Can't write ! in JavaScript: it has no gamma")
         if self.style in ("wolfram", "wa", "latex"):
             text = self.paren(text) if level < POST else text
             return f"{text}!", POST
@@ -589,7 +661,14 @@ class Writer:
             return self.matrix_call(key, name, args, params)
         table = {"wolfram": WOLFRAM_NAMES, "wa": WA_NAMES, "matlab": MATLAB_NAMES, "python": PYTHON_NAMES,
                  "latex": LATEX_NAMES, "excel": EXCEL_NAMES, "lambda": EXCEL_NAMES, "geogebra": GEOGEBRA_NAMES,
-                 "desmos": DESMOS_NAMES, "google": WA_NAMES}[self.form]
+                 "desmos": DESMOS_NAMES, "google": WA_NAMES, "mathsolver": WA_NAMES, "unicode": UNICODE_NAMES,
+                 "word": WORD_NAMES, "js": JS_NAMES}[self.form]
+        if self.pretty and key in ("sqrt", "abs", "ceil", "floor") and len(args) == 1:
+            inner, level = self.node(args[0], params)
+            if key == "sqrt":
+                return ("√" + inner if level == ATOM and self.form == "unicode" else f"√({inner})"), ATOM
+            marks = {"abs": "||", "ceil": "⌈⌉", "floor": "⌊⌋"}[key]
+            return f"{marks[0]}{inner}{marks[1]}", ATOM
         if self.desmos and key == "gamma" and len(args) == 1:
             inner = self.expression(args[0], params)
             return f"\\left({inner} - 1\\right)!", POST    # Desmos has no gamma; x! takes any x
@@ -601,7 +680,7 @@ class Writer:
         if key == "round" and len(args) > 1 and self.style == "latex":
             texts = [self.expression(a, params) for a in args]
             return f"\\operatorname{{round}}\\left({texts[0]}, {texts[1]}\\right)", ATOM
-        if len(args) != 1 and (key != "round" or self.form in ("wa", "google")):
+        if len(args) != 1 and (key != "round" or self.form in ("wa", "google", "mathsolver", "js")):
             raise CalcError(f"{name}() takes one value")
         if key == "round" and self.style == "excel":
             texts = [self.expression(a, params) for a in args]
@@ -640,9 +719,12 @@ class Writer:
                 return f"{name}(RADIANS({self.expression(arg, params)}))"
             inner = self.paren(inner) if level < MUL else inner
             return f"{name}({inner}*PI()/{ANGLE_TURN[self.angle]})"
-        if self.ggb and self.angle == "deg":
+        if (self.ggb or self.pretty) and self.angle == "deg":
             inner = self.paren(inner) if level < ATOM else inner
             return f"{name}({inner}°)"
+        if self.style == "js":
+            inner = self.paren(inner) if level < MUL else inner
+            return f"{name}({inner} * Math.PI / {ANGLE_TURN[self.angle]})"
         if self.style == "latex":
             mark = "^{\\circ}" if self.angle == "deg" else "^{\\mathrm{g}}"
             inner = self.paren(inner) if level < ATOM else inner
@@ -670,6 +752,10 @@ class Writer:
             return f"{name}({inner})*{turn}/PI()", MUL
         if self.ggb and self.angle == "deg":
             return f"{name}({inner})/°", MUL
+        if self.pretty:
+            return f"{name}({inner})·{turn}/π", MUL
+        if self.style == "js":
+            return f"{name}({inner}) * {turn} / Math.PI", MUL
         if self.style == "latex":
             return self.call_text(name, [inner]), ATOM
         turn = ANGLE_TURN[self.angle]
@@ -691,6 +777,14 @@ class Writer:
 
     def grid_text(self, rows, grid):
         """A list (one row) or a matrix, as the form writes one."""
+        if self.style == "js":
+            raise CalcError(f"Can't write a {'matrix' if grid else 'list'} in JavaScript")
+        if self.form == "unicode":
+            return "[" + "; ".join(", ".join(row) for row in rows) + "]"
+        if self.form == "word":
+            if not grid:
+                return "(" + ", ".join(rows[0]) + ")"
+            return "(■(" + "@".join("&".join(row) for row in rows) + "))"
         if self.desmos:
             if grid:
                 raise CalcError("Can't write a matrix in Desmos")
@@ -757,6 +851,8 @@ class Writer:
         sym = {"wolfram": ".", "wa": ".", "matlab": " * ", "python": " @ ", "latex": " "}[self.style]
         if self.ggb:
             sym = " * "
+        if self.pretty:
+            sym = "·"
         return f"{lt}{sym}{rt}"
 
     @staticmethod
@@ -773,7 +869,7 @@ class Writer:
         return text
 
     def matrix_power(self, lt, ll, rt, rl):
-        if self.style == "excel" or self.desmos:
+        if self.style in ("excel", "js") or self.desmos:
             raise CalcError(f"Can't write a matrix power in {FORMS[self.form]}")
         if self.style == "wa" and self.form != "wa":
             lt = self.paren(lt) if ll <= POW else lt

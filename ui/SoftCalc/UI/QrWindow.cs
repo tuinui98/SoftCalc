@@ -320,6 +320,8 @@ internal sealed partial class QrWindow : Form
 		("python", "&Python (NumPy)"), ("latex", "&LaTeX"),
 		("excel", "&Excel / Sheets (cells A1, B1...)"), ("lambda", "Excel / Sheets (LAMBDA)"),
 		("geogebra", "&GeoGebra"), ("desmos", "&Desmos"), ("google", "G&oogle link (a graph)"),
+		("unicode", "&Unicode text (x² + sin(x))"), ("word", "Wo&rd equation (UnicodeMath)"),
+		("js", "&JavaScript"), ("mathsolver", "Microsoft Math &Solver link"),
 	};
 
 	/// <summary>Writes a name or formula in a form (form, text, graph): set by the main window.</summary>
