@@ -214,6 +214,19 @@ A QR code carries a text to a phone: its camera reads it.
   holds it. Auto takes the smallest. The version stays for the next
   text. The level and the weights are kept; Copy image and Save as
   image use the code as shown.
+- The **Style** tab draws the code your way: a **Colour set**, or each
+  of the six colours (dots, corners, background, frame, outside the
+  frame, text): click one to pick it, or drag a colour onto the code and
+  the part under the mouse takes it. **Dots** and **Corners** are
+  square, rounded or circle. **Logo...** puts a picture in the middle (a
+  picture file dropped on the code while the tab is open does too);
+  Auto level takes H then. **Frame** draws a line, rounded or thick
+  border; **Text** writes a line under the code, or **From the code**
+  takes it from what the code holds (a network's name, a PromptPay
+  payee and amount, a link's site). The window reads the styled code
+  back and says so in red when it does not read, or when its colours
+  are hard for a scanner. The screen, Copy image and Save as image (PNG
+  or SVG) use the style, and it is kept. **Plain style** puts it back.
 <!-- /desktop -->
 
 ## Clearing

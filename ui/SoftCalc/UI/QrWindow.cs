@@ -31,7 +31,7 @@ using SoftCalc.Persistence;
 
 namespace SoftCalc.UI;
 
-internal sealed class QrWindow : Form
+internal sealed partial class QrWindow : Form
 {
 	private const int SaveScale = 10;    // pixels a module in a saved picture
 	private const int MinScale = 4;    // fewer pixels a module on screen: hard for a camera
@@ -250,7 +250,7 @@ internal sealed class QrWindow : Form
 		tips.SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(4, 4, 4, 0) };
 		top.Controls.AddRange(new Control[] { input, output });
-		var settings = CodeColumn();
+		var settings = SettingsTabs();
 		var middle = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4) };
 		middle.Controls.Add(_view);
 		middle.Controls.Add(_found);
@@ -619,7 +619,7 @@ internal sealed class QrWindow : Form
 	}
 
 	private QrOptions Options() => new(
-		_level.SelectedIndex switch { 1 => 'L', 2 => 'M', 3 => 'Q', 4 => 'H', _ => null },
+		_level.SelectedIndex switch { 1 => 'L', 2 => 'M', 3 => 'Q', 4 => 'H', _ => _logo != null ? 'H' : null },
 		_mask.SelectedIndex > 0 ? _mask.SelectedIndex - 1 : null,
 		(int[])_prefs.Weights.Clone(),
 		_version.SelectedIndex > 0 ? _version.SelectedIndex : null);
@@ -710,7 +710,7 @@ internal sealed class QrWindow : Form
 		_act.Visible = _act.Text.Length > 0;
 		_toInput.Enabled = OneLine() != null;
 		_addDefs.Visible = Definitions(text) != null;
-		ShowInfo();
+		ShowStyled();
 		_save.Enabled = _copy.Enabled = code != null;
 	}
 
@@ -729,7 +729,12 @@ internal sealed class QrWindow : Form
 		{
 			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
 		}
-		_info.Text = _view.ModulePixels < MinScale ? info + "; small: make the window larger or save the image" : info;
+		if (_view.ModulePixels < MinScale)
+		{
+			info += "; small: make the window larger or save the image";
+		}
+		_info.ForeColor = _styleWarning != null ? Color.Firebrick : SystemColors.ControlText;
+		_info.Text = _styleWarning != null ? info + "; " + _styleWarning : info;
 	}
 
 	// The amount for PromptPay: the History result shown, else the newest, when it is a number
@@ -888,10 +893,10 @@ internal sealed class QrWindow : Form
 		{
 			if (Path.GetExtension(dialog.FileName).Equals(".svg", StringComparison.OrdinalIgnoreCase))
 			{
-				File.WriteAllText(dialog.FileName, code.Svg());
+				File.WriteAllText(dialog.FileName, Plain ? code.Svg() : QrArt.Svg(code, _prefs.Style, _logo, _view.Caption));
 				return;
 			}
-			using var picture = code.Picture(SaveScale);
+			using var picture = QrArt.Picture(code, _prefs.Style, _logo, _view.Caption, SaveScale);
 			picture.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png);
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
@@ -908,7 +913,7 @@ internal sealed class QrWindow : Form
 		}
 		try
 		{
-			using var picture = code.Picture(SaveScale);
+			using var picture = QrArt.Picture(code, _prefs.Style, _logo, _view.Caption, SaveScale);
 			Clipboard.SetImage(picture);
 		}
 		catch (System.Runtime.InteropServices.ExternalException ex)
@@ -954,7 +959,7 @@ internal sealed class QrWindow : Form
 		}
 	}
 
-	// The code, as large as fits, on white whatever the theme
+	// The styled code, as large as fits in whole pixels a module
 	private sealed class CodeView : Control
 	{
 		private QrCode? _code;
@@ -976,17 +981,42 @@ internal sealed class QrWindow : Form
 			}
 		}
 
+		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+		public QrStyle Style { get; set; } = new();
+
+		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+		public Image? Logo { get; set; }
+
+		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+		public string? Caption { get; set; }
+
 		/// <summary>Pixels a module as drawn now.</summary>
-		public int ModulePixels => _code == null ? 0 : Math.Max(1, (Math.Min(ClientSize.Width, ClientSize.Height) - 16) / _code.Size);
+		public int ModulePixels => Fit()?.Scale ?? 0;
+
+		/// <summary>The part of the code under a point: dot, corner, background, frame, outside, caption, or "".</summary>
+		public string PartAt(Point point) => _code != null && Fit() is { } layout ? QrArt.PartAt(_code, Style, layout, point) : "";
+
+		// The layout as large as fits, centred
+		private QrLayout? Fit()
+		{
+			if (_code == null)
+			{
+				return null;
+			}
+			var area = ClientRectangle;
+			area.Inflate(-8, -8);
+			var unit = QrArt.Layout(_code, Style, Caption, 1, Point.Empty).Whole.Size;
+			int scale = Math.Max(1, Math.Min(area.Width / unit.Width, area.Height / unit.Height));
+			var origin = new Point(area.Left + (area.Width - unit.Width * scale) / 2, area.Top + (area.Height - unit.Height * scale) / 2);
+			return QrArt.Layout(_code, Style, Caption, scale, origin);
+		}
 
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			e.Graphics.Clear(BackColor);
-			var area = ClientRectangle;
-			area.Inflate(-8, -8);
-			if (_code != null && area.Width > 0 && area.Height > 0)
+			if (_code != null && Fit() is { } layout && ClientSize.Width > 16 && ClientSize.Height > 16)
 			{
-				_code.Paint(e.Graphics, area);
+				QrArt.Draw(new GdiCanvas(e.Graphics), _code, Style, Logo, Caption, layout);
 			}
 		}
 	}

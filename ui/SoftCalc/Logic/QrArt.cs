@@ -1,0 +1,535 @@
+// QrArt.cs - A QR code drawn with a style: dot and corner shapes, colours, a logo, a frame and a caption
+//
+// Round 5 of the QR window (owner 2026-12-15). QrStyle is kept in the settings
+// (QrPrefs.Style). QrArt lays the picture out in modules, then draws it on a
+// canvas: GDI+ for the screen, Copy image and PNG, or SVG text. The same
+// steps draw both, so a saved SVG looks like the window. A styled code is read
+// back by ZXing (QrWindow), with a warning when it does not read.
+//
+// Layout in modules: the code (its quiet zone included); with a frame, a
+// border round it and a 2-module margin outside; a caption takes a band
+// under the code, one module into the quiet zone.
+
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.Text;
+
+namespace SoftCalc.Logic;
+
+/// <summary>How a code is drawn (kept in the settings). Colours are #RRGGBB.</summary>
+internal sealed class QrStyle
+{
+	public static readonly string[] Shapes = { "square", "rounded", "circle" };
+	public static readonly string[] Frames = { "none", "line", "rounded", "thick" };
+
+	public string Dots { get; set; } = "square";
+	public string Corners { get; set; } = "square";
+	public string DotColor { get; set; } = "#000000";
+	public string CornerColor { get; set; } = "#000000";
+	public string Background { get; set; } = "#FFFFFF";
+	public string FrameColor { get; set; } = "#000000";
+	public string Outside { get; set; } = "#FFFFFF";
+	public string TextColor { get; set; } = "#000000";
+	public string Logo { get; set; } = "";    // a picture file's path; "" none
+	public int LogoPercent { get; set; } = 20;    // of the code's width
+	public string Frame { get; set; } = "none";
+	public string Caption { get; set; } = "";
+	public bool CaptionFromCode { get; set; }
+
+	public QrStyle Copy() => (QrStyle)MemberwiseClone();
+
+	/// <summary>Puts a value read from the settings back in range.</summary>
+	public void Check()
+	{
+		var plain = new QrStyle();
+		Dots = Shapes.Contains(Dots) ? Dots : plain.Dots;
+		Corners = Shapes.Contains(Corners) ? Corners : plain.Corners;
+		Frame = Frames.Contains(Frame) ? Frame : plain.Frame;
+		DotColor = Hex(DotColor) ?? plain.DotColor;
+		CornerColor = Hex(CornerColor) ?? plain.CornerColor;
+		Background = Hex(Background) ?? plain.Background;
+		FrameColor = Hex(FrameColor) ?? plain.FrameColor;
+		Outside = Hex(Outside) ?? plain.Outside;
+		TextColor = Hex(TextColor) ?? plain.TextColor;
+		Logo ??= "";
+		Caption ??= "";
+		LogoPercent = Math.Clamp(LogoPercent, 10, 30);
+	}
+
+	/// <summary>A colour as #RRGGBB, or null when it is not one.</summary>
+	public static string? Hex(string? text) =>
+		text is { Length: 7 } && text[0] == '#' && int.TryParse(text[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _)
+			? text.ToUpperInvariant() : null;
+
+	public static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+
+	public static Color ColorOf(string hex) => ColorTranslator.FromHtml(hex);
+}
+
+/// <summary>A ready set of the six colours: dots, corners, background, frame, outside the frame, caption.</summary>
+internal sealed record QrPalette(string Name, string Dot, string Corner, string Background, string Frame, string Outside, string Text)
+{
+	public static readonly QrPalette[] All =
+	{
+		new("Classic", "#000000", "#000000", "#FFFFFF", "#000000", "#FFFFFF", "#000000"),
+		new("Ink", "#1F2937", "#111827", "#FFFFFF", "#374151", "#F3F4F6", "#111827"),
+		new("Navy", "#1E3A8A", "#1D4ED8", "#FFFFFF", "#1E3A8A", "#DBEAFE", "#1E3A8A"),
+		new("Forest", "#14532D", "#15803D", "#FFFFFF", "#166534", "#DCFCE7", "#14532D"),
+		new("Berry", "#701A75", "#BE185D", "#FFFFFF", "#86198F", "#FCE7F3", "#701A75"),
+		new("Sunset", "#7C2D12", "#C2410C", "#FFFBEB", "#C2410C", "#FED7AA", "#7C2D12"),
+		new("Cocoa", "#3E2723", "#6D4C41", "#FFF8E1", "#5D4037", "#EFEBE9", "#3E2723"),
+	};
+
+	public void ApplyTo(QrStyle style)
+	{
+		style.DotColor = Dot;
+		style.CornerColor = Corner;
+		style.Background = Background;
+		style.FrameColor = Frame;
+		style.Outside = Outside;
+		style.TextColor = Text;
+	}
+}
+
+/// <summary>A filled shape: a box with each corner's radius (top left, top right, bottom right, bottom left), or an
+/// ellipse in the box.</summary>
+internal readonly record struct Blob(RectangleF Box, float TopLeft = 0, float TopRight = 0, float BottomRight = 0,
+	float BottomLeft = 0, bool Ellipse = false)
+{
+	public bool Plain => !Ellipse && TopLeft == 0 && TopRight == 0 && BottomRight == 0 && BottomLeft == 0;
+
+	public static Blob Rounded(RectangleF box, float radius) => new(box, radius, radius, radius, radius);
+}
+
+/// <summary>Where a code's picture is drawn.</summary>
+internal interface IQrCanvas
+{
+	/// <summary>Fills a shape, less a hole inside it.</summary>
+	void Fill(Color color, Blob shape, Blob? hole = null);
+
+	void Picture(Image image, RectangleF box);
+
+	void Text(Color color, RectangleF box, string text, Font font);
+}
+
+/// <summary>The parts of a styled code in pixels: a scale (pixels a module) and an origin.</summary>
+internal sealed record QrLayout(int Scale, Rectangle Whole, Rectangle Frame, int Border, Rectangle Code, Rectangle Caption,
+	Rectangle LogoBox, int LogoModules);
+
+internal static class QrArt
+{
+	private const int Margin = 2;    // modules outside a frame
+	private const int CaptionBand = 5;    // modules for a caption (one of them in the quiet zone)
+
+	/// <summary>The layout at a scale, its top left at origin.</summary>
+	public static QrLayout Layout(QrCode code, QrStyle style, string? caption, int scale, Point origin)
+	{
+		int border = style.Frame switch { "none" => 0, "thick" => 2, _ => 1 };
+		int margin = style.Frame == "none" ? 0 : Margin;
+		int band = string.IsNullOrEmpty(caption) ? 0 : CaptionBand - 1;
+		int side = code.Size;
+		int width = side + 2 * (border + margin), height = width + band;
+		var whole = new Rectangle(origin.X, origin.Y, width * scale, height * scale);
+		var frame = new Rectangle(origin.X + margin * scale, origin.Y + margin * scale, (side + 2 * border) * scale,
+			(side + 2 * border + band) * scale);
+		var codeBox = new Rectangle(frame.X + border * scale, frame.Y + border * scale, side * scale, side * scale);
+		var captionBox = band == 0 ? Rectangle.Empty
+			: new Rectangle(codeBox.X + scale, codeBox.Bottom - scale, codeBox.Width - 2 * scale, CaptionBand * scale);
+		//==================================================================
+		//  The logo: a share of the code's width, odd so it sits on the middle module, and one module clear round it
+		//==================================================================
+		var logoBox = Rectangle.Empty;
+		int logoModules = 0;
+		if (style.Logo.Length > 0)
+		{
+			int data = side - 8;    // less the quiet zone
+			logoModules = Math.Max(3, (int)Math.Round(data * style.LogoPercent / 100.0));
+			logoModules += logoModules % 2 == data % 2 ? 0 : 1;
+			int first = (side - logoModules) / 2;
+			logoBox = new Rectangle(codeBox.X + first * scale, codeBox.Y + first * scale, logoModules * scale, logoModules * scale);
+		}
+		return new QrLayout(scale, whole, frame, border * scale, codeBox, captionBox, logoBox, logoModules);
+	}
+
+	/// <summary>Draws a styled code on a canvas.</summary>
+	public static void Draw(IQrCanvas canvas, QrCode code, QrStyle style, Image? logo, string? caption, QrLayout layout)
+	{
+		float s = layout.Scale;
+		var background = QrStyle.ColorOf(style.Background);
+		//==================================================================
+		//  BLOCK 1 — Ground : outside, the frame and its border
+		//==================================================================
+		if (style.Frame == "none")
+		{
+			canvas.Fill(background, new Blob(layout.Whole));
+		}
+		else
+		{
+			canvas.Fill(QrStyle.ColorOf(style.Outside), new Blob(layout.Whole));
+			float radius = style.Frame == "line" ? 0 : 3 * s;
+			var outer = Blob.Rounded(layout.Frame, radius);
+			var inner = RectangleF.Inflate(layout.Frame, -layout.Border, -layout.Border);
+			canvas.Fill(background, outer);
+			canvas.Fill(QrStyle.ColorOf(style.FrameColor), outer, Blob.Rounded(inner, Math.Max(0, radius - layout.Border)));
+		}
+		// end BLOCK 1
+
+		//==================================================================
+		//  BLOCK 2 — Dots : every dark module but the corners' and the logo's
+		//==================================================================
+		int side = code.Size;
+		var clear = layout.LogoModules == 0 ? Rectangle.Empty
+			: new Rectangle((side - layout.LogoModules) / 2 - 1, (side - layout.LogoModules) / 2 - 1, layout.LogoModules + 2,
+				layout.LogoModules + 2);
+		bool Dark(int x, int y) => x >= 0 && y >= 0 && x < side && y < side && code.Modules[y, x]
+			&& !InCorner(side, x, y) && !clear.Contains(x, y);
+		var dot = QrStyle.ColorOf(style.DotColor);
+		for (int y = 0; y < side; y++)
+		{
+			for (int x = 0; x < side; x++)
+			{
+				if (!Dark(x, y))
+				{
+					continue;
+				}
+				var box = new RectangleF(layout.Code.X + x * s, layout.Code.Y + y * s, s, s);
+				switch (style.Dots)
+				{
+					case "circle":
+						box.Inflate(-s * 0.05f, -s * 0.05f);
+						canvas.Fill(dot, new Blob(box, Ellipse: true));
+						break;
+					case "rounded":
+						float r = s / 2;
+						bool up = Dark(x, y - 1), down = Dark(x, y + 1), left = Dark(x - 1, y), right = Dark(x + 1, y);
+						canvas.Fill(dot, new Blob(box, up || left ? 0 : r, up || right ? 0 : r, down || right ? 0 : r,
+							down || left ? 0 : r));
+						break;
+					default:
+						int run = 1;    // a row's dark run in one rectangle
+						while (Dark(x + run, y))
+						{
+							run++;
+						}
+						canvas.Fill(dot, new Blob(new RectangleF(box.X, box.Y, run * s, s)));
+						x += run - 1;
+						break;
+				}
+			}
+		}
+		// end BLOCK 2
+
+		//==================================================================
+		//  BLOCK 3 — Corners : the three finder squares, a ring and its centre
+		//==================================================================
+		var corner = QrStyle.ColorOf(style.CornerColor);
+		foreach (var (mx, my) in Corners(side))
+		{
+			var ring = new RectangleF(layout.Code.X + mx * s, layout.Code.Y + my * s, 7 * s, 7 * s);
+			var hole = RectangleF.Inflate(ring, -s, -s);
+			var middle = RectangleF.Inflate(ring, -2 * s, -2 * s);
+			switch (style.Corners)
+			{
+				case "circle":
+					canvas.Fill(corner, new Blob(ring, Ellipse: true), new Blob(hole, Ellipse: true));
+					canvas.Fill(corner, new Blob(middle, Ellipse: true));
+					break;
+				case "rounded":
+					canvas.Fill(corner, Blob.Rounded(ring, 2.2f * s), Blob.Rounded(hole, 1.4f * s));
+					canvas.Fill(corner, Blob.Rounded(middle, s));
+					break;
+				default:
+					canvas.Fill(corner, new Blob(ring), new Blob(hole));
+					canvas.Fill(corner, new Blob(middle));
+					break;
+			}
+		}
+		// end BLOCK 3
+
+		//==================================================================
+		//  BLOCK 4 — Logo and caption
+		//==================================================================
+		if (logo != null && layout.LogoModules > 0)
+		{
+			var patch = RectangleF.Inflate(layout.LogoBox, s * 0.5f, s * 0.5f);
+			canvas.Fill(background, Blob.Rounded(patch, s));
+			var fit = layout.LogoBox;
+			double ratio = Math.Min(fit.Width / (double)logo.Width, fit.Height / (double)logo.Height);
+			float w = (float)(logo.Width * ratio), h = (float)(logo.Height * ratio);
+			canvas.Picture(logo, new RectangleF(fit.X + (fit.Width - w) / 2, fit.Y + (fit.Height - h) / 2, w, h));
+		}
+		if (!string.IsNullOrEmpty(caption) && !layout.Caption.IsEmpty)
+		{
+			using var font = CaptionFont(caption, layout.Caption);
+			canvas.Text(QrStyle.ColorOf(style.TextColor), layout.Caption, caption, font);
+		}
+		// end BLOCK 4
+	}
+
+	/// <summary>The top left module of each finder square.</summary>
+	public static (int X, int Y)[] Corners(int side) => new[] { (4, 4), (side - 11, 4), (4, side - 11) };
+
+	private static bool InCorner(int side, int x, int y) =>
+		Corners(side).Any(c => x >= c.X && x < c.X + 7 && y >= c.Y && y < c.Y + 7);
+
+	/// <summary>The largest font, up to 60% of the band's height, that fits the caption in one line.</summary>
+	public static Font CaptionFont(string caption, Rectangle box)
+	{
+		string family = caption.Any(c => c >= '฀' && c <= '๿') ? "Leelawadee UI" : "Segoe UI";
+		float size = Math.Max(4, box.Height * 0.6f);
+		while (true)
+		{
+			var font = new Font(family, size, FontStyle.Bold, GraphicsUnit.Pixel);
+			var need = TextRenderer.MeasureText(caption, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+			if (need.Width <= box.Width || size <= 4)
+			{
+				return font;
+			}
+			font.Dispose();
+			size = Math.Max(4, size * 0.9f);
+		}
+	}
+
+	/// <summary>The styled code as a picture, scale pixels a module.</summary>
+	public static Bitmap Picture(QrCode code, QrStyle style, Image? logo, string? caption, int scale)
+	{
+		var layout = Layout(code, style, caption, scale, Point.Empty);
+		var picture = new Bitmap(layout.Whole.Width, layout.Whole.Height, PixelFormat.Format24bppRgb);
+		using var g = Graphics.FromImage(picture);
+		Draw(new GdiCanvas(g), code, style, logo, caption, layout);
+		return picture;
+	}
+
+	/// <summary>The styled code as SVG, 10 units a module.</summary>
+	public static string Svg(QrCode code, QrStyle style, Image? logo, string? caption)
+	{
+		var layout = Layout(code, style, caption, 10, Point.Empty);
+		var canvas = new SvgCanvas();
+		Draw(canvas, code, style, logo, caption, layout);
+		return canvas.Document(layout.Whole.Size);
+	}
+
+	/// <summary>What part of the picture a point is on: outside, frame, caption, corner, dot or background.</summary>
+	public static string PartAt(QrCode code, QrStyle style, QrLayout layout, Point point)
+	{
+		if (!layout.Whole.Contains(point))
+		{
+			return "";
+		}
+		if (style.Frame != "none" && !layout.Frame.Contains(point))
+		{
+			return "outside";
+		}
+		if (!layout.Caption.IsEmpty && layout.Caption.Contains(point))
+		{
+			return "caption";
+		}
+		var inner = Rectangle.Inflate(layout.Frame, -layout.Border, -layout.Border);
+		if (style.Frame != "none" && !inner.Contains(point))
+		{
+			return "frame";
+		}
+		int x = (point.X - layout.Code.X) / layout.Scale, y = (point.Y - layout.Code.Y) / layout.Scale;
+		if (!layout.Code.Contains(point))
+		{
+			return "background";
+		}
+		if (InCorner(code.Size, x, y))
+		{
+			return "corner";
+		}
+		return code.Modules[y, x] ? "dot" : "background";
+	}
+
+	/// <summary>A word on colours a scanner may not read: light dots on a dark ground, or too little contrast.</summary>
+	public static string? ColourWarning(QrStyle style)
+	{
+		double dot = Luminance(QrStyle.ColorOf(style.DotColor)), ground = Luminance(QrStyle.ColorOf(style.Background));
+		double corner = Luminance(QrStyle.ColorOf(style.CornerColor));
+		if (dot > ground || corner > ground)
+		{
+			return "light dots on a darker ground: some scanners cannot read it";
+		}
+		double ratio = (ground + 0.05) / (Math.Max(dot, corner) + 0.05);
+		return ratio < 3 ? $"low contrast ({ratio:0.0}:1): some scanners cannot read it" : null;
+	}
+
+	// The relative luminance (WCAG)
+	private static double Luminance(Color color)
+	{
+		static double Channel(int value)
+		{
+			double c = value / 255.0;
+			return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+		}
+		return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
+	}
+
+	public static GraphicsPath Path(Blob shape)
+	{
+		var path = new GraphicsPath();
+		var b = shape.Box;
+		if (shape.Ellipse)
+		{
+			path.AddEllipse(b);
+			return path;
+		}
+		if (shape.Plain)
+		{
+			path.AddRectangle(b);
+			return path;
+		}
+		// clockwise from the top left; a radius 0 adds the corner point
+		AddCorner(path, b.Left, b.Top, shape.TopLeft, 180);
+		AddCorner(path, b.Right - 2 * shape.TopRight, b.Top, shape.TopRight, 270, b.Right, b.Top);
+		AddCorner(path, b.Right - 2 * shape.BottomRight, b.Bottom - 2 * shape.BottomRight, shape.BottomRight, 0, b.Right, b.Bottom);
+		AddCorner(path, b.Left, b.Bottom - 2 * shape.BottomLeft, shape.BottomLeft, 90, b.Left, b.Bottom);
+		path.CloseFigure();
+		return path;
+	}
+
+	private static void AddCorner(GraphicsPath path, float x, float y, float r, float start, float? px = null, float? py = null)
+	{
+		if (r > 0)
+		{
+			path.AddArc(x, y, 2 * r, 2 * r, start, 90);
+		}
+		else
+		{
+			float cx = px ?? x, cy = py ?? y;
+			path.AddLine(cx, cy, cx, cy);
+		}
+	}
+}
+
+/// <summary>Draws with GDI+: curves smoothed, plain boxes sharp.</summary>
+internal sealed class GdiCanvas : IQrCanvas
+{
+	private readonly Graphics _g;
+
+	public GdiCanvas(Graphics g)
+	{
+		_g = g;
+		_g.PixelOffsetMode = PixelOffsetMode.Half;
+		_g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+	}
+
+	public void Fill(Color color, Blob shape, Blob? hole = null)
+	{
+		using var brush = new SolidBrush(color);
+		if (shape.Plain && hole == null)
+		{
+			_g.SmoothingMode = SmoothingMode.None;
+			_g.FillRectangle(brush, shape.Box);
+			return;
+		}
+		_g.SmoothingMode = shape.Plain && (hole?.Plain ?? true) ? SmoothingMode.None : SmoothingMode.AntiAlias;
+		using var path = QrArt.Path(shape);
+		if (hole is { } inner)
+		{
+			using var holePath = QrArt.Path(inner);
+			path.AddPath(holePath, false);
+			path.FillMode = FillMode.Alternate;
+		}
+		_g.FillPath(brush, path);
+	}
+
+	public void Picture(Image image, RectangleF box) => _g.DrawImage(image, box);
+
+	public void Text(Color color, RectangleF box, string text, Font font) =>
+		TextRenderer.DrawText(_g, text, font, Rectangle.Round(box), color,
+			TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+}
+
+/// <summary>Writes SVG: one path a run of fills in the same colour, so the order of the layers stays.</summary>
+internal sealed class SvgCanvas : IQrCanvas
+{
+	private readonly StringBuilder _body = new();
+	private readonly StringBuilder _path = new();
+	private Color _color = Color.Empty;
+
+	public void Fill(Color color, Blob shape, Blob? hole = null)
+	{
+		if (color != _color)
+		{
+			Flush();
+			_color = color;
+		}
+		_path.Append(Path(shape));
+		if (hole is { } inner)
+		{
+			_path.Append(Path(inner));
+		}
+	}
+
+	public void Picture(Image image, RectangleF box)
+	{
+		Flush();
+		using var memory = new MemoryStream();
+		image.Save(memory, ImageFormat.Png);
+		_body.Append(CultureInfo.InvariantCulture, $"<image x=\"{N(box.X)}\" y=\"{N(box.Y)}\" width=\"{N(box.Width)}\" height=\"{N(box.Height)}\" ")
+			.Append("href=\"data:image/png;base64,").Append(Convert.ToBase64String(memory.ToArray())).Append("\"/>\n");
+	}
+
+	public void Text(Color color, RectangleF box, string text, Font font)
+	{
+		Flush();
+		string escaped = System.Security.SecurityElement.Escape(text) ?? "";
+		_body.Append($"<text x=\"{N(box.X + box.Width / 2)}\" y=\"{N(box.Y + box.Height / 2)}\" text-anchor=\"middle\" ")
+			.Append($"dominant-baseline=\"central\" font-family=\"{font.FontFamily.Name}, sans-serif\" font-weight=\"bold\" ")
+			.Append($"font-size=\"{N(font.Size)}\" fill=\"{QrStyle.Hex(color)}\">{escaped}</text>\n");
+	}
+
+	public string Document(Size size)
+	{
+		Flush();
+		return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {size.Width} {size.Height}\" width=\"{size.Width}\" "
+			+ $"height=\"{size.Height}\">\n{_body}</svg>\n";
+	}
+
+	private void Flush()
+	{
+		if (_path.Length > 0)
+		{
+			_body.Append($"<path fill=\"{QrStyle.Hex(_color)}\" fill-rule=\"evenodd\" d=\"{_path}\"/>\n");
+			_path.Clear();
+		}
+		_color = Color.Empty;
+	}
+
+	private static string N(float value) => Math.Round(value, 2).ToString(CultureInfo.InvariantCulture);
+
+	// A shape as path data, clockwise from the top left
+	private static string Path(Blob shape)
+	{
+		var b = shape.Box;
+		if (shape.Ellipse)
+		{
+			float rx = b.Width / 2, ry = b.Height / 2;
+			return $"M{N(b.Left)} {N(b.Top + ry)}a{N(rx)} {N(ry)} 0 1 0 {N(b.Width)} 0a{N(rx)} {N(ry)} 0 1 0 {N(-b.Width)} 0z";
+		}
+		float tl = shape.TopLeft, tr = shape.TopRight, br = shape.BottomRight, bl = shape.BottomLeft;
+		var d = new StringBuilder($"M{N(b.Left + tl)} {N(b.Top)}H{N(b.Right - tr)}");
+		if (tr > 0)
+		{
+			d.Append($"A{N(tr)} {N(tr)} 0 0 1 {N(b.Right)} {N(b.Top + tr)}");
+		}
+		d.Append($"V{N(b.Bottom - br)}");
+		if (br > 0)
+		{
+			d.Append($"A{N(br)} {N(br)} 0 0 1 {N(b.Right - br)} {N(b.Bottom)}");
+		}
+		d.Append($"H{N(b.Left + bl)}");
+		if (bl > 0)
+		{
+			d.Append($"A{N(bl)} {N(bl)} 0 0 1 {N(b.Left)} {N(b.Bottom - bl)}");
+		}
+		d.Append($"V{N(b.Top + tl)}");
+		if (tl > 0)
+		{
+			d.Append($"A{N(tl)} {N(tl)} 0 0 1 {N(b.Left + tl)} {N(b.Top)}");
+		}
+		return d.Append('z').ToString();
+	}
+}

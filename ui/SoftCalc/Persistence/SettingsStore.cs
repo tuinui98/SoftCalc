@@ -141,6 +141,7 @@ internal sealed class QrPrefs
 {
 	public string Level { get; set; } = "auto";    // auto (M, else L), L, M, Q or H
 	public int[] Weights { get; set; } = (int[])Logic.QrOptions.StandardWeights.Clone();    // N1, N2, N3, N4
+	public Logic.QrStyle Style { get; set; } = new();    // round 5 (owner 2026-12-15)
 }
 
 // Tools > Cryptocurrency (design/crypto_plan.md): the tab, the services and the window; never an address typed in it
@@ -365,6 +366,8 @@ internal static class SettingsStore
 		s.KeypadHeight = Math.Clamp(s.KeypadHeight, AppSettings.KeypadLeast, 1000);
 		s.Crypto ??= new CryptoPrefs();
 		s.Qr ??= new QrPrefs();
+		s.Qr.Style ??= new Logic.QrStyle();
+		s.Qr.Style.Check();
 		if (s.Qr.Level is not ("auto" or "L" or "M" or "Q" or "H"))
 		{
 			s.Qr.Level = "auto";
