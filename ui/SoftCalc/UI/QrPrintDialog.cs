@@ -182,6 +182,14 @@ internal sealed class QrPrintDialog : Form
 		var picture = QrPrint.PictureCm(code, _style, _caption, (double)_width.Value);
 		string size = $"Each picture {picture.Width:0.0} x {picture.Height:0.0} cm with its quiet zone"
 			+ (_style.Frame != "none" ? ", frame" : "") + (_caption != null ? " and text" : "") + ".";
+		// owner 2026-12-15: the size a piece comes out at when cut on the guides
+		float gapCm = (float)_gap.Value / 10;
+		size += _cut.SelectedIndex switch
+		{
+			1 => $" Cut on the lines, each piece {picture.Width + gapCm:0.0} x {picture.Height + gapCm:0.0} cm (half the gap each side).",
+			2 => $" Cut on the marks, each piece {picture.Width:0.0} x {picture.Height:0.0} cm.",
+			_ => "",
+		};
 		try
 		{
 			var settings = _document.DefaultPageSettings;

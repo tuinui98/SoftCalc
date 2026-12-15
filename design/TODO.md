@@ -902,6 +902,23 @@ ends 1:1, the drag insert line is visible enough on dark.
     scanner shows one; a data: URI fits only a tiny picture). Reading a
     QR code (picture, camera, clipboard) is a later step, maybe.
 
+## Tests
+- [ ] Find why engine session tests fail now and then (owner 2026-12-15):
+      CardsTests.SeedGivesTheSameCardsAgain, RandomSeedTests
+      (SeedFollowsThePrecision, SeededTabsRepeatTheirDraws),
+      EngineSessionTests.ImportReportsSkippedLinesAndRaisesChanged; four
+      times by 2026-12-15, each in the first full run right after the dev
+      build was closed (20-42 s, a timeout), passed alone and in the next
+      run. 2026-12-15 evening: two full runs in a row failed (other
+      tests: EvalReturnsDisplayAndResult, DeleteResultRenumbers...,
+      SeedGivesWhatTypingInInputGives) with "Engine did not answer
+      'settings' within 10 s"; the third passed but took 1 m 40 s (about
+      20 s is usual); no stray engine left, CPU 4% after. So the dev
+      engine (engine/.venv python) sometimes starts slower than 10 s.
+      Suspects: Python start under an antivirus scan, many engines
+      started at once by parallel test classes, the engine's own imports
+      (mpmath) on a cold cache.
+
 ## Chrome extension (owner 2026-11-26, no hurry)
 - [ ] SoftCalc's engine in a simple Chrome extension: Input and a short
       History (2-3 lines, or as the user sizes it), like Cloudy Calculator

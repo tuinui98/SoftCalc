@@ -237,7 +237,8 @@ A QR code carries a text to a phone: its camera reads it.
   **Portrait** or **Landscape**, and **Centre on the page** (off: from
   the top left). **Cutting** draws guides to cut the pictures apart:
   dashed **Cut lines** through the middle of the gaps, or **Crop marks**
-  at each picture's corners.
+  at each picture's corners; the window says the size of a piece cut
+  on them (on the lines a piece keeps half the gap each side).
   The window says how many fit on a page; **Preview...** shows the
   pages before **Print...** picks the printer. The choices are kept.
 <!-- /desktop -->
