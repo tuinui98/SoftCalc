@@ -41,6 +41,10 @@ internal sealed class QrPrintDialog : Form
 	private readonly CheckBox _centre = new() { Text = "C&entre on the page", AutoSize = true };
 	private readonly Label _plan = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 8, 3, 4), MaximumSize = new Size(420, 0) };
 	private readonly PrintDocument _document = new() { DocumentName = "QR codes" };
+	private readonly QrMade _made;    // the code with the window's choices: the text does not change here
+	private Size? _paper;    // the paper in hundredths of an inch, portrait; read once, as a driver can take seconds
+	private string _paperName = "";
+	private string? _noPrinter;
 	private List<QrCode> _codes = new();
 	private int _next;    // the first code of the page being printed
 
@@ -52,6 +56,7 @@ internal sealed class QrPrintDialog : Form
 		_logo = logo;
 		_caption = caption;
 		_prefs = prefs;
+		_made = QrCode.Make(text, options);
 		Text = "Print QR Codes";
 		FormBorderStyle = FormBorderStyle.FixedDialog;
 		MaximizeBox = MinimizeBox = false;
@@ -154,6 +159,29 @@ internal sealed class QrPrintDialog : Form
 			}
 		};
 		Changed();
+		// The paper from the printer once, off the window's thread (owner 2026-12-15: changing a margin lagged)
+		Shown += async (_, _) =>
+		{
+			var settings = _document.DefaultPageSettings;
+			try
+			{
+				var (paper, name) = await Task.Run(() =>
+				{
+					var size = settings.PaperSize;
+					return (new Size(size.Width, size.Height), size.PaperName);
+				});
+				_paper = paper;
+				_paperName = name;
+			}
+			catch (InvalidPrinterException)
+			{
+				_noPrinter = "No printer is set up.";
+			}
+			if (!IsDisposed)
+			{
+				Changed();
+			}
+		};
 		// end BLOCK 2
 	}
 
@@ -173,10 +201,9 @@ internal sealed class QrPrintDialog : Form
 		_prefs.PrintLandscape = _landscape.Checked;
 		_prefs.PrintCentre = _centre.Checked;
 		_prefs.PrintCut = Cuts[Math.Max(0, _cut.SelectedIndex)];
-		var made = QrCode.Make(_text, _options);
-		if (made.Code is not { } code)
+		if (_made.Code is not { } code)
 		{
-			_plan.Text = made.Error ?? "";
+			_plan.Text = _made.Error ?? "";
 			return;
 		}
 		var picture = QrPrint.PictureCm(code, _style, _caption, (double)_width.Value);
@@ -190,27 +217,27 @@ internal sealed class QrPrintDialog : Form
 			2 => $" Cut on the marks, each piece {picture.Width:0.0} x {picture.Height:0.0} cm.",
 			_ => "",
 		};
-		try
+		// set on the page only: reading the page back asks the driver
+		var settings = _document.DefaultPageSettings;
+		var m = _prefs.PrintMarginsMm;
+		settings.Landscape = _landscape.Checked;
+		settings.Margins = new Margins(Hundredths(m[0]), Hundredths(m[1]), Hundredths(m[2]), Hundredths(m[3]));
+		if (_noPrinter != null || _paper is not { } paper)
 		{
-			var settings = _document.DefaultPageSettings;
-			settings.Landscape = _landscape.Checked;
-			var m = _prefs.PrintMarginsMm;
-			settings.Margins = new Margins(Hundredths(m[0]), Hundredths(m[1]), Hundredths(m[2]), Hundredths(m[3]));
-			var bounds = settings.Bounds;
-			var area = new Size(bounds.Width - settings.Margins.Left - settings.Margins.Right,
-				bounds.Height - settings.Margins.Top - settings.Margins.Bottom);
-			var cell = new Size((int)(picture.Width / 2.54f * 100), (int)(picture.Height / 2.54f * 100));
-			var grid = QrPrint.Grid(area, cell, Hundredths((double)_gap.Value));
-			int pages = QrPrint.Pages((int)_copies.Value, grid);
-			_plan.Text = (grid.Columns * grid.Rows == 0 ? "Too large for the paper inside the margins. "
-				: $"{grid.Columns * grid.Rows} on a page ({grid.Columns} x {grid.Rows}), {pages} page{(pages == 1 ? "" : "s")} of {settings.PaperSize.PaperName}. ")
-				+ size;
+			_plan.Text = (_noPrinter ?? "Reading the printer's paper...") + " " + size;
+			return;
 		}
-		catch (InvalidPrinterException)
-		{
-			_plan.Text = "No printer is set up. " + size;
-		}
+		var page = _landscape.Checked ? new SizeF(paper.Height, paper.Width) : new SizeF(paper.Width, paper.Height);
+		var area = new SizeF(page.Width - settings.Margins.Left - settings.Margins.Right,
+			page.Height - settings.Margins.Top - settings.Margins.Bottom);
+		var grid = QrPrint.Grid(area, Hundredths(picture), (float)_gap.Value / 25.4f * 100);
+		int pages = QrPrint.Pages((int)_copies.Value, grid);
+		_plan.Text = (grid.Columns * grid.Rows == 0 ? "Too large for the paper inside the margins. "
+			: $"{grid.Columns * grid.Rows} on a page ({grid.Columns} x {grid.Rows}), {pages} page{(pages == 1 ? "" : "s")} of {_paperName}. ")
+			+ size;
 	}
+
+	private static SizeF Hundredths(SizeF cm) => new(cm.Width / 2.54f * 100, cm.Height / 2.54f * 100);
 
 	private void PrintPage(object? sender, PrintPageEventArgs e)
 	{
@@ -232,7 +259,8 @@ internal sealed class QrPrintDialog : Form
 		var picture = QrPrint.PictureCm(_codes[0], _style, _caption, (double)_width.Value);
 		var cell = new SizeF(picture.Width / 2.54f * dpiX, picture.Height / 2.54f * dpiY);
 		float gapX = (float)_gap.Value / 25.4f * dpiX, gapY = (float)_gap.Value / 25.4f * dpiY;
-		int columns = (int)((area.Width + gapX) / (cell.Width + gapX)), rows = (int)((area.Height + gapY) / (cell.Height + gapY));
+		// the count by the window's rule, in hundredths of an inch, so the page holds what the window said
+		var (columns, rows) = QrPrint.Grid(margin.Size, Hundredths(picture), (float)_gap.Value / 25.4f * 100);
 		if (columns * rows == 0)
 		{
 			e.HasMorePages = false;

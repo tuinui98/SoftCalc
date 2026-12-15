@@ -58,6 +58,13 @@ public class QrPrintTests
 	}
 
 	[Fact]
+	public void AGridThatFitsExactlyIsNotLostToRounding()
+	{
+		Assert.Equal((4, 1), QrPrint.Grid(new SizeF(660f, 100f), new SizeF(150.002f, 100f), 20f));
+		Assert.Equal((3, 1), QrPrint.Grid(new SizeF(659f, 100f), new SizeF(150f, 100f), 20f));
+	}
+
+	[Fact]
 	public void PagesRoundUp()
 	{
 		Assert.Equal(3, QrPrint.Pages(41, (4, 5)));

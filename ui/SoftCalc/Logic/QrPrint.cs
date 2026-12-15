@@ -48,11 +48,13 @@ internal static class QrPrint
 		return new SizeF((float)(unit.Width * module), (float)(unit.Height * module));
 	}
 
-	/// <summary>How many cells of a size fit in an area, rows and columns, with a gap between them.</summary>
-	public static (int Columns, int Rows) Grid(Size area, Size cell, int gap)
+	/// <summary>How many cells of a size fit in an area, rows and columns, with a gap between them. One rule for the
+	/// window's count and the printed page, so they agree; a hair's tolerance for a grid that fits exactly.</summary>
+	public static (int Columns, int Rows) Grid(SizeF area, SizeF cell, float gap)
 	{
-		int columns = cell.Width <= 0 ? 0 : (area.Width + gap) / (cell.Width + gap);
-		int rows = cell.Height <= 0 ? 0 : (area.Height + gap) / (cell.Height + gap);
+		const float Hair = 0.01f;
+		int columns = cell.Width <= 0 ? 0 : (int)Math.Floor((area.Width + gap + Hair) / (cell.Width + gap));
+		int rows = cell.Height <= 0 ? 0 : (int)Math.Floor((area.Height + gap + Hair) / (cell.Height + gap));
 		return (Math.Max(0, columns), Math.Max(0, rows));
 	}
 
