@@ -542,7 +542,7 @@ internal sealed class QrWindow : Form
 		{
 			_weights[i].Value = _prefs.Weights[i];
 		}
-		foreach (var (title, width) in new[] { ("Mask", 66), ("Dark %", 52), ("N1", 40), ("N2", 40), ("N3", 40), ("N4", 36), ("Total", 54) })
+		foreach (var (title, width) in new[] { ("Mask", 48), ("Dark %", 50), ("N1", 38), ("N2", 38), ("N3", 38), ("N4", 36), ("Total", 54) })
 		{
 			_scores.Columns.Add(title, width, title == "Mask" ? HorizontalAlignment.Left : HorizontalAlignment.Right);
 		}
@@ -551,10 +551,10 @@ internal sealed class QrWindow : Form
 		choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 		choices.Controls.Add(new Label { Text = "&Level", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
 		choices.Controls.Add(_level, 1, 0);
-		choices.Controls.Add(new Label { Text = "&Mask", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
-		choices.Controls.Add(_mask, 1, 1);
-		choices.Controls.Add(new Label { Text = "&Version", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
-		choices.Controls.Add(_version, 1, 2);
+		choices.Controls.Add(new Label { Text = "&Version", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
+		choices.Controls.Add(_version, 1, 1);
+		choices.Controls.Add(new Label { Text = "&Mask", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
+		choices.Controls.Add(_mask, 1, 2);
 		var weights = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
 		weights.Controls.Add(new Label { Text = "Penalty weights", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
 		for (int i = 0; i < 4; i++)
