@@ -245,7 +245,10 @@ internal sealed class QrPrintDialog : Form
 		g.PageUnit = GraphicsUnit.Pixel;
 		float dpiX = g.DpiX, dpiY = g.DpiY;
 		var margin = e.MarginBounds;    // hundredths of an inch, from the paper's edge
-		float hardX = e.PageSettings.HardMarginX, hardY = e.PageSettings.HardMarginY;
+		// a printer draws from its printable area, a preview from the paper's corner (owner 2026-12-15: the preview
+		// sat up and left by the hard margin)
+		bool preview = _document.PrintController?.IsPreview == true;
+		float hardX = preview ? 0 : e.PageSettings.HardMarginX, hardY = preview ? 0 : e.PageSettings.HardMarginY;
 		var area = new RectangleF((margin.X - hardX) * dpiX / 100, (margin.Y - hardY) * dpiY / 100,
 			margin.Width * dpiX / 100, margin.Height * dpiY / 100);
 		if (_codes.Count == 0)
