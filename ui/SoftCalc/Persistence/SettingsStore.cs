@@ -150,6 +150,7 @@ internal sealed class QrPrefs
 	public bool PrintLandscape { get; set; }
 	public bool PrintCentre { get; set; } = true;    // the grid centred on the page, else from the top left
 	public string PrintCut { get; set; } = "none";    // none, lines (through the gaps) or marks (at the corners)
+	public string[] MapSites { get; set; } = Logic.QrMaps.Keys;    // round 7: the sites in Open map (owner 2026-12-15)
 }
 
 // Tools > Cryptocurrency (design/crypto_plan.md): the tab, the services and the window; never an address typed in it
@@ -379,6 +380,11 @@ internal static class SettingsStore
 		s.Qr.PrintCopies = Math.Clamp(s.Qr.PrintCopies, 1, 500);
 		s.Qr.PrintCm = double.IsFinite(s.Qr.PrintCm) ? Math.Clamp(s.Qr.PrintCm, 1, 25) : 4;
 		s.Qr.PrintCut = s.Qr.PrintCut is "lines" or "marks" ? s.Qr.PrintCut : "none";
+		s.Qr.MapSites = (s.Qr.MapSites ?? Array.Empty<string>()).Where(Logic.QrMaps.Keys.Contains).Distinct().ToArray();
+		if (s.Qr.MapSites.Length == 0)
+		{
+			s.Qr.MapSites = Logic.QrMaps.Keys;
+		}
 		s.Qr.PrintGapMm = double.IsFinite(s.Qr.PrintGapMm) ? Math.Clamp(s.Qr.PrintGapMm, 0, 100) : 5;
 		if (s.Qr.PrintMarginsMm is not { Length: 4 } || s.Qr.PrintMarginsMm.Any(m => !double.IsFinite(m)))
 		{

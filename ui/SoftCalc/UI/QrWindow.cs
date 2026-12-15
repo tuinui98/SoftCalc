@@ -738,6 +738,7 @@ internal sealed partial class QrWindow : Form
 		{
 			QrKind.Link => "Open &link",
 			QrKind.Wifi when _kind.Password != null => "Cop&y password",
+			QrKind.Place when QrMaps.Find(_kind.Text) != null => "Open &map ▾",
 			_ => "",
 		};
 		_act.Visible = _act.Text.Length > 0;
@@ -802,7 +803,39 @@ internal sealed partial class QrWindow : Form
 			case QrKind.Wifi when _kind.Password != null:
 				Clipboard.SetText(_kind.Password);
 				break;
+			case QrKind.Place when QrMaps.Find(_kind.Text) is { } place:
+				MapMenu(place).Show(_act, new Point(0, _act.Height));
+				break;
 		}
+	}
+
+	// Open map (owner 2026-12-15): the sites kept, in the browser only when one is picked; which are kept below
+	private ContextMenuStrip MapMenu((string Lat, string Lon) place)
+	{
+		var menu = new ContextMenuStrip();
+		foreach (var site in QrMaps.Sites.Where(site => _prefs.MapSites.Contains(site.Key)))
+		{
+			menu.Items.Add(site.Name, null, (_, _) =>
+				Process.Start(new ProcessStartInfo(site.Link(place.Lat, place.Lon)) { UseShellExecute = true }));
+		}
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add("&Copy the latitude and longitude", null, (_, _) => Clipboard.SetText($"{place.Lat}, {place.Lon}"));
+		var choose = new ToolStripMenuItem("&Sites in this menu");
+		foreach (var site in QrMaps.Sites)
+		{
+			var item = new ToolStripMenuItem(site.Name.Replace("&", "")) { Checked = _prefs.MapSites.Contains(site.Key) };
+			item.Click += (_, _) =>
+			{
+				var kept = QrMaps.Keys.Where(key => key == site.Key ? !item.Checked : _prefs.MapSites.Contains(key)).ToArray();
+				if (kept.Length > 0)
+				{
+					_prefs.MapSites = kept;
+				}
+			};
+			choose.DropDownItems.Add(item);
+		}
+		menu.Items.Add(choose);
+		return menu;
 	}
 
 	//==================================================================

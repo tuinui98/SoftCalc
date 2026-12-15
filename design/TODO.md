@@ -828,8 +828,18 @@ ends 1:1, the drag insert line is visible enough on dark.
   - [x] (built 2026-12-15, desktop) Round 7, more kinds (owner: Link,
         Wi-Fi, PromptPay, Open file, Clipboard in view; the rest under
         Make ▾, window wider): tel:, SMSTO:, mailto:, vCard 3.0, VEVENT,
-        geo:. One form each; a wrong field named. Not tried yet on the
-        owner's phones (what each camera app does with each kind).
+        geo:. One form each; a wrong field named. Owner's phones: Phone
+        opens the dialler; SMSTO did not open SMS, VEVENT only copied.
+        So (2026-12-15) a Form list to try and cut later: SMS as SMSTO,
+        sms:?body= (Android), sms:&body= (iPhone); an event as VEVENT,
+        a whole iCalendar (CRLF, UID, DTSTAMP, UTC), a Google Calendar
+        link, an Outlook.com link. Place takes map links (Google, OSM,
+        Bing, Apple, Longdo) and the clipboard's; Look up follows a
+        maps.app.goo.gl link's redirects; Open map ▾ with the sites kept
+        (settings qr.MapSites).
+  - [ ] Cut the SMS and event forms the owner's phones do not act on.
+  - [ ] Web and APK: Place from a Google Maps share (share target) and
+        a Here button (the phone's location); owner OK 2026-12-15.
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
         the text box can be typed in (the code follows after 200 ms), a
         bytes bar (mark at 300, orange past it, red past 2953), Copy

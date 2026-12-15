@@ -9,6 +9,8 @@
 // mailto: with subject and body, a vCard 3.0 contact, a VEVENT event
 // (local time, or whole days) and geo:latitude,longitude. Each gives the
 // text, or throws QrFieldException naming the field that is wrong.
+// Text messages and events come in several forms, picked in their forms,
+// as scanners differ (owner 2026-12-15, to try each and cut later).
 
 using System.Globalization;
 using System.Text;
@@ -21,6 +23,23 @@ internal enum WifiSecurity
 	Wpa,     // WPA, WPA2 and WPA3 all go as T:WPA
 	Wep,
 	None,
+}
+
+/// <summary>How a text message is written (owner 2026-12-15: scanners differ; picked in its form).</summary>
+internal enum SmsForm
+{
+	Smsto,      // SMSTO:number:message, ZXing's and most scanners'
+	Android,    // sms:number?body=message (RFC 5724)
+	Iphone,     // sms:number&body=message
+}
+
+/// <summary>How an event is written (owner 2026-12-15: scanners differ; picked in its form).</summary>
+internal enum EventForm
+{
+	Vevent,       // BEGIN:VEVENT alone, local time, as ZXing writes it
+	Icalendar,    // a whole VCALENDAR (RFC 5545): CRLF, UID, DTSTAMP, UTC times
+	Google,       // a Google Calendar link that opens its new-event page
+	Outlook,      // an Outlook.com link that opens its new-event page
 }
 
 internal static class QrPayload
@@ -79,8 +98,17 @@ internal static class QrPayload
 
 	public static string Phone(string number) => "tel:" + Number(number, 0);
 
-	/// <summary>A text message ready to send: SMSTO:number:message.</summary>
-	public static string Sms(string number, string message) => $"SMSTO:{Number(number, 0)}:{message}";
+	/// <summary>A text message ready to send, in the form picked.</summary>
+	public static string Sms(string number, string message, SmsForm form = SmsForm.Smsto)
+	{
+		string to = Number(number, 0);
+		return form switch
+		{
+			SmsForm.Android => $"sms:{to}" + (message.Length > 0 ? "?body=" + Uri.EscapeDataString(message) : ""),
+			SmsForm.Iphone => $"sms:{to}" + (message.Length > 0 ? "&body=" + Uri.EscapeDataString(message) : ""),
+			_ => $"SMSTO:{to}:{message}",
+		};
+	}
 
 	/// <summary>An e-mail ready to send: mailto: with its subject and body.</summary>
 	public static string Email(string to, string subject, string body)
@@ -156,8 +184,10 @@ internal static class QrPayload
 		return text.Append("END:VCARD").ToString();
 	}
 
-	/// <summary>An event (VEVENT): title, start and end in local time, or whole days when allDay, place and notes.</summary>
-	public static string Event(string title, DateTime start, DateTime end, bool allDay, string place, string notes)
+	/// <summary>An event: title, start and end in local time, or whole days when allDay, place and notes, in the
+	/// form picked; stamp and uid for a VCALENDAR (now and a new one when not given).</summary>
+	public static string Event(string title, DateTime start, DateTime end, bool allDay, string place, string notes,
+		EventForm form = EventForm.Vevent, DateTime? stamp = null, string? uid = null)
 	{
 		title = title.Trim();
 		if (title.Length == 0)
@@ -168,13 +198,28 @@ internal static class QrPayload
 		{
 			throw new QrFieldException(2, "It ends before it starts");
 		}
-		var text = new StringBuilder("BEGIN:VEVENT\n");
+		if (form is EventForm.Google or EventForm.Outlook)
+		{
+			return EventLink(title.Trim(), start, end, allDay, place.Trim(), notes.Trim(), form);
+		}
+		bool whole = form == EventForm.Icalendar;
+		var text = new StringBuilder(whole ? "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//SoftCalc//QR Code//EN\nBEGIN:VEVENT\n" : "BEGIN:VEVENT\n");
+		if (whole)
+		{
+			text.Append("UID:").Append(uid ?? Guid.NewGuid().ToString("N") + "@softcalc").Append('\n');
+			text.Append("DTSTAMP:").Append(Utc(stamp ?? DateTime.UtcNow)).Append('\n');
+		}
 		text.Append("SUMMARY:").Append(Card(title)).Append('\n');
 		if (allDay)
 		{
 			// the end day is the day after the last (RFC 5545)
 			text.Append("DTSTART;VALUE=DATE:").Append(start.ToString("yyyyMMdd", CultureInfo.InvariantCulture)).Append('\n');
 			text.Append("DTEND;VALUE=DATE:").Append(end.Date.AddDays(1).ToString("yyyyMMdd", CultureInfo.InvariantCulture)).Append('\n');
+		}
+		else if (whole)
+		{
+			text.Append("DTSTART:").Append(Utc(start)).Append('\n');
+			text.Append("DTEND:").Append(Utc(end)).Append('\n');
 		}
 		else
 		{
@@ -189,25 +234,76 @@ internal static class QrPayload
 		{
 			text.Append("DESCRIPTION:").Append(Card(notes.Trim())).Append('\n');
 		}
-		return text.Append("END:VEVENT").ToString();
+		text.Append("END:VEVENT");
+		if (whole)
+		{
+			// RFC 5545 lines end in CRLF
+			text.Append("\nEND:VCALENDAR");
+			return text.ToString().Replace("\n", "\r\n");
+		}
+		return text.ToString();
 	}
 
-	/// <summary>A place, geo:latitude,longitude, from "13.7563, 100.5018" (as a map copies it).</summary>
+	private static string Utc(DateTime time) =>
+		(time.Kind == DateTimeKind.Utc ? time : time.ToUniversalTime()).ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+
+	// Google Calendar's and Outlook.com's new-event pages, times in UTC
+	private static string EventLink(string title, DateTime start, DateTime end, bool allDay, string place, string notes, EventForm form)
+	{
+		var query = new List<string>();
+		void Add(string key, string value)
+		{
+			if (value.Length > 0)
+			{
+				query.Add(key + "=" + Uri.EscapeDataString(value));
+			}
+		}
+		string link;
+		if (form == EventForm.Google)
+		{
+			link = "https://calendar.google.com/calendar/render?action=TEMPLATE";
+			Add("text", title);
+			query.Add("dates=" + (allDay
+				? start.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "/" + end.Date.AddDays(1).ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+				: Utc(start) + "/" + Utc(end)));
+			Add("location", place);
+			Add("details", notes);
+		}
+		else
+		{
+			link = "https://outlook.live.com/calendar/0/action/compose?";
+			Add("subject", title);
+			if (allDay)
+			{
+				query.Add("startdt=" + start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+				query.Add("enddt=" + end.Date.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+				query.Add("allday=true");
+			}
+			else
+			{
+				string Iso(DateTime time) => time.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+				query.Add("startdt=" + Uri.EscapeDataString(Iso(start)));
+				query.Add("enddt=" + Uri.EscapeDataString(Iso(end)));
+			}
+			Add("location", place);
+			Add("body", notes);
+			return link + string.Join("&", query);
+		}
+		return link + "&" + string.Join("&", query);
+	}
+
+	/// <summary>A place, geo:latitude,longitude, from "13.7563, 100.5018" as a map copies it, geo:, or a map
+	/// link (Logic/QrMaps.cs); a short link must be looked up first.</summary>
 	public static string Place(string where)
 	{
-		var match = Regex.Match(where.Trim(), @"^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$");
-		if (!match.Success)
+		where = where.Trim();
+		if (QrMaps.Find(where) is { } found)
 		{
-			throw new QrFieldException(0, where.Trim().Length == 0 ? "Type the latitude and longitude"
-				: "Type the latitude and longitude, as 13.7563, 100.5018");
+			return $"geo:{found.Lat},{found.Lon}";
 		}
-		double latitude = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-		double longitude = double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
-		if (Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180)
-		{
-			throw new QrFieldException(0, "The latitude goes from -90 to 90, the longitude from -180 to 180");
-		}
-		return $"geo:{match.Groups[1].Value},{match.Groups[2].Value}";
+		throw new QrFieldException(0, where.Length == 0 ? "Type the latitude and longitude, or paste a map link"
+			: QrMaps.IsShortLink(where) ? "A short link holds no place: press Look up"
+			: "No place in it: type the latitude and longitude (-90 to 90, -180 to 180), as 13.7563, 100.5018, or paste a map link");
 	}
 
 	// A vCard or iCalendar text value: \ , ; with a \ before, a new line as \n

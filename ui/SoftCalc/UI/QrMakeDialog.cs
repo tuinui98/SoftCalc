@@ -4,7 +4,10 @@
 // and under Make: a phone number, a text message, an e-mail, a contact,
 // an event and a place. The fields are given by the kind; OK asks
 // Logic/QrPayload.cs for the text, and a wrong field is named below the
-// fields and focused. Nothing is kept between openings.
+// fields and focused. Nothing typed is kept between openings; a Choice
+// (the form of a text message or an event, owner 2026-12-15) is kept
+// until SoftCalc closes. Place takes a map link too, the clipboard's
+// when it holds one, and Look up asks Google where a short link goes.
 
 using SoftCalc.Logic;
 
@@ -16,13 +19,18 @@ internal enum FieldKind
 	Lines,
 	When,
 	Check,
+	Choice,
 }
 
 /// <summary>A field of a form: its label, kind and tip.</summary>
-internal sealed record QrField(string Label, FieldKind Kind = FieldKind.Text, string Tip = "");
+internal sealed record QrField(string Label, FieldKind Kind = FieldKind.Text, string Tip = "", string[]? Choices = null);
+
+/// <summary>A button beside the first field: it turns that field's text into another, or throws QrFieldException.</summary>
+internal sealed record QrExtra(string Label, string Tip, Func<string, Task<string>> Run);
 
 /// <summary>A kind of code: its menu text, the form's title and fields, and how the fields' values make the text.</summary>
-internal sealed record QrMaker(string Menu, string Title, QrField[] Fields, Func<object[], string> Make);
+internal sealed record QrMaker(string Menu, string Title, QrField[] Fields, Func<object[], string> Make,
+	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null);
 
 internal static class QrMakeDialog
 {
@@ -37,8 +45,13 @@ internal static class QrMakeDialog
 			new[] { new QrField("&Number:", Tip: "The phone calls it; + and the country code to call from abroad") },
 			v => QrPayload.Phone((string)v[0])),
 		new("&Text message (SMS)...", "Text Message QR Code",
-			new[] { new QrField("&Number:"), new QrField("&Message:", FieldKind.Lines) },
-			v => QrPayload.Sms((string)v[0], (string)v[1])),
+			new[]
+			{
+				new QrField("&Number:"), new QrField("&Message:", FieldKind.Lines),
+				new QrField("&Form:", FieldKind.Choice, "Scanners differ: try each with your phones",
+					new[] { "SMSTO:number:message (most scanners)", "sms:number?body= (Android)", "sms:number&body= (iPhone)" }),
+			},
+			v => QrPayload.Sms((string)v[0], (string)v[1], (SmsForm)(int)v[2])),
 		new("&E-mail...", "E-mail QR Code",
 			new[] { new QrField("&To:"), new QrField("&Subject:"), new QrField("&Body:", FieldKind.Lines) },
 			v => QrPayload.Email((string)v[0], (string)v[1], (string)v[2])),
@@ -57,12 +70,46 @@ internal static class QrMakeDialog
 				new QrField("&Title:"), new QrField("&Starts:", FieldKind.When), new QrField("E&nds:", FieldKind.When),
 				new QrField("&All day", FieldKind.Check, "Whole days: the times are left out"), new QrField("&Place:"),
 				new QrField("&Notes:", FieldKind.Lines),
+				new QrField("&Form:", FieldKind.Choice, "Scanners differ: try each with your phones",
+					new[]
+					{
+						"VEVENT (as ZXing writes it)", "iCalendar, whole (RFC 5545)",
+						"Google Calendar link", "Outlook.com link",
+					}),
 			},
-			v => QrPayload.Event((string)v[0], (DateTime)v[1], (DateTime)v[2], (bool)v[3], (string)v[4], (string)v[5])),
+			v => QrPayload.Event((string)v[0], (DateTime)v[1], (DateTime)v[2], (bool)v[3], (string)v[4], (string)v[5],
+				(EventForm)(int)v[6])),
 		new("P&lace (map)...", "Place QR Code",
-			new[] { new QrField("&Latitude, longitude:", Tip: "As a map copies it, e.g. 13.7563, 100.5018") },
-			v => QrPayload.Place((string)v[0])),
+			new[]
+			{
+				new QrField("&Place:", Tip: "Latitude and longitude as a map copies them (13.7563, 100.5018), geo:, or a link"
+					+ " from Google Maps, OpenStreetMap, Bing, Apple or Longdo"),
+			},
+			v => QrPayload.Place((string)v[0]),
+			new QrExtra("Look &up", "A short link (maps.app.goo.gl, shared from the phone app) holds no place:"
+				+ " this asks Google where it goes", async text =>
+				{
+					if (!QrMaps.IsShortLink(text))
+					{
+						throw new QrFieldException(0, "Look up is for a short link, maps.app.goo.gl/...");
+					}
+					var found = await QrMaps.Resolve(text);
+					return found is { } place ? $"{place.Lat}, {place.Lon}"
+						: throw new QrFieldException(0, "No place found: open the link, then copy the browser's address");
+				}),
+			text => QrMaps.Find(text) != null || QrMaps.IsShortLink(text)),
 	};
+
+	// the Choice picked last in each form, until SoftCalc closes
+	private static readonly Dictionary<string, int> Picked = new();
+
+	private static ComboBox Choice(QrField field, int picked)
+	{
+		var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
+		box.Items.AddRange(field.Choices ?? Array.Empty<string>());
+		box.SelectedIndex = Math.Clamp(picked, 0, box.Items.Count - 1);
+		return box;
+	}
 
 	/// <summary>The code's text, or null when cancelled.</summary>
 	public static string? Ask(IWin32Window? owner, QrMaker maker)
@@ -93,6 +140,7 @@ internal static class QrMakeDialog
 					Value = hour.AddHours(inputs.Take(i).OfType<DateTimePicker>().Count()),    // the end an hour after the start
 				},
 				FieldKind.Check => new CheckBox { Text = field.Label, AutoSize = true },
+				FieldKind.Choice => Choice(field, Picked.GetValueOrDefault(maker.Title + i)),
 				_ => new TextBox { Width = 300 },
 			};
 			if (field.Kind != FieldKind.Check)
@@ -105,6 +153,12 @@ internal static class QrMakeDialog
 				tips.SetToolTip(input, field.Tip);
 			}
 			inputs[i] = input;
+		}
+		// the first field from the clipboard, when it fits (a map link for Place)
+		if (maker.FromClipboard != null && Clipboard.ContainsText() && Clipboard.GetText().Trim() is { Length: > 0 } clip
+			&& maker.FromClipboard(clip))
+		{
+			inputs[0].Text = clip;
 		}
 		// All day: the pickers show dates only
 		foreach (var check in inputs.OfType<CheckBox>())
@@ -119,6 +173,39 @@ internal static class QrMakeDialog
 		}
 		var error = new Label { AutoSize = true, ForeColor = Theme.Error, MaximumSize = new Size(320, 0) };
 		grid.Controls.Add(error, 1, inputs.Length);
+		if (maker.Extra is { } extra)
+		{
+			// a button beside the first field
+			var button = new Button { Text = extra.Label, AutoSize = true };
+			tips.SetToolTip(button, extra.Tip);
+			var first = inputs[0];
+			grid.Controls.Remove(first);
+			var pair = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+			pair.Controls.AddRange(new Control[] { first, button });
+			grid.Controls.Add(pair, 1, 0);
+			button.Click += async (_, _) =>
+			{
+				button.Enabled = false;
+				error.Text = "Looking up...";
+				try
+				{
+					first.Text = await extra.Run(first.Text.Trim());
+					error.Text = "";
+				}
+				catch (QrFieldException wrong)
+				{
+					error.Text = wrong.Message;
+				}
+				catch (Exception failed) when (failed is HttpRequestException or TaskCanceledException or UriFormatException)
+				{
+					error.Text = "Could not look it up: " + failed.Message;
+				}
+				finally
+				{
+					button.Enabled = true;
+				}
+			};
+		}
 		var ok = new Button { Text = "OK", AutoSize = true, MinimumSize = new Size(80, 0) };
 		var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(80, 0) };
 		var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill };
@@ -140,11 +227,19 @@ internal static class QrMakeDialog
 			{
 				DateTimePicker picker => (object)picker.Value,
 				CheckBox check => check.Checked,
+				ComboBox choice => choice.SelectedIndex,
 				_ => input.Text,
 			}).ToArray();
 			try
 			{
 				result = maker.Make(values);
+				for (int i = 0; i < inputs.Length; i++)
+				{
+					if (inputs[i] is ComboBox choice)
+					{
+						Picked[maker.Title + i] = choice.SelectedIndex;
+					}
+				}
 				form.DialogResult = DialogResult.OK;
 			}
 			catch (QrFieldException wrong)

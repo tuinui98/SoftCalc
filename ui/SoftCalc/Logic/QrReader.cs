@@ -105,7 +105,11 @@ internal static class QrReader
 	/// (the caption from the code, owner 2026-12-15); null for other texts.</summary>
 	public static string? Brief(string text)
 	{
-		var parsed = ResultParser.parseResult(new Result(text, null, null, BarcodeFormat.QR_CODE));
+		if (SmsUri(text) is { } number)
+		{
+			return "SMS " + number;
+		}
+		var parsed = Parse(text);
 		string? brief = parsed switch
 		{
 			TelParsedResult tel => tel.Number,
@@ -117,6 +121,26 @@ internal static class QrReader
 			_ => null,
 		};
 		return string.IsNullOrWhiteSpace(brief) ? null : brief;
+	}
+
+	// ZXing.Net 0.16.11 throws on sms:n?body= with no subject: sms: is read here, and a throw is plain text
+	private static string? SmsUri(string text)
+	{
+		var match = System.Text.RegularExpressions.Regex.Match(text, @"^sms:([+0-9*#]+)(?:[?&].*)?$",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+		return match.Success ? match.Groups[1].Value : null;
+	}
+
+	private static ParsedResult? Parse(string text)
+	{
+		try
+		{
+			return ResultParser.parseResult(new Result(text, null, null, BarcodeFormat.QR_CODE));
+		}
+		catch (Exception)
+		{
+			return null;
+		}
 	}
 
 	/// <summary>What a code's text holds.</summary>
@@ -133,7 +157,11 @@ internal static class QrReader
 			string check = pay.ChecksumGood ? "" : " (its checksum is wrong: do not pay with it)";
 			return new QrFound(text, QrKind.Payment, $"a PromptPay code to {PromptPay.Shown(pay)} ({pay.IdKind}){amount}{check}");
 		}
-		var parsed = ResultParser.parseResult(new Result(text, null, null, BarcodeFormat.QR_CODE));
+		if (SmsUri(text) != null)
+		{
+			return new QrFound(text, QrKind.Sms, "a text message");
+		}
+		var parsed = Parse(text);
 		return parsed switch
 		{
 			URIParsedResult uri when uri.URI.StartsWith("http", StringComparison.OrdinalIgnoreCase)
