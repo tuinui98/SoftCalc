@@ -234,7 +234,10 @@ A QR code carries a text to a phone: its camera reads it.
   each copy another mask, so the same text makes codes that do not look
   the same (the mask shown first, then the others; past eight they
   repeat). The page: the **Gap** between pictures, the **Margins**,
-  **Landscape**, and **Centre on the page** (off: from the top left).
+  **Portrait** or **Landscape**, and **Centre on the page** (off: from
+  the top left). **Cutting** draws guides to cut the pictures apart:
+  dashed **Cut lines** through the middle of the gaps, or **Crop marks**
+  at each picture's corners.
   The window says how many fit on a page; **Preview...** shows the
   pages before **Print...** picks the printer. The choices are kept.
 <!-- /desktop -->

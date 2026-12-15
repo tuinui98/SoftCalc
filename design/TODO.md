@@ -879,7 +879,8 @@ ends 1:1, the drag insert line is visible enough on dark.
         gaps, Preview, the style used (Logic/QrPrint.cs, QrPrintDialog.cs).
         Owner 2026-12-15: the size is the code's own square (a ruler read
         3 cm for "4 cm", the frame counted), the whole picture in a note;
-        margins, gap, landscape, centred or top left.
+        margins, gap, portrait/landscape, centred or top left; cut
+        guides: dashed lines through the gaps or crop marks.
   - [ ] 1D barcodes, make and read (owner 2026-12-15): EAN-13/UPC,
         Code 128, Code 39 and the like; ZXing.Net does both (its
         writers and MultiFormatReader).

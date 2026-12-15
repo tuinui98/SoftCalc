@@ -33,7 +33,11 @@ internal sealed class QrPrintDialog : Form
 	private readonly NumericUpDown _gap = new() { Minimum = 0, Maximum = 100, DecimalPlaces = 1, Increment = 1, Width = 70 };
 	private readonly NumericUpDown[] _margins = Enumerable.Range(0, 4)
 		.Select(_ => new NumericUpDown { Minimum = 0, Maximum = 100, DecimalPlaces = 1, Increment = 1, Width = 60 }).ToArray();
-	private readonly CheckBox _landscape = new() { Text = "&Landscape", AutoSize = true };
+	private readonly RadioButton _portrait = new() { Text = "P&ortrait", AutoSize = true };
+	private readonly RadioButton _landscape = new() { Text = "&Landscape", AutoSize = true };
+	private readonly ComboBox _cut = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140,
+		Items = { "None", "Cut lines", "Crop marks" } };
+	private static readonly string[] Cuts = { "none", "lines", "marks" };
 	private readonly CheckBox _centre = new() { Text = "C&entre on the page", AutoSize = true };
 	private readonly Label _plan = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 8, 3, 4), MaximumSize = new Size(420, 0) };
 	private readonly PrintDocument _document = new() { DocumentName = "QR codes" };
@@ -68,6 +72,8 @@ internal sealed class QrPrintDialog : Form
 			_margins[i].Value = Math.Clamp((decimal)prefs.PrintMarginsMm[i], 0, 100);
 		}
 		_landscape.Checked = prefs.PrintLandscape;
+		_portrait.Checked = !prefs.PrintLandscape;
+		_cut.SelectedIndex = Math.Max(0, Array.IndexOf(Cuts, prefs.PrintCut));
 		_centre.Checked = prefs.PrintCentre;
 		var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
 		void Row(string label, Control control)
@@ -93,8 +99,11 @@ internal sealed class QrPrintDialog : Form
 		}
 		Row("&Margins (mm)", margins);
 		var page = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-		page.Controls.AddRange(new Control[] { _landscape, _centre });
+		var orientation = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 12, 0) };
+		orientation.Controls.AddRange(new Control[] { _portrait, _landscape });
+		page.Controls.AddRange(new Control[] { orientation, _centre });
 		Row("Page", page);
+		Row("C&utting", _cut);
 		Whole(_plan);
 		var preview = new Button { Text = "Pre&view...", AutoSize = true };
 		var print = new Button { Text = "&Print...", AutoSize = true };
@@ -109,6 +118,7 @@ internal sealed class QrPrintDialog : Form
 		tips.SetToolTip(_differ, "The same text, codes that do not look the same: the mask shown first, then the others; past eight they repeat");
 		tips.SetToolTip(_gap, "Between the pictures, across and down");
 		tips.SetToolTip(_centre, "The grid in the middle of the page; off: from the top left margin");
+		tips.SetToolTip(_cut, "Guides to cut the pictures apart: dashed lines through the gaps, or marks at each picture's corners");
 		// end BLOCK 1
 
 		//==================================================================
@@ -118,10 +128,12 @@ internal sealed class QrPrintDialog : Form
 		{
 			box.ValueChanged += (_, _) => Changed();
 		}
-		foreach (var check in new[] { _differ, _landscape, _centre })
+		foreach (var check in new ButtonBase[] { _differ, _landscape, _centre })
 		{
-			check.CheckedChanged += (_, _) => Changed();
+			check.Click += (_, _) => Changed();
 		}
+		_portrait.CheckedChanged += (_, _) => Changed();
+		_cut.SelectedIndexChanged += (_, _) => Changed();
 		_document.BeginPrint += (_, _) =>
 		{
 			_codes = QrPrint.Codes(_text, _options, (int)_copies.Value, _differ.Checked);
@@ -160,6 +172,7 @@ internal sealed class QrPrintDialog : Form
 		}
 		_prefs.PrintLandscape = _landscape.Checked;
 		_prefs.PrintCentre = _centre.Checked;
+		_prefs.PrintCut = Cuts[Math.Max(0, _cut.SelectedIndex)];
 		var made = QrCode.Make(_text, _options);
 		if (made.Code is not { } code)
 		{
@@ -226,6 +239,7 @@ internal sealed class QrPrintDialog : Form
 		}
 		var unit = QrArt.Layout(_codes[0], _style, _caption, DrawScale, Point.Empty).Whole.Size;
 		float factor = cell.Width / unit.Width;
+		Guides(g, area.Location, cell, new SizeF(gapX, gapY), usedColumns, usedRows, onPage, dpiX);
 		var canvas = new GdiCanvas(g, scaled: true);
 		for (int i = 0; i < onPage; i++)
 		{
@@ -237,6 +251,48 @@ internal sealed class QrPrintDialog : Form
 			g.Restore(state);
 		}
 		e.HasMorePages = _next < _codes.Count;
+	}
+
+	// Cut guides (owner 2026-12-15): dashed lines through the middle of the gaps and round the grid, or marks
+	// at each picture's corners, pointing out from it
+	private void Guides(Graphics g, PointF origin, SizeF cell, SizeF gap, int columns, int rows, int count, float dpi)
+	{
+		if (_prefs.PrintCut == "none")
+		{
+			return;
+		}
+		float mm = dpi / 25.4f;
+		using var pen = new Pen(Color.Gray, 0.25f * mm);
+		g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+		if (_prefs.PrintCut == "lines")
+		{
+			pen.DashPattern = new[] { 6f, 4f };
+			float left = origin.X - gap.Width / 2, top = origin.Y - gap.Height / 2;
+			float right = origin.X + columns * (cell.Width + gap.Width) - gap.Width / 2;
+			float bottom = origin.Y + rows * (cell.Height + gap.Height) - gap.Height / 2;
+			for (int c = 0; c <= columns; c++)
+			{
+				float x = left + c * (cell.Width + gap.Width);
+				g.DrawLine(pen, x, top, x, bottom);
+			}
+			for (int r = 0; r <= rows; r++)
+			{
+				float y = top + r * (cell.Height + gap.Height);
+				g.DrawLine(pen, left, y, right, y);
+			}
+			return;
+		}
+		float length = 3 * mm, away = 1 * mm;
+		for (int i = 0; i < count; i++)
+		{
+			float x0 = origin.X + i % columns * (cell.Width + gap.Width), y0 = origin.Y + i / columns * (cell.Height + gap.Height);
+			foreach (var (x, y, dx, dy) in new[] { (x0, y0, -1, -1), (x0 + cell.Width, y0, 1, -1), (x0, y0 + cell.Height, -1, 1),
+				(x0 + cell.Width, y0 + cell.Height, 1, 1) })
+			{
+				g.DrawLine(pen, x + dx * away, y, x + dx * (away + length), y);
+				g.DrawLine(pen, x, y + dy * away, x, y + dy * (away + length));
+			}
+		}
 	}
 
 	private void Try(Action action)
