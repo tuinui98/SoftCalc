@@ -141,6 +141,7 @@ internal sealed partial class MainForm : Form
 		_history.DeleteClicked += async (_, entry) => await DeleteHistoryEntryAsync(entry);
 		_history.QrClicked += (_, entry) => OpenQr().ShowEntry(entry, QrWindow.LinePart.Result);
 		QrWindow.Send = text => OpenQr().ShowText(text);
+		QrWindow.Store = new QrStore(_folder);    // round 8: kept codes (owner 2026-12-15)
 		QrWindow.ToInput = PutInInput;
 		QrWindow.AddDefinitions = AddDefinitionsAsync;
 		QrWindow.Export = _session.ExportFormAsync;

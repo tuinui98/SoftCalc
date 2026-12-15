@@ -25,7 +25,7 @@ internal sealed class QrPrintDialog : Form
 	private readonly QrOptions _options;
 	private readonly QrStyle _style;
 	private readonly Image? _logo;
-	private readonly string? _caption;
+	private readonly QrWords? _caption;
 	private readonly QrPrefs _prefs;
 	private readonly NumericUpDown _copies = new() { Minimum = 1, Maximum = 500, Width = 70 };
 	private readonly NumericUpDown _width = new() { Minimum = 1, Maximum = 25, DecimalPlaces = 1, Increment = 0.5m, Width = 70 };
@@ -48,7 +48,7 @@ internal sealed class QrPrintDialog : Form
 	private List<QrCode> _codes = new();
 	private int _next;    // the first code of the page being printed
 
-	public QrPrintDialog(string text, QrOptions options, QrStyle style, Image? logo, string? caption, QrPrefs prefs)
+	public QrPrintDialog(string text, QrOptions options, QrStyle style, Image? logo, QrWords? caption, QrPrefs prefs)
 	{
 		_text = text;
 		_options = options;
@@ -208,7 +208,7 @@ internal sealed class QrPrintDialog : Form
 		}
 		var picture = QrPrint.PictureCm(code, _style, _caption, (double)_width.Value);
 		string size = $"Each picture {picture.Width:0.0} x {picture.Height:0.0} cm with its quiet zone"
-			+ (_style.Frame != "none" ? ", frame" : "") + (_caption != null ? " and text" : "") + ".";
+			+ (_style.Frame != "none" ? ", frame" : "") + (_caption?.Empty == false ? " and text" : "") + ".";
 		// owner 2026-12-15: the size a piece comes out at when cut on the guides
 		float gapCm = (float)_gap.Value / 10;
 		size += _cut.SelectedIndex switch

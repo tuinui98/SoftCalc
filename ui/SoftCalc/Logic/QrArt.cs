@@ -7,8 +7,15 @@
 // back by ZXing (QrWindow), with a warning when it does not read.
 //
 // Layout in modules: the code (its quiet zone included); with a frame, a
-// border round it and a 2-module margin outside; a caption takes a band
-// under the code, one module into the quiet zone.
+// border round it and a margin outside (Space, 2 by default; without a
+// frame Space - 2 of ground); a caption takes a band under the code, one
+// module into the quiet zone, and a top caption one above it.
+//
+// Round 8 (owner 2026-12-15): a text above and below (two lines each), a
+// font, bold and italic, a size (Auto: the largest that fits), the space
+// round the frame, decorations (Phosphor icons in a colour, or pictures)
+// placed anywhere but on the code (two modules of its quiet zone stay
+// clear), and an icon for the code's kind beside the text below.
 
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -34,10 +41,26 @@ internal sealed class QrStyle
 	public string Logo { get; set; } = "";    // a picture file's path; "" none
 	public int LogoPercent { get; set; } = 20;    // of the code's width
 	public string Frame { get; set; } = "none";
-	public string Caption { get; set; } = "";
+	public string Caption { get; set; } = "";    // the text below the code
 	public bool CaptionFromCode { get; set; }
+	public string TopCaption { get; set; } = "";    // round 8: the text above
+	public bool TopFromCode { get; set; }
+	public string Font { get; set; } = "";    // a font family; "" Segoe UI (Leelawadee UI for Thai)
+	public bool Bold { get; set; } = true;
+	public bool Italic { get; set; }
+	public int TextPercent { get; set; }    // the letters' height, % of the code's width; 0 Auto
+	public int Space { get; set; } = 2;    // modules round the frame (without a frame, Space - 2)
+	public bool KindIcon { get; set; }    // an icon for the code's kind beside the text below
+	public List<QrSticker> Stickers { get; set; } = new();
 
-	public QrStyle Copy() => (QrStyle)MemberwiseClone();
+	public const int MaxStickers = 40;
+
+	public QrStyle Copy()
+	{
+		var copy = (QrStyle)MemberwiseClone();
+		copy.Stickers = Stickers.Select(sticker => sticker with { }).ToList();
+		return copy;
+	}
 
 	/// <summary>Puts a value read from the settings back in range.</summary>
 	public void Check()
@@ -54,8 +77,21 @@ internal sealed class QrStyle
 		TextColor = Hex(TextColor) ?? plain.TextColor;
 		Logo ??= "";
 		Caption ??= "";
+		TopCaption ??= "";
+		Font ??= "";
 		LogoPercent = Math.Clamp(LogoPercent, 10, 30);
+		TextPercent = TextPercent == 0 ? 0 : Math.Clamp(TextPercent, 3, 20);
+		Space = Math.Clamp(Space, 2, 10);
+		Stickers = (Stickers ?? new()).Where(sticker => sticker != null && (QrIconSet.Has(sticker.Icon) || sticker.Image.Length > 0))
+			.Take(MaxStickers).Select(sticker => sticker with
+			{
+				X = Math.Clamp(Finite(sticker.X), 0, 1), Y = Math.Clamp(Finite(sticker.Y), 0, 1),
+				Size = Math.Clamp(Finite(sticker.Size, 0.15), 0.04, 0.6), Color = Hex(sticker.Color) ?? "",
+				Icon = sticker.Icon ?? "", Image = sticker.Image ?? "",
+			}).ToList();
 	}
+
+	private static double Finite(double value, double otherwise = 0.5) => double.IsFinite(value) ? value : otherwise;
 
 	/// <summary>A colour as #RRGGBB, or null when it is not one.</summary>
 	public static string? Hex(string? text) =>
@@ -65,6 +101,26 @@ internal sealed class QrStyle
 	public static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
 	public static Color ColorOf(string hex) => ColorTranslator.FromHtml(hex);
+}
+
+/// <summary>A decoration (round 8): a built-in icon ("fill/wifi", "regular/heart") in a colour ("" the frame's), or a
+/// picture file; its centre as a share of the whole picture, its width as a share of the code's.</summary>
+internal sealed record QrSticker
+{
+	public string Icon { get; init; } = "";
+	public string Image { get; init; } = "";
+	public string Color { get; init; } = "";
+	public double X { get; init; } = 0.5;
+	public double Y { get; init; } = 0.5;
+	public double Size { get; init; } = 0.15;
+}
+
+/// <summary>The texts drawn with a code: above, below, and the kind's icon beside the one below.</summary>
+internal sealed record QrWords(string? Top, string? Bottom, string? Icon = null)
+{
+	public static implicit operator QrWords(string? bottom) => new(null, bottom);
+
+	public bool Empty => string.IsNullOrEmpty(Top) && string.IsNullOrEmpty(Bottom);
 }
 
 /// <summary>A ready set of the six colours: dots, corners, background, frame, outside the frame, caption.</summary>
@@ -111,31 +167,40 @@ internal interface IQrCanvas
 	void Picture(Image image, RectangleF box);
 
 	void Text(Color color, RectangleF box, string text, Font font);
+
+	/// <summary>A one-colour SVG icon in a box.</summary>
+	void Icon(string svg, Color color, RectangleF box);
 }
 
 /// <summary>The parts of a styled code in pixels: a scale (pixels a module) and an origin.</summary>
 internal sealed record QrLayout(int Scale, Rectangle Whole, Rectangle Frame, int Border, Rectangle Code, Rectangle Caption,
-	Rectangle LogoBox, int LogoModules);
+	Rectangle LogoBox, int LogoModules, Rectangle Top = default)
+{
+	/// <summary>Where no decoration goes: the code and two modules of its quiet zone.</summary>
+	public Rectangle Keep => Rectangle.Inflate(Code, -2 * Scale, -2 * Scale);
+}
 
 internal static class QrArt
 {
-	private const int Margin = 2;    // modules outside a frame
 	private const int CaptionBand = 5;    // modules for a caption (one of them in the quiet zone)
 
 	/// <summary>The layout at a scale, its top left at origin.</summary>
-	public static QrLayout Layout(QrCode code, QrStyle style, string? caption, int scale, Point origin)
+	public static QrLayout Layout(QrCode code, QrStyle style, QrWords? words, int scale, Point origin)
 	{
 		int border = style.Frame switch { "none" => 0, "thick" => 2, _ => 1 };
-		int margin = style.Frame == "none" ? 0 : Margin;
-		int band = string.IsNullOrEmpty(caption) ? 0 : CaptionBand - 1;
+		int margin = style.Frame == "none" ? style.Space - 2 : style.Space;
 		int side = code.Size;
-		int width = side + 2 * (border + margin), height = width + band;
+		int bottomBand = Band(words?.Bottom, style, side), topBand = Band(words?.Top, style, side);
+		int band = Math.Max(0, bottomBand - 1), top = Math.Max(0, topBand - 1);
+		int width = side + 2 * (border + margin), height = width + band + top;
 		var whole = new Rectangle(origin.X, origin.Y, width * scale, height * scale);
 		var frame = new Rectangle(origin.X + margin * scale, origin.Y + margin * scale, (side + 2 * border) * scale,
-			(side + 2 * border + band) * scale);
-		var codeBox = new Rectangle(frame.X + border * scale, frame.Y + border * scale, side * scale, side * scale);
-		var captionBox = band == 0 ? Rectangle.Empty
-			: new Rectangle(codeBox.X + scale, codeBox.Bottom - scale, codeBox.Width - 2 * scale, CaptionBand * scale);
+			(side + 2 * border + band + top) * scale);
+		var codeBox = new Rectangle(frame.X + border * scale, frame.Y + (border + top) * scale, side * scale, side * scale);
+		var captionBox = bottomBand == 0 ? Rectangle.Empty
+			: new Rectangle(codeBox.X + scale, codeBox.Bottom - scale, codeBox.Width - 2 * scale, bottomBand * scale);
+		var topBox = topBand == 0 ? Rectangle.Empty
+			: new Rectangle(codeBox.X + scale, codeBox.Y - (topBand - 1) * scale, codeBox.Width - 2 * scale, topBand * scale);
 		//==================================================================
 		//  The logo: a share of the code's width, odd so it sits on the middle module, and one module clear round it
 		//==================================================================
@@ -149,11 +214,30 @@ internal static class QrArt
 			int first = (side - logoModules) / 2;
 			logoBox = new Rectangle(codeBox.X + first * scale, codeBox.Y + first * scale, logoModules * scale, logoModules * scale);
 		}
-		return new QrLayout(scale, whole, frame, border * scale, codeBox, captionBox, logoBox, logoModules);
+		return new QrLayout(scale, whole, frame, border * scale, codeBox, captionBox, logoBox, logoModules, topBox);
 	}
 
+	// A text's band in modules, one of them in the quiet zone: 5 a line at Auto, else from the letters' height
+	private static int Band(string? text, QrStyle style, int side)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return 0;
+		}
+		int lines = Lines(text).Length;
+		if (style.TextPercent == 0)
+		{
+			return lines == 1 ? CaptionBand : 4 * lines + 1;
+		}
+		double letters = (side - 8) * style.TextPercent / 100.0;
+		return (int)Math.Ceiling(letters * 1.35 * lines) + 2;
+	}
+
+	/// <summary>A text's lines, two at most.</summary>
+	public static string[] Lines(string text) => text.ReplaceLineEndings("\n").Split('\n').Take(2).ToArray();
+
 	/// <summary>Draws a styled code on a canvas.</summary>
-	public static void Draw(IQrCanvas canvas, QrCode code, QrStyle style, Image? logo, string? caption, QrLayout layout)
+	public static void Draw(IQrCanvas canvas, QrCode code, QrStyle style, Image? logo, QrWords? words, QrLayout layout)
 	{
 		float s = layout.Scale;
 		var background = QrStyle.ColorOf(style.Background);
@@ -259,30 +343,81 @@ internal static class QrArt
 			float w = (float)(logo.Width * ratio), h = (float)(logo.Height * ratio);
 			canvas.Picture(logo, new RectangleF(fit.X + (fit.Width - w) / 2, fit.Y + (fit.Height - h) / 2, w, h));
 		}
-		if (!string.IsNullOrEmpty(caption) && !layout.Caption.IsEmpty)
+		var ink = QrStyle.ColorOf(style.TextColor);
+		if (!string.IsNullOrEmpty(words?.Top) && !layout.Top.IsEmpty)
 		{
-			using var font = CaptionFont(caption, layout.Caption);
-			canvas.Text(QrStyle.ColorOf(style.TextColor), layout.Caption, caption, font);
+			Words(canvas, style, words.Top, layout.Top, ink, code.Size, layout.Scale, null);
+		}
+		if (!string.IsNullOrEmpty(words?.Bottom) && !layout.Caption.IsEmpty)
+		{
+			string? icon = style.KindIcon && words.Icon != null ? QrIconSet.Text("fill/" + words.Icon) : null;
+			Words(canvas, style, words.Bottom, layout.Caption, ink, code.Size, layout.Scale, icon);
 		}
 		// end BLOCK 4
+
+		//==================================================================
+		//  BLOCK 5 — Decorations : icons and pictures, the last on top
+		//==================================================================
+		var frameInk = QrStyle.ColorOf(style.FrameColor);
+		foreach (var sticker in style.Stickers)
+		{
+			var box = StickerBox(sticker, layout, side);
+			if (sticker.Icon.Length > 0 && QrIconSet.Text(sticker.Icon) is { } svg)
+			{
+				canvas.Icon(svg, sticker.Color.Length > 0 ? QrStyle.ColorOf(sticker.Color) : frameInk, box);
+			}
+			else if (sticker.Image.Length > 0 && QrImages.Get(sticker.Image) is { } picture)
+			{
+				double ratio = Math.Min(box.Width / picture.Width, box.Height / picture.Height);
+				float w = (float)(picture.Width * ratio), h = (float)(picture.Height * ratio);
+				canvas.Picture(picture, new RectangleF(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h));
+			}
+		}
+		// end BLOCK 5
 	}
 
-	/// <summary>The top left module of each finder square.</summary>
-	public static (int X, int Y)[] Corners(int side) => new[] { (4, 4), (side - 11, 4), (4, side - 11) };
-
-	private static bool InCorner(int side, int x, int y) =>
-		Corners(side).Any(c => x >= c.X && x < c.X + 7 && y >= c.Y && y < c.Y + 7);
-
-	/// <summary>The largest font, up to 60% of the band's height, that fits the caption in one line.</summary>
-	public static Font CaptionFont(string caption, Rectangle box)
+	// A text in its band, a line at a time; the kind's icon before the first line
+	private static void Words(IQrCanvas canvas, QrStyle style, string text, Rectangle band, Color ink, int side, int scale,
+		string? icon)
 	{
-		string family = caption.Any(c => c >= '฀' && c <= '๿') ? "Leelawadee UI" : "Segoe UI";
-		float size = Math.Max(4, box.Height * 0.6f);
+		var lines = Lines(text);
+		float lineHeight = band.Height / (float)lines.Length;
+		using var font = TextFont(style, lines, new SizeF(band.Width, lineHeight), side, scale, icon != null);
+		for (int i = 0; i < lines.Length; i++)
+		{
+			var box = new RectangleF(band.X, band.Y + i * lineHeight, band.Width, lineHeight);
+			if (i == 0 && icon != null)
+			{
+				float size = font.Size * 1.1f;
+				float width = Measure(lines[0], font).Width;
+				float left = box.X + (box.Width - (size + size * 0.3f + width)) / 2;
+				canvas.Icon(icon, ink, new RectangleF(left, box.Y + (box.Height - size) / 2, size, size));
+				box = new RectangleF(left + size * 1.3f, box.Y, width, box.Height);
+			}
+			if (lines[i].Length > 0)
+			{
+				canvas.Text(ink, box, lines[i], font);
+			}
+		}
+	}
+
+	private static SizeF Measure(string text, Font font) =>
+		TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+
+	/// <summary>The font for a text: the style's family, bold and italic; at Auto the largest, up to 60% of a line's
+	/// height, that fits every line in the width; a set size shrinks only when a line would not fit.</summary>
+	public static Font TextFont(QrStyle style, string[] lines, SizeF line, int side, int scale, bool icon = false)
+	{
+		string family = style.Font.Length > 0 ? style.Font
+			: lines.Any(l => l.Any(c => c >= '\u0E00' && c <= '\u0E7F')) ? "Leelawadee UI" : "Segoe UI";
+		var weight = (style.Bold ? FontStyle.Bold : FontStyle.Regular) | (style.Italic ? FontStyle.Italic : FontStyle.Regular);
+		float size = style.TextPercent == 0 ? line.Height * 0.6f : (side - 8) * scale * style.TextPercent / 100f;
+		size = Math.Max(4, size);
 		while (true)
 		{
-			var font = new Font(family, size, FontStyle.Bold, GraphicsUnit.Pixel);
-			var need = TextRenderer.MeasureText(caption, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-			if (need.Width <= box.Width || size <= 4)
+			var font = new Font(family, size, weight, GraphicsUnit.Pixel);
+			float extra = icon ? size * 1.4f : 0;
+			if (lines.All(l => Measure(l, font).Width + extra <= line.Width) || size <= 4)
 			{
 				return font;
 			}
@@ -291,8 +426,63 @@ internal static class QrArt
 		}
 	}
 
+	/// <summary>A decoration's box in pixels.</summary>
+	public static RectangleF StickerBox(QrSticker sticker, QrLayout layout, int side)
+	{
+		float size = (float)(sticker.Size * (side - 8) * layout.Scale);
+		var whole = layout.Whole;
+		return new RectangleF(whole.X + (float)(sticker.X * whole.Width) - size / 2, whole.Y + (float)(sticker.Y * whole.Height) - size / 2,
+			size, size);
+	}
+
+	/// <summary>The topmost decoration at a point, or -1.</summary>
+	public static int StickerAt(QrStyle style, QrLayout layout, int side, Point point)
+	{
+		for (int i = style.Stickers.Count - 1; i >= 0; i--)
+		{
+			if (StickerBox(style.Stickers[i], layout, side).Contains(point))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/// <summary>A decoration moved to centre on a point: inside the picture and off the code (out past the nearest
+	/// side of it when the point is on it).</summary>
+	public static QrSticker Place(QrSticker sticker, QrLayout layout, int side, PointF centre)
+	{
+		var whole = layout.Whole;
+		float size = (float)(sticker.Size * (side - 8) * layout.Scale), half = size / 2;
+		float x = Math.Clamp(centre.X, whole.Left + half, Math.Max(whole.Left + half, whole.Right - half));
+		float y = Math.Clamp(centre.Y, whole.Top + half, Math.Max(whole.Top + half, whole.Bottom - half));
+		var keep = layout.Keep;
+		if (new RectangleF(x - half, y - half, size, size).IntersectsWith(keep))
+		{
+			// the nearest way out: left, right, up or down
+			var ways = new (float X, float Y)[]
+			{
+				(keep.Left - half, y), (keep.Right + half, y), (x, keep.Top - half), (x, keep.Bottom + half),
+			};
+			var best = ways.Where(w => w.X - half >= whole.Left - 0.5f && w.X + half <= whole.Right + 0.5f
+					&& w.Y - half >= whole.Top - 0.5f && w.Y + half <= whole.Bottom + 0.5f)
+				.OrderBy(w => Math.Abs(w.X - x) + Math.Abs(w.Y - y)).Cast<(float X, float Y)?>().FirstOrDefault();
+			if (best is { } way)
+			{
+				(x, y) = way;
+			}
+		}
+		return sticker with { X = (x - whole.Left) / whole.Width, Y = (y - whole.Top) / whole.Height };
+	}
+
+	/// <summary>The top left module of each finder square.</summary>
+	public static (int X, int Y)[] Corners(int side) => new[] { (4, 4), (side - 11, 4), (4, side - 11) };
+
+	private static bool InCorner(int side, int x, int y) =>
+		Corners(side).Any(c => x >= c.X && x < c.X + 7 && y >= c.Y && y < c.Y + 7);
+
 	/// <summary>The styled code as a picture, scale pixels a module.</summary>
-	public static Bitmap Picture(QrCode code, QrStyle style, Image? logo, string? caption, int scale)
+	public static Bitmap Picture(QrCode code, QrStyle style, Image? logo, QrWords? caption, int scale)
 	{
 		var layout = Layout(code, style, caption, scale, Point.Empty);
 		var picture = new Bitmap(layout.Whole.Width, layout.Whole.Height, PixelFormat.Format24bppRgb);
@@ -302,7 +492,7 @@ internal static class QrArt
 	}
 
 	/// <summary>The styled code as SVG, 10 units a module.</summary>
-	public static string Svg(QrCode code, QrStyle style, Image? logo, string? caption)
+	public static string Svg(QrCode code, QrStyle style, Image? logo, QrWords? caption)
 	{
 		var layout = Layout(code, style, caption, 10, Point.Empty);
 		var canvas = new SvgCanvas();
@@ -310,12 +500,20 @@ internal static class QrArt
 		return canvas.Document(layout.Whole.Size);
 	}
 
-	/// <summary>What part of the picture a point is on: outside, frame, caption, corner, dot or background.</summary>
+	/// <summary>What part of the picture a point is on: sticker, outside, frame, caption, corner, dot or background.</summary>
 	public static string PartAt(QrCode code, QrStyle style, QrLayout layout, Point point)
 	{
 		if (!layout.Whole.Contains(point))
 		{
 			return "";
+		}
+		if (StickerAt(style, layout, code.Size, point) >= 0)
+		{
+			return "sticker";
+		}
+		if (!layout.Top.IsEmpty && layout.Top.Contains(point))
+		{
+			return "caption";
 		}
 		if (style.Frame != "none" && !layout.Frame.Contains(point))
 		{
@@ -440,6 +638,13 @@ internal sealed class GdiCanvas : IQrCanvas
 
 	public void Picture(Image image, RectangleF box) => _g.DrawImage(image, box);
 
+	public void Icon(string svg, Color color, RectangleF box)
+	{
+		// drawn at its size on the page: in pixels, or in the printer's units when scaled
+		int size = Math.Max(4, (int)Math.Ceiling(Math.Max(box.Width, box.Height) * Math.Max(1, _g.Transform.Elements[0])));
+		_g.DrawImage(UI.SvgIcon.FromText(svg, Math.Min(size, 2048), color), box);
+	}
+
 	public void Text(Color color, RectangleF box, string text, Font font)
 	{
 		if (_scaled)
@@ -493,8 +698,29 @@ internal sealed class SvgCanvas : IQrCanvas
 		Flush();
 		string escaped = System.Security.SecurityElement.Escape(text) ?? "";
 		_body.Append($"<text x=\"{N(box.X + box.Width / 2)}\" y=\"{N(box.Y + box.Height / 2)}\" text-anchor=\"middle\" ")
-			.Append($"dominant-baseline=\"central\" font-family=\"{font.FontFamily.Name}, sans-serif\" font-weight=\"bold\" ")
+			.Append($"dominant-baseline=\"central\" font-family=\"{font.FontFamily.Name}, sans-serif\" ")
+			.Append(font.Bold ? "font-weight=\"bold\" " : "").Append(font.Italic ? "font-style=\"italic\" " : "")
 			.Append($"font-size=\"{N(font.Size)}\" fill=\"{QrStyle.Hex(color)}\">{escaped}</text>\n");
+	}
+
+	public void Icon(string svg, Color color, RectangleF box)
+	{
+		Flush();
+		// the icon's own drawing, in a nested svg with its viewBox, filled in the colour
+		var root = UI.SvgIcon.Parse(svg).Root!;
+		string view = (string?)root.Attribute("viewBox") ?? "0 0 256 256";
+		string inner = string.Concat(root.Elements().Select(element =>
+		{
+			var copy = new System.Xml.Linq.XElement(element);
+			foreach (var node in copy.DescendantsAndSelf())
+			{
+				node.Name = node.Name.LocalName;
+				node.Attributes().Where(a => a.IsNamespaceDeclaration).ToList().ForEach(a => a.Remove());
+			}
+			return copy.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+		}));
+		_body.Append($"<svg x=\"{N(box.X)}\" y=\"{N(box.Y)}\" width=\"{N(box.Width)}\" height=\"{N(box.Height)}\" ")
+			.Append($"viewBox=\"{view}\" fill=\"{QrStyle.Hex(color)}\">{inner}</svg>\n");
 	}
 
 	public string Document(Size size)

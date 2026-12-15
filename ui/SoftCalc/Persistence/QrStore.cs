@@ -1,0 +1,251 @@
+// QrStore.cs - qr-codes.json and the qr-images\ pictures: QR codes kept in SoftCalc (owner 2026-12-15, round 8)
+//
+// Each kept code: a name, its text, its level, version and mask, and its
+// whole style (colours, shapes, logo, frame, texts, font, decorations).
+// A logo or a decoration picture is copied into qr-images\ under a name
+// made from its content, so the code keeps it when the first file moves;
+// a copy no kept code uses is dropped. Written at once after each change,
+// under the data folder's lock. An unreadable file is kept as .bak.
+// A Wi-Fi password or a PromptPay ID is kept as typed (the window says so
+// before it saves one, owner 2026-12-15).
+
+using System.Security.Cryptography;
+using System.Text.Json;
+using SoftCalc.Logic;
+
+namespace SoftCalc.Persistence;
+
+internal sealed class QrSaved
+{
+	public string Id { get; set; } = "";
+	public string Name { get; set; } = "";
+	public string Text { get; set; } = "";
+	public char? Level { get; set; }    // null: Auto
+	public int? Version { get; set; }
+	public int? Mask { get; set; }
+	public QrStyle Style { get; set; } = new();
+	public DateTime Created { get; set; }
+	public DateTime Modified { get; set; }
+}
+
+internal sealed class QrFile
+{
+	public int Version { get; set; } = 1;
+	public List<QrSaved> Codes { get; set; } = new();
+}
+
+internal sealed class QrStore
+{
+	private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+	private readonly DataFolder? _folder;
+	private readonly string _root;
+
+	public QrFile File { get; private set; } = new();
+
+	/// <summary>The style shown now: its pictures are kept in qr-images\ too.</summary>
+	public Func<QrStyle?>? Live { get; set; }
+
+	public QrStore(DataFolder folder) : this(folder.Root, folder)
+	{
+	}
+
+	/// <summary>A store in a folder (tests give one without a lock).</summary>
+	public QrStore(string root, DataFolder? folder = null)
+	{
+		_root = root;
+		_folder = folder;
+		Load();
+	}
+
+	private string Path => System.IO.Path.Combine(_root, "qr-codes.json");
+
+	public string ImagesPath => System.IO.Path.Combine(_root, "qr-images");
+
+	private void Load()
+	{
+		if (!System.IO.File.Exists(Path))
+		{
+			return;
+		}
+		try
+		{
+			File = JsonSerializer.Deserialize<QrFile>(System.IO.File.ReadAllText(Path), Options) ?? new QrFile();
+		}
+		catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+		{
+			try
+			{
+				System.IO.File.Copy(Path, Path + ".bak", overwrite: true);
+			}
+			catch (Exception copy) when (copy is IOException or UnauthorizedAccessException)
+			{
+			}
+			File = new QrFile();
+		}
+		File.Codes ??= new();
+		File.Codes.RemoveAll(code => code == null || code.Id.Length == 0);
+		foreach (var code in File.Codes)
+		{
+			code.Name ??= "";
+			code.Text ??= "";
+			code.Style ??= new QrStyle();
+			code.Style.Check();
+			code.Level = code.Level is 'L' or 'M' or 'Q' or 'H' ? code.Level : null;
+			code.Version = code.Version is >= 1 and <= 40 ? code.Version : null;
+			code.Mask = code.Mask is >= 0 and <= 7 ? code.Mask : null;
+		}
+	}
+
+	public void Save()
+	{
+		string json = JsonSerializer.Serialize(File, Options);
+		void Write()
+		{
+			Directory.CreateDirectory(_root);
+			DataFolder.WriteAtomic(Path, System.Text.Encoding.UTF8.GetBytes(json));
+		}
+		if (_folder != null)
+		{
+			_folder.WithLock(Write);
+		}
+		else
+		{
+			Write();
+		}
+		PruneImages();
+	}
+
+	public QrSaved? Find(string id) => File.Codes.FirstOrDefault(code => code.Id == id);
+
+	/// <summary>A code kept, its pictures copied in; the newest first.</summary>
+	public QrSaved Add(string name, string text, QrOptions options, QrStyle style)
+	{
+		var now = DateTime.UtcNow;
+		var saved = new QrSaved
+		{
+			Id = Guid.NewGuid().ToString("N"), Name = name, Text = text, Level = options.Level, Version = options.Version,
+			Mask = options.Mask, Style = Keep(style), Created = now, Modified = now,
+		};
+		File.Codes.Insert(0, saved);
+		Save();
+		return saved;
+	}
+
+	/// <summary>A kept code changed to what is shown now.</summary>
+	public void Update(QrSaved saved, string text, QrOptions options, QrStyle style)
+	{
+		saved.Text = text;
+		saved.Level = options.Level;
+		saved.Version = options.Version;
+		saved.Mask = options.Mask;
+		saved.Style = Keep(style);
+		saved.Modified = DateTime.UtcNow;
+		Save();
+	}
+
+	public void Rename(QrSaved saved, string name)
+	{
+		saved.Name = name;
+		saved.Modified = DateTime.UtcNow;
+		Save();
+	}
+
+	public QrSaved Duplicate(QrSaved saved, string name)
+	{
+		var now = DateTime.UtcNow;
+		var copy = new QrSaved
+		{
+			Id = Guid.NewGuid().ToString("N"), Name = name, Text = saved.Text, Level = saved.Level, Version = saved.Version,
+			Mask = saved.Mask, Style = saved.Style.Copy(), Created = now, Modified = now,
+		};
+		File.Codes.Insert(File.Codes.IndexOf(saved) + 1, copy);
+		Save();
+		return copy;
+	}
+
+	public void Delete(QrSaved saved)
+	{
+		File.Codes.Remove(saved);
+		Save();
+	}
+
+	// A copy of the style whose pictures are in qr-images\; a picture that cannot be read is left out
+	private QrStyle Keep(QrStyle style)
+	{
+		var kept = style.Copy();
+		if (kept.Logo.Length > 0)
+		{
+			kept.Logo = CopyIn(kept.Logo) ?? "";
+		}
+		kept.Stickers = kept.Stickers.Select(sticker => sticker.Image.Length == 0 ? sticker
+			: CopyIn(sticker.Image) is { } copied ? sticker with { Image = copied } : null).OfType<QrSticker>().ToList();
+		return kept;
+	}
+
+	// A picture copied into qr-images\ under its content's hash; its path there, or null when it cannot be read
+	private string? CopyIn(string path)
+	{
+		try
+		{
+			string full = System.IO.Path.GetFullPath(path);
+			if (string.Equals(System.IO.Path.GetDirectoryName(full), System.IO.Path.GetFullPath(ImagesPath), StringComparison.OrdinalIgnoreCase)
+				&& System.IO.File.Exists(full))
+			{
+				return full;
+			}
+			byte[] bytes = System.IO.File.ReadAllBytes(full);
+			string name = Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant()
+				+ System.IO.Path.GetExtension(full).ToLowerInvariant();
+			Directory.CreateDirectory(ImagesPath);
+			string target = System.IO.Path.Combine(ImagesPath, name);
+			if (!System.IO.File.Exists(target))
+			{
+				System.IO.File.WriteAllBytes(target, bytes);
+			}
+			return target;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			return null;
+		}
+	}
+
+	// Pictures no kept code uses
+	private void PruneImages()
+	{
+		if (!Directory.Exists(ImagesPath))
+		{
+			return;
+		}
+		var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var styles = File.Codes.Select(code => code.Style).ToList();
+		if (Live?.Invoke() is { } live)
+		{
+			styles.Add(live);
+		}
+		foreach (var style in styles)
+		{
+			if (style.Logo.Length > 0)
+			{
+				used.Add(System.IO.Path.GetFileName(style.Logo));
+			}
+			foreach (var sticker in style.Stickers.Where(sticker => sticker.Image.Length > 0))
+			{
+				used.Add(System.IO.Path.GetFileName(sticker.Image));
+			}
+		}
+		foreach (string file in Directory.GetFiles(ImagesPath))
+		{
+			if (!used.Contains(System.IO.Path.GetFileName(file)))
+			{
+				try
+				{
+					System.IO.File.Delete(file);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+				}
+			}
+		}
+	}
+}

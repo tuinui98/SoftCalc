@@ -1054,10 +1054,97 @@ internal sealed partial class QrWindow : Form
 		public Image? Logo { get; set; }
 
 		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-		public string? Caption { get; set; }
+		public QrWords? Caption { get; set; }
 
 		/// <summary>Pixels a module as drawn now.</summary>
 		public int ModulePixels => Fit()?.Scale ?? 0;
+
+		/// <summary>The layout as drawn now, or null with no code.</summary>
+		public QrLayout? Current => Fit();
+
+		/// <summary>A decoration was moved or sized (round 8): the window reads the code back.</summary>
+		public event Action? StickersChanged;
+
+		/// <summary>A decoration was right-clicked: its place in the list, and where.</summary>
+		public event Action<int, Point>? StickerMenu;
+
+		private int _moving = -1;    // the decoration being dragged
+		private PointF _grip;    // the mouse's offset from its centre
+
+		protected override void OnMouseDown(MouseEventArgs e)
+		{
+			base.OnMouseDown(e);
+			if (_code == null || Fit() is not { } layout)
+			{
+				return;
+			}
+			int at = QrArt.StickerAt(Style, layout, _code.Size, e.Location);
+			if (at < 0)
+			{
+				return;
+			}
+			if (e.Button == MouseButtons.Right)
+			{
+				StickerMenu?.Invoke(at, e.Location);
+				return;
+			}
+			if (e.Button == MouseButtons.Left)
+			{
+				var box = QrArt.StickerBox(Style.Stickers[at], layout, _code.Size);
+				_moving = at;
+				_grip = new PointF(e.X - (box.X + box.Width / 2), e.Y - (box.Y + box.Height / 2));
+				Capture = true;
+			}
+		}
+
+		protected override void OnMouseMove(MouseEventArgs e)
+		{
+			base.OnMouseMove(e);
+			if (_code == null || Fit() is not { } layout)
+			{
+				return;
+			}
+			if (_moving >= 0 && _moving < Style.Stickers.Count)
+			{
+				Style.Stickers[_moving] = QrArt.Place(Style.Stickers[_moving], layout, _code.Size,
+					new PointF(e.X - _grip.X, e.Y - _grip.Y));
+				Invalidate();
+				return;
+			}
+			Cursor = QrArt.StickerAt(Style, layout, _code.Size, e.Location) >= 0 ? Cursors.SizeAll : Cursors.Default;
+		}
+
+		protected override void OnMouseUp(MouseEventArgs e)
+		{
+			base.OnMouseUp(e);
+			if (_moving >= 0)
+			{
+				_moving = -1;
+				Capture = false;
+				StickersChanged?.Invoke();
+			}
+		}
+
+		// the wheel over a decoration sizes it, a tenth a notch
+		protected override void OnMouseWheel(MouseEventArgs e)
+		{
+			base.OnMouseWheel(e);
+			if (_code == null || Fit() is not { } layout)
+			{
+				return;
+			}
+			int at = QrArt.StickerAt(Style, layout, _code.Size, e.Location);
+			if (at >= 0)
+			{
+				var sticker = Style.Stickers[at];
+				double size = Math.Clamp(sticker.Size * (e.Delta > 0 ? 1.1 : 1 / 1.1), 0.04, 0.6);
+				var box = QrArt.StickerBox(sticker, layout, _code.Size);
+				Style.Stickers[at] = QrArt.Place(sticker with { Size = size }, layout, _code.Size,
+					new PointF(box.X + box.Width / 2, box.Y + box.Height / 2));
+				Invalidate();
+				StickersChanged?.Invoke();
+			}
+		}
 
 		/// <summary>The part of the code under a point: dot, corner, background, frame, outside, caption, or "".</summary>
 		public string PartAt(Point point) => _code != null && Fit() is { } layout ? QrArt.PartAt(_code, Style, layout, point) : "";
