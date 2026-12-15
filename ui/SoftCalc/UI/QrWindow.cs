@@ -52,6 +52,7 @@ internal sealed partial class QrWindow : Form
 	private readonly ComboBox _part = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Items = { "Line", "Line = result", "Result" } };
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
 	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
+	private readonly Button _print = new() { Text = "&Print...", AutoSize = true };
 	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
 	private readonly Button _toInput = new() { Text = "To &Input", AutoSize = true };
 	private readonly Button _addDefs = new() { Text = "&Add to definitions", AutoSize = true, Visible = false };
@@ -186,7 +187,15 @@ internal sealed partial class QrWindow : Form
 				}
 			}
 		};
-		var output = Group("Output", Row(_toInput, _copy, _save), Row(form, _act, _addDefs));
+		_print.Click += (_, _) =>
+		{
+			if (_drawn is { Length: > 0 } text && _view.Code != null)
+			{
+				using var dialog = new QrPrintDialog(text, Options(), _prefs.Style.Copy(), _logo, _view.Caption, _prefs);
+				dialog.ShowDialog(this);
+			}
+		};
+		var output = Group("Output", Row(_toInput, _copy, _save, _print), Row(form, _act, _addDefs));
 		// end BLOCK 2
 
 		//==================================================================
@@ -247,6 +256,7 @@ internal sealed partial class QrWindow : Form
 		tips.SetToolTip(wifi, "A code that joins a phone to a Wi-Fi network");
 		tips.SetToolTip(promptPay, "A code to receive money by PromptPay; the amount from the result shown");
 		tips.SetToolTip(_copy, "The code as a picture, to paste in a chat or a document");
+		tips.SetToolTip(_print, "Copies of the code on paper, each the same or each with another mask");
 		tips.SetToolTip(_bar, $"Bytes: past {LargeBytes} some scanners cannot read the code; {QrCode.MaxBytes} at most");
 		var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(4, 4, 4, 0) };
 		top.Controls.AddRange(new Control[] { input, output });
@@ -711,7 +721,7 @@ internal sealed partial class QrWindow : Form
 		_toInput.Enabled = OneLine() != null;
 		_addDefs.Visible = Definitions(text) != null;
 		ShowStyled();
-		_save.Enabled = _copy.Enabled = code != null;
+		_save.Enabled = _copy.Enabled = _print.Enabled = code != null;
 	}
 
 	// The size, and a word when the modules are too small on screen for a camera (owner 2026-12-03: a tablet

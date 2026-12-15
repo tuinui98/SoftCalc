@@ -214,7 +214,7 @@ after the main window was minimized (owner 2026-12-10: a timer rang
 while minimized; restored, T+ stood still and the list kept the done
 row). The clock tick stopped once nothing was left to count, because a
 window owned by a minimized one reads as not Visible; it now stops only
-when the Timers window is closed (MainForm.Timers.cs TimerTick). QR round 5 (Style): a Style tab beside Code with colour sets, six colours (click or drag onto the code), dot and corner shapes, a logo (Auto level H), a frame and a caption, read back with a warning; screen, Copy, PNG and SVG use it. Round 4 had garbled the window's non-ASCII text (a PowerShell rewrite); fixed on main.
+when the Timers window is closed (MainForm.Timers.cs TimerTick). QR round 5 (Style): a Style tab beside Code with colour sets, six colours (click or drag onto the code), dot and corner shapes, a logo (Auto level H), a frame and a caption, read back with a warning; screen, Copy, PNG and SVG use it. Round 4 had garbled the window's non-ASCII text (a PowerShell rewrite); fixed on main. QR round 6 (Print): Print... prints copies in a grid, each the same or each another mask, with Preview.
 
 The APK moved to Capacitor 9.2.0 (AGP 9.4.1, Gradle 9.8.2, targetSdk 37,
 minSdk 26, so Android 8 and later; owner 2026-12-12, as another project

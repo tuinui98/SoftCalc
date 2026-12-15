@@ -142,6 +142,9 @@ internal sealed class QrPrefs
 	public string Level { get; set; } = "auto";    // auto (M, else L), L, M, Q or H
 	public int[] Weights { get; set; } = (int[])Logic.QrOptions.StandardWeights.Clone();    // N1, N2, N3, N4
 	public Logic.QrStyle Style { get; set; } = new();    // round 5 (owner 2026-12-15)
+	public int PrintCopies { get; set; } = 1;    // round 6: Print...
+	public double PrintCm { get; set; } = 4;    // each picture's width
+	public bool PrintDiffer { get; set; }    // each copy another mask
 }
 
 // Tools > Cryptocurrency (design/crypto_plan.md): the tab, the services and the window; never an address typed in it
@@ -368,6 +371,8 @@ internal static class SettingsStore
 		s.Qr ??= new QrPrefs();
 		s.Qr.Style ??= new Logic.QrStyle();
 		s.Qr.Style.Check();
+		s.Qr.PrintCopies = Math.Clamp(s.Qr.PrintCopies, 1, 500);
+		s.Qr.PrintCm = double.IsFinite(s.Qr.PrintCm) ? Math.Clamp(s.Qr.PrintCm, 1.5, 25) : 4;
 		if (s.Qr.Level is not ("auto" or "L" or "M" or "Q" or "H"))
 		{
 			s.Qr.Level = "auto";

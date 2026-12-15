@@ -227,6 +227,13 @@ A QR code carries a text to a phone: its camera reads it.
   back and says so in red when it does not read, or when its colours
   are hard for a scanner. The screen, Copy image and Save as image (PNG
   or SVG) use the style, and it is kept. **Plain style** puts it back.
+- **Print...** prints copies of the code with its style: the number of
+  **Copies** and each picture's **Width** in centimetres (frame and text
+  included). **Each copy looks different** gives each copy another mask,
+  so the same text makes codes that do not look the same (the mask shown
+  first, then the others; past eight they repeat). The window says how
+  many fit on a page; **Preview...** shows the pages before **Print...**
+  picks the printer. The choices are kept.
 <!-- /desktop -->
 
 ## Clearing
