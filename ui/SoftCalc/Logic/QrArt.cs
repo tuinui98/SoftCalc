@@ -403,14 +403,17 @@ internal static class QrArt
 	}
 }
 
-/// <summary>Draws with GDI+: curves smoothed, plain boxes sharp.</summary>
+/// <summary>Draws with GDI+: curves smoothed, plain boxes sharp. Text by GDI (TextRenderer, crisp on screen), or by
+/// GDI+ when the graphics is scaled (printing), which GDI does not follow.</summary>
 internal sealed class GdiCanvas : IQrCanvas
 {
 	private readonly Graphics _g;
+	private readonly bool _scaled;
 
-	public GdiCanvas(Graphics g)
+	public GdiCanvas(Graphics g, bool scaled = false)
 	{
 		_g = g;
+		_scaled = scaled;
 		_g.PixelOffsetMode = PixelOffsetMode.Half;
 		_g.InterpolationMode = InterpolationMode.HighQualityBicubic;
 	}
@@ -437,9 +440,22 @@ internal sealed class GdiCanvas : IQrCanvas
 
 	public void Picture(Image image, RectangleF box) => _g.DrawImage(image, box);
 
-	public void Text(Color color, RectangleF box, string text, Font font) =>
+	public void Text(Color color, RectangleF box, string text, Font font)
+	{
+		if (_scaled)
+		{
+			using var brush = new SolidBrush(color);
+			using var format = new StringFormat(StringFormat.GenericTypographic)
+			{
+				Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap,
+			};
+			_g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+			_g.DrawString(text, font, brush, box, format);
+			return;
+		}
 		TextRenderer.DrawText(_g, text, font, Rectangle.Round(box), color,
 			TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+	}
 }
 
 /// <summary>Writes SVG: one path a run of fills in the same colour, so the order of the layers stays.</summary>

@@ -872,8 +872,18 @@ ends 1:1, the drag insert line is visible enough on dark.
         - The user can change the penalty weights (rule blocks), and Auto
           then picks by them.
         - Level L/M/Q/H choice in the same round.
-  - [ ] Print (owner 2026-12-08): codes printed in one go; a choice to
+  - [x] (built 2026-12-15, desktop, round 6) Print (owner 2026-12-08): codes printed in one go; a choice to
         make each code of the same text look different (other masks).
+        Built: Print... in Output; copies, width in cm, each copy another
+        mask (shown first, then by penalty), a centred grid with 5 mm
+        gaps, Preview, the style used (Logic/QrPrint.cs, QrPrintDialog.cs).
+        Owner 2026-12-15: the size is the code's own square (a ruler read
+        3 cm for "4 cm", the frame counted), the whole picture in a note;
+        margins, gap, portrait/landscape, centred or top left; cut
+        guides: dashed lines through the gaps or crop marks.
+  - [ ] 1D barcodes, make and read (owner 2026-12-15): EAN-13/UPC,
+        Code 128, Code 39 and the like; ZXing.Net does both (its
+        writers and MultiFormatReader).
   - [x] (built 2026-12-15, desktop, round 5) Style, for print (owner 2026-12-08; was "not recommended", the
         owner wants it): rounded blocks (corners cut), circle dots, a
         logo on top (level H), a text and a decorated frame around the
@@ -891,6 +901,23 @@ ends 1:1, the drag insert line is visible enough on dark.
   - Not doing: a PNG/GIF picture in a QR code (no standard way a
     scanner shows one; a data: URI fits only a tiny picture). Reading a
     QR code (picture, camera, clipboard) is a later step, maybe.
+
+## Tests
+- [ ] Find why engine session tests fail now and then (owner 2026-12-15):
+      CardsTests.SeedGivesTheSameCardsAgain, RandomSeedTests
+      (SeedFollowsThePrecision, SeededTabsRepeatTheirDraws),
+      EngineSessionTests.ImportReportsSkippedLinesAndRaisesChanged; four
+      times by 2026-12-15, each in the first full run right after the dev
+      build was closed (20-42 s, a timeout), passed alone and in the next
+      run. 2026-12-15 evening: two full runs in a row failed (other
+      tests: EvalReturnsDisplayAndResult, DeleteResultRenumbers...,
+      SeedGivesWhatTypingInInputGives) with "Engine did not answer
+      'settings' within 10 s"; the third passed but took 1 m 40 s (about
+      20 s is usual); no stray engine left, CPU 4% after. So the dev
+      engine (engine/.venv python) sometimes starts slower than 10 s.
+      Suspects: Python start under an antivirus scan, many engines
+      started at once by parallel test classes, the engine's own imports
+      (mpmath) on a cold cache.
 
 ## Chrome extension (owner 2026-11-26, no hurry)
 - [ ] SoftCalc's engine in a simple Chrome extension: Input and a short
