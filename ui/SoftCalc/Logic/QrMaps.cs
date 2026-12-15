@@ -77,7 +77,14 @@ internal static class QrMaps
 	}
 
 	/// <summary>A site's page: at the place when the text holds one, else its own page, to find one.</summary>
-	public static string Open(MapSite site, string text) => Find(text) is { } place ? site.Link(place.Lat, place.Lon) : site.Home;
+	public static string Open(MapSite site, string text) => Locate(text) is { } place ? site.Link(place.Lat, place.Lon) : site.Home;
+
+	// short links looked up, until SoftCalc closes: the link as typed and its place
+	private static readonly Dictionary<string, (string Lat, string Lon)> Looked = new();
+
+	/// <summary>The place in a text or a map link, or a short link's once looked up; null when none.</summary>
+	public static (string Lat, string Lon)? Locate(string text) =>
+		Find(text) ?? (Looked.TryGetValue(text.Trim(), out var place) ? place : null);
 
 	/// <summary>Whether the text is a short map link, which holds no coordinates.</summary>
 	public static bool IsShortLink(string text) =>
@@ -85,8 +92,19 @@ internal static class QrMaps
 		&& (uri.Host.Equals("maps.app.goo.gl", StringComparison.OrdinalIgnoreCase)
 			|| uri.Host.Equals("goo.gl", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.StartsWith("/maps", StringComparison.OrdinalIgnoreCase));
 
-	/// <summary>Follows a short link's redirects (5 at most, nothing else read) to the first that holds coordinates.</summary>
+	/// <summary>Follows a short link's redirects (5 at most, nothing else read) to the first that holds coordinates;
+	/// the place is kept for Locate.</summary>
 	public static async Task<(string Lat, string Lon)?> Resolve(string link)
+	{
+		if (await Follow(link) is { } place)
+		{
+			Looked[link.Trim()] = place;
+			return place;
+		}
+		return null;
+	}
+
+	private static async Task<(string Lat, string Lon)?> Follow(string link)
 	{
 		using var handler = new HttpClientHandler { AllowAutoRedirect = false };
 		using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };

@@ -297,7 +297,7 @@ internal static class QrPayload
 	public static string Place(string where)
 	{
 		where = where.Trim();
-		if (QrMaps.Find(where) is { } found)
+		if (QrMaps.Locate(where) is { } found)
 		{
 			return $"geo:{found.Lat},{found.Lon}";
 		}

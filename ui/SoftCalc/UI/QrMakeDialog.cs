@@ -25,12 +25,12 @@ internal enum FieldKind
 /// <summary>A field of a form: its label, kind and tip.</summary>
 internal sealed record QrField(string Label, FieldKind Kind = FieldKind.Text, string Tip = "", string[]? Choices = null);
 
-/// <summary>A button beside the first field: it turns that field's text into another, or throws QrFieldException.</summary>
+/// <summary>A button beside the first field: it gives what it found, for under the fields, or throws QrFieldException.</summary>
 internal sealed record QrExtra(string Label, string Tip, Func<string, Task<string>> Run);
 
 /// <summary>A kind of code: its menu text, the form's title and fields, and how the fields' values make the text.</summary>
 internal sealed record QrMaker(string Menu, string Title, QrField[] Fields, Func<object[], string> Make,
-	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null, bool Maps = false);
+	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null, bool Maps = false, Func<string, string?>? Status = null);
 
 internal static class QrMakeDialog
 {
@@ -87,17 +87,20 @@ internal static class QrMakeDialog
 			},
 			v => QrPayload.Place((string)v[0]),
 			new QrExtra("Look &up", "A short link (maps.app.goo.gl, shared from the phone app) holds no place:"
-				+ " this asks Google where it goes", async text =>
+				+ " this asks Google where it goes; other links and numbers are read here", async text =>
 				{
-					if (!QrMaps.IsShortLink(text))
+					var found = QrMaps.Locate(text);
+					if (found == null && QrMaps.IsShortLink(text))
 					{
-						throw new QrFieldException(0, "Look up is for a short link, maps.app.goo.gl/...");
+						found = await QrMaps.Resolve(text);
 					}
-					var found = await QrMaps.Resolve(text);
-					return found is { } place ? $"{place.Lat}, {place.Lon}"
-						: throw new QrFieldException(0, "No place found: open the link, then copy the browser's address");
+					return found is { } place ? $"Found: {place.Lat}, {place.Lon}"
+						: QrMaps.IsShortLink(text) ? throw new QrFieldException(0, "No place found: open the link, then copy the browser's address")
+						: throw new QrFieldException(0, "No place in it: a latitude and longitude, or a map link");
 				}),
-			text => QrMaps.Find(text) != null || QrMaps.IsShortLink(text), Maps: true),
+			text => QrMaps.Find(text) != null || QrMaps.IsShortLink(text), Maps: true,
+			Status: text => QrMaps.Locate(text) is { } place ? $"Found: {place.Lat}, {place.Lon}"
+				: QrMaps.IsShortLink(text) ? "A short link: press Look up" : null),
 	};
 
 	// the Choice picked last in each form, until SoftCalc closes
@@ -173,6 +176,18 @@ internal static class QrMakeDialog
 		}
 		var error = new Label { AutoSize = true, ForeColor = Theme.Error, MaximumSize = new Size(320, 0) };
 		grid.Controls.Add(error, 1, inputs.Length);
+		// under the fields: what is wrong in red, what was found in green (owner 2026-12-15)
+		void Say(string text, bool bad)
+		{
+			error.ForeColor = bad ? Theme.Error : Theme.Good;
+			error.Text = text;
+		}
+		if (maker.Status is { } status)
+		{
+			void Show() => Say(status(inputs[0].Text.Trim()) ?? "", false);
+			inputs[0].TextChanged += (_, _) => Show();
+			Show();
+		}
 		if (maker.Extra is { } extra)
 		{
 			// a button beside the first field
@@ -204,19 +219,18 @@ internal static class QrMakeDialog
 			button.Click += async (_, _) =>
 			{
 				button.Enabled = false;
-				error.Text = "Looking up...";
+				Say("Looking up...", false);
 				try
 				{
-					first.Text = await extra.Run(first.Text.Trim());
-					error.Text = "Found: " + first.Text;
+					Say(await extra.Run(first.Text.Trim()), false);
 				}
 				catch (QrFieldException wrong)
 				{
-					error.Text = wrong.Message;
+					Say(wrong.Message, true);
 				}
 				catch (Exception failed) when (failed is HttpRequestException or TaskCanceledException or UriFormatException)
 				{
-					error.Text = "Could not look it up: " + failed.Message;
+					Say("Could not look it up: " + failed.Message, true);
 				}
 				finally
 				{
@@ -262,7 +276,7 @@ internal static class QrMakeDialog
 			}
 			catch (QrFieldException wrong)
 			{
-				error.Text = wrong.Message;
+				Say(wrong.Message, true);
 				inputs[Math.Clamp(wrong.Field, 0, inputs.Length - 1)].Focus();
 			}
 		};

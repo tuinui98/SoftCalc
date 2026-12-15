@@ -210,8 +210,9 @@ A QR code carries a text to a phone: its camera reads it.
   OpenStreetMap, Bing Maps, Apple Maps or Longdo Map; a map link on
   the clipboard is put in by itself. A short link shared from the
   Google Maps app (`maps.app.goo.gl/...`) holds no place: **Look up**
-  asks Google where it goes (only when pressed) and puts the latitude
-  and longitude in. **Map ▾** beside it opens a map in the browser, at
+  asks Google where it goes (only when pressed). Under the box, in
+  green, **Found:** gives the latitude and longitude as soon as they
+  are found, for any map link; red says what is wrong. **Map ▾** beside it opens a map in the browser, at
   the place typed or blank, to find a place and copy its link.
 - A place code gets **Open map ▾**: it opens the place in Google Maps,
   OpenStreetMap, Bing Maps, Apple Maps or Longdo Map in the browser,
