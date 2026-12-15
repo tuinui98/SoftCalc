@@ -837,7 +837,7 @@ ends 1:1, the drag insert line is visible enough on dark.
         Bing, Apple, Longdo) and the clipboard's; Look up follows a
         maps.app.goo.gl link's redirects; Open map ▾ with the sites kept
         (settings qr.MapSites).
-  - [ ] Cut the SMS and event forms the owner's phones do not act on.
+  - [x] (decided 2026-12-15) Keep every SMS and event form; none cut.
         2026-12-15: Android sms:?body= opens SMS (now first); Google
         Calendar link adds the event (now first); SMSTO and VEVENT only
         copy; iPhone sms:&body= garbles the number on Android (needs
