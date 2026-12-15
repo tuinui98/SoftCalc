@@ -23,7 +23,7 @@ public class QrPayloadTests
 	{
 		Assert.Equal("tel:+66812345678", QrPayload.Phone("+66 81-234 5678"));
 		Assert.Equal("tel:0812345678", QrPayload.Phone("(081) 234.5678"));
-		Assert.Equal("SMSTO:1234:Hi there", QrPayload.Sms("1234", "Hi there"));
+		Assert.Equal("SMSTO:1234:Hi there", QrPayload.Sms("1234", "Hi there", SmsForm.Smsto));
 		var wrong = Assert.Throws<QrFieldException>(() => QrPayload.Phone("12a4"));
 		Assert.Equal(0, wrong.Field);
 		Assert.Throws<QrFieldException>(() => QrPayload.Sms("", "x"));
@@ -53,9 +53,9 @@ public class QrPayloadTests
 	{
 		var start = new DateTime(2026, 12, 31, 19, 30, 0);
 		Assert.Equal("BEGIN:VEVENT\nSUMMARY:Party\\, home\nDTSTART:20261231T193000\nDTEND:20261231T233000\nLOCATION:Bangkok\nEND:VEVENT",
-			QrPayload.Event("Party, home", start, start.AddHours(4), false, "Bangkok", ""));
+			QrPayload.Event("Party, home", start, start.AddHours(4), false, "Bangkok", "", EventForm.Vevent));
 		Assert.Equal("BEGIN:VEVENT\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20261231\nDTEND;VALUE=DATE:20270103\nEND:VEVENT",
-			QrPayload.Event("Trip", start, start.AddDays(2), true, "", ""));
+			QrPayload.Event("Trip", start, start.AddDays(2), true, "", "", EventForm.Vevent));
 		Assert.Equal(2, Assert.Throws<QrFieldException>(() => QrPayload.Event("x", start, start.AddMinutes(-1), false, "", "")).Field);
 		Assert.Equal(0, Assert.Throws<QrFieldException>(() => QrPayload.Event(" ", start, start, false, "", "")).Field);
 	}
@@ -109,6 +109,7 @@ public class QrPayloadTests
 	[InlineData("https://www.bing.com/maps?cp=13.75~100.49&lvl=17", "geo:13.75,100.49")]
 	[InlineData("https://maps.apple.com/?ll=13.75,100.49&q=Pin", "geo:13.75,100.49")]
 	[InlineData("https://map.longdo.com/?lat=13.75&long=100.49&zoom=17", "geo:13.75,100.49")]
+	[InlineData("https://www.google.com/maps/search/13.765456,+100.538201?entry=tts&g_ep=Eg", "geo:13.765456,100.538201")]
 	public void APlace(string typed, string expected) => Assert.Equal(expected, QrPayload.Place(typed));
 
 	[Fact]
@@ -141,9 +142,10 @@ public class QrPayloadTests
 			(QrPayload.Url("example.com"), QrKind.Link, ""),
 			(QrPayload.Phone("+66 81 234 5678"), QrKind.Phone, "+66812345678"),
 			(QrPayload.Sms("1234", "hi"), QrKind.Sms, "SMS 1234"),
+			(QrPayload.Sms("1234", "hi", SmsForm.Smsto), QrKind.Sms, "SMS 1234"),
 			(QrPayload.Email("a@b.co", "s", "b"), QrKind.Email, "a@b.co"),
 			(QrPayload.Contact("สมชาย", "Doe", "", "", "", "", "", ""), QrKind.Contact, "สมชาย Doe"),
-			(QrPayload.Event("Party", start, start.AddHours(1), false, "", ""), QrKind.Event, "Party"),
+			(QrPayload.Event("Party", start, start.AddHours(1), false, "", "", EventForm.Vevent), QrKind.Event, "Party"),
 			(QrPayload.Place("13.75, 100.5"), QrKind.Place, "13.75, 100.5"),
 		};
 		foreach (var (text, kind, brief) in cases)

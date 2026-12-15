@@ -28,17 +28,17 @@ internal enum WifiSecurity
 /// <summary>How a text message is written (owner 2026-12-15: scanners differ; picked in its form).</summary>
 internal enum SmsForm
 {
-	Smsto,      // SMSTO:number:message, ZXing's and most scanners'
-	Android,    // sms:number?body=message (RFC 5724)
+	Android,    // sms:number?body=message (RFC 5724); owner's Android phones open SMS with it (2026-12-15)
 	Iphone,     // sms:number&body=message
+	Smsto,      // SMSTO:number:message, ZXing's; owner's phones only copied it
 }
 
 /// <summary>How an event is written (owner 2026-12-15: scanners differ; picked in its form).</summary>
 internal enum EventForm
 {
-	Vevent,       // BEGIN:VEVENT alone, local time, as ZXing writes it
+	Google,       // a Google Calendar link that opens its new-event page; owner's phones add it (2026-12-15)
+	Vevent,       // BEGIN:VEVENT alone, local time, as ZXing writes it; owner's phones only copied it
 	Icalendar,    // a whole VCALENDAR (RFC 5545): CRLF, UID, DTSTAMP, UTC times
-	Google,       // a Google Calendar link that opens its new-event page
 	Outlook,      // an Outlook.com link that opens its new-event page
 }
 
@@ -99,7 +99,7 @@ internal static class QrPayload
 	public static string Phone(string number) => "tel:" + Number(number, 0);
 
 	/// <summary>A text message ready to send, in the form picked.</summary>
-	public static string Sms(string number, string message, SmsForm form = SmsForm.Smsto)
+	public static string Sms(string number, string message, SmsForm form = SmsForm.Android)
 	{
 		string to = Number(number, 0);
 		return form switch
@@ -187,7 +187,7 @@ internal static class QrPayload
 	/// <summary>An event: title, start and end in local time, or whole days when allDay, place and notes, in the
 	/// form picked; stamp and uid for a VCALENDAR (now and a new one when not given).</summary>
 	public static string Event(string title, DateTime start, DateTime end, bool allDay, string place, string notes,
-		EventForm form = EventForm.Vevent, DateTime? stamp = null, string? uid = null)
+		EventForm form = EventForm.Google, DateTime? stamp = null, string? uid = null)
 	{
 		title = title.Trim();
 		if (title.Length == 0)

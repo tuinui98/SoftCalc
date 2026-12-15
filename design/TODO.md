@@ -838,6 +838,10 @@ ends 1:1, the drag insert line is visible enough on dark.
         maps.app.goo.gl link's redirects; Open map ▾ with the sites kept
         (settings qr.MapSites).
   - [ ] Cut the SMS and event forms the owner's phones do not act on.
+        2026-12-15: Android sms:?body= opens SMS (now first); Google
+        Calendar link adds the event (now first); SMSTO and VEVENT only
+        copy; iPhone sms:&body= garbles the number on Android (needs
+        an iPhone); Outlook not tried (not signed in).
   - [ ] Web and APK: Place from a Google Maps share (share target) and
         a Here button (the phone's location); owner OK 2026-12-15.
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:

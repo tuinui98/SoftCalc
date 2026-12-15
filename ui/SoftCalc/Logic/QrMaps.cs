@@ -15,24 +15,30 @@ using System.Text.RegularExpressions;
 
 namespace SoftCalc.Logic;
 
-/// <summary>A map site: its key in settings, its name and its link for a latitude and longitude.</summary>
-internal sealed record MapSite(string Key, string Name, Func<string, string, string> Link);
+/// <summary>A map site: its key in settings, its name, its link for a latitude and longitude, and its page
+/// with no place (to find one).</summary>
+internal sealed record MapSite(string Key, string Name, Func<string, string, string> Link, string Home);
 
 internal static class QrMaps
 {
 	public static readonly MapSite[] Sites =
 	{
-		new("google", "&Google Maps", (lat, lon) => $"https://www.google.com/maps/search/?api=1&query={lat},{lon}"),
-		new("osm", "&OpenStreetMap", (lat, lon) => $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}"),
-		new("bing", "&Bing Maps", (lat, lon) => $"https://www.bing.com/maps?cp={lat}~{lon}&lvl=17&sp=point.{lat}_{lon}"),
-		new("apple", "&Apple Maps", (lat, lon) => $"https://maps.apple.com/?ll={lat},{lon}&q={lat},{lon}"),
-		new("longdo", "&Longdo Map", (lat, lon) => $"https://map.longdo.com/?lat={lat}&long={lon}&zoom=17"),
+		new("google", "&Google Maps", (lat, lon) => $"https://www.google.com/maps/search/?api=1&query={lat},{lon}",
+			"https://www.google.com/maps"),
+		new("osm", "&OpenStreetMap", (lat, lon) => $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}",
+			"https://www.openstreetmap.org/"),
+		new("bing", "&Bing Maps", (lat, lon) => $"https://www.bing.com/maps?cp={lat}~{lon}&lvl=17&sp=point.{lat}_{lon}",
+			"https://www.bing.com/maps"),
+		new("apple", "&Apple Maps", (lat, lon) => $"https://maps.apple.com/?ll={lat},{lon}&q={lat},{lon}",
+			"https://maps.apple.com/"),
+		new("longdo", "&Longdo Map", (lat, lon) => $"https://map.longdo.com/?lat={lat}&long={lon}&zoom=17",
+			"https://map.longdo.com/"),
 	};
 
 	public static string[] Keys => Sites.Select(site => site.Key).ToArray();
 
 	private const string Number = @"(-?\d{1,3}(?:\.\d+)?)";
-	private const string Comma = @"\s*(?:,|%2C|%2c)\s*";
+	private const string Comma = @"[\s+]*(?:,|%2C|%2c)[\s+]*";    // Google writes "13.76,+100.53"
 
 	// most exact first: a Google place's own point before the view's centre
 	private static readonly Regex[] Patterns =
@@ -40,6 +46,7 @@ internal static class QrMaps
 		new($@"^\s*(?:geo:)?{Number}{Comma}{Number}(?:[,;?].*)?\s*$|^\s*{Number}\s+{Number}\s*$"),
 		new($@"!3d{Number}!4d{Number}"),
 		new($@"[?&](?:q|query|ll|sll|destination|center)={Number}{Comma}{Number}"),
+		new($@"/maps/(?:search|place|dir)/{Number}{Comma}{Number}"),    // where a shared short link goes
 		new($@"@{Number},{Number}"),
 		new($@"[?&]mlat={Number}&mlon={Number}"),
 		new($@"#map=\d+(?:\.\d+)?/{Number}/{Number}"),
@@ -68,6 +75,9 @@ internal static class QrMaps
 		}
 		return null;
 	}
+
+	/// <summary>A site's page: at the place when the text holds one, else its own page, to find one.</summary>
+	public static string Open(MapSite site, string text) => Find(text) is { } place ? site.Link(place.Lat, place.Lon) : site.Home;
 
 	/// <summary>Whether the text is a short map link, which holds no coordinates.</summary>
 	public static bool IsShortLink(string text) =>

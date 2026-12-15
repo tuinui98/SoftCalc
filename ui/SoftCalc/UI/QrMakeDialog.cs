@@ -30,7 +30,7 @@ internal sealed record QrExtra(string Label, string Tip, Func<string, Task<strin
 
 /// <summary>A kind of code: its menu text, the form's title and fields, and how the fields' values make the text.</summary>
 internal sealed record QrMaker(string Menu, string Title, QrField[] Fields, Func<object[], string> Make,
-	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null);
+	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null, bool Maps = false);
 
 internal static class QrMakeDialog
 {
@@ -49,7 +49,7 @@ internal static class QrMakeDialog
 			{
 				new QrField("&Number:"), new QrField("&Message:", FieldKind.Lines),
 				new QrField("&Form:", FieldKind.Choice, "Scanners differ: try each with your phones",
-					new[] { "SMSTO:number:message (most scanners)", "sms:number?body= (Android)", "sms:number&body= (iPhone)" }),
+					new[] { "sms:number?body= (Android)", "sms:number&body= (iPhone)", "SMSTO:number:message (older scanners)" }),
 			},
 			v => QrPayload.Sms((string)v[0], (string)v[1], (SmsForm)(int)v[2])),
 		new("&E-mail...", "E-mail QR Code",
@@ -73,8 +73,8 @@ internal static class QrMakeDialog
 				new QrField("&Form:", FieldKind.Choice, "Scanners differ: try each with your phones",
 					new[]
 					{
-						"VEVENT (as ZXing writes it)", "iCalendar, whole (RFC 5545)",
-						"Google Calendar link", "Outlook.com link",
+						"Google Calendar link", "VEVENT (as ZXing writes it)", "iCalendar, whole (RFC 5545)",
+						"Outlook.com link",
 					}),
 			},
 			v => QrPayload.Event((string)v[0], (DateTime)v[1], (DateTime)v[2], (bool)v[3], (string)v[4], (string)v[5],
@@ -97,7 +97,7 @@ internal static class QrMakeDialog
 					return found is { } place ? $"{place.Lat}, {place.Lon}"
 						: throw new QrFieldException(0, "No place found: open the link, then copy the browser's address");
 				}),
-			text => QrMaps.Find(text) != null || QrMaps.IsShortLink(text)),
+			text => QrMaps.Find(text) != null || QrMaps.IsShortLink(text), Maps: true),
 	};
 
 	// the Choice picked last in each form, until SoftCalc closes
@@ -182,6 +182,24 @@ internal static class QrMakeDialog
 			grid.Controls.Remove(first);
 			var pair = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
 			pair.Controls.AddRange(new Control[] { first, button });
+			if (maker.Maps)
+			{
+				// owner 2026-12-15: open a map to find the place, copy its link, paste it here
+				var maps = new Button { Text = "&Map ▾", AutoSize = true };
+				tips.SetToolTip(maps, "Open a map in the browser (at the place typed, if any) to find the place;"
+					+ " copy its link or its latitude and longitude, then paste it here");
+				var menu = new ContextMenuStrip();
+				foreach (var site in QrMaps.Sites)
+				{
+					menu.Items.Add(site.Name, null, (_, _) =>
+						System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(QrMaps.Open(site, first.Text))
+						{
+							UseShellExecute = true,
+						}));
+				}
+				maps.Click += (_, _) => menu.Show(maps, new Point(0, maps.Height));
+				pair.Controls.Add(maps);
+			}
 			grid.Controls.Add(pair, 1, 0);
 			button.Click += async (_, _) =>
 			{
@@ -190,7 +208,7 @@ internal static class QrMakeDialog
 				try
 				{
 					first.Text = await extra.Run(first.Text.Trim());
-					error.Text = "";
+					error.Text = "Found: " + first.Text;
 				}
 				catch (QrFieldException wrong)
 				{
