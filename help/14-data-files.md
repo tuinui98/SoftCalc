@@ -155,7 +155,7 @@ A QR code carries a text to a phone: its camera reads it.
   | Excel / Sheets, LAMBDA | `=LAMBDA(x, x^2 + SIN(x))(A1)`: works in a cell; drop `(A1)` to name it (Name Manager, Sheets' Named functions) |
   | GeoGebra | `f(x) = x^2 + sin(x)`, pasted in the Input bar (several lines go in one `Execute({...})`) |
   | Desmos | `f\left(x\right) = x^{2} + \sin\left(x\right)`, pasted in an expression |
-  | Google link | `google.com/search?q=f(x)=x^2+sin(x)`: Google draws the graph |
+  | Google link | `google.com/search?q=f(x)=x^2+sin(x rad)`: Google answers about it |
   | Unicode text | `f(x) = x² + sin(x)`, for a chat or a note |
   | Word | `f(x) = x^2 + sin(x)` typed or pasted in an equation (Alt+=): Word builds it |
   | JavaScript | `const f = (x) => x ** 2 + Math.sin(x);` |
@@ -170,6 +170,13 @@ A QR code carries a text to a phone: its camera reads it.
   paste the text. JavaScript has no lists, matrices, gamma (`!`) or
   complex numbers; its `%` is made a mod as SoftCalc's. LaTeX of
   several lines (the definitions it uses first) is an `aligned` block.
+  Desmos shows a complex number once Complex mode is on (the wrench,
+  Complex). Google's calculator keeps its own Rad/Deg button, so the
+  link writes the unit in each sin, cos and tan (`sin(2 rad)`,
+  `sin(30 degrees)`) and refuses arcsin and the like (use the
+  Wolfram|Alpha link); `gamma(x)` goes as `(x - 1)!`. Octave's `round`
+  takes one value, so `round(x, 2)` is written `round(x.*10.^2)./10.^2`
+  (JavaScript the same way), and an equation is drawn with `ezplot`.
 - Right-click **Copy as** and **QR code as** in Input, Variables and
   the Graph window's list write the same forms, to paste or as a code;
   **Convert to ▾** in the QR Code window rewrites its text.
