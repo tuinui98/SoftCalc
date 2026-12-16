@@ -1,7 +1,12 @@
-// QrReader.cs - QR codes read from a picture, and what kind of text each holds (owner 2026-12-08, round 2)
+// QrReader.cs - QR codes and barcodes read from a picture, and what kind of text each holds (owner 2026-12-08, round 2)
 //
 // ZXing.Net (Apache-2.0) finds every QR code in a picture (a screen clip on
-// the clipboard, or a picture file), light-on-dark ones too. Kind tells a
+// the clipboard, or a picture file), light-on-dark ones too. Since
+// 2026-12-16 (owner, barcodes round A) the other kinds too: EAN-13, EAN-8,
+// UPC-A, UPC-E, Code 128, Code 39, Code 93, ITF, Codabar, GS1 DataBar,
+// Data Matrix, PDF417, Aztec, MaxiCode. Not MSI or Plessey: ZXing finds
+// them in pictures that hold none. A product number says the GS1 office
+// that gave it out (Gs1Prefix.cs), not where the goods were made. Kind tells a
 // link, a Wi-Fi network, an e-mail, a phone number, a contact, an event,
 // a place and a payment code (EMVCo, such as PromptPay) from plain text,
 // with ZXing's parsers; nothing is opened or joined by reading.
@@ -29,55 +34,249 @@ internal enum QrKind
 	Payment,
 }
 
-/// <summary>A code's text and what it holds; Wifi's name and password when it is a network.</summary>
-internal sealed record QrFound(string Text, QrKind Kind, string Label, string? Network = null, string? Password = null);
+/// <summary>A code's text and what it holds; Wifi's name and password when it is a network; Format the
+/// barcode's kind ("EAN-13") or null for a QR code.</summary>
+internal sealed record QrFound(string Text, QrKind Kind, string Label, string? Network = null, string? Password = null,
+	string? Format = null);
 
 internal static class QrReader
 {
-	/// <summary>The texts of the QR codes in a picture, top to bottom, left to right; none when there is no code.</summary>
+	/// <summary>The barcode kinds read besides QR.</summary>
+	public static readonly BarcodeFormat[] Others =
+	[
+		BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
+		BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.CODE_93, BarcodeFormat.ITF, BarcodeFormat.CODABAR,
+		BarcodeFormat.RSS_14, BarcodeFormat.RSS_EXPANDED,
+		BarcodeFormat.DATA_MATRIX, BarcodeFormat.PDF_417, BarcodeFormat.AZTEC, BarcodeFormat.MAXICODE,
+	];
+
+	private static readonly BarcodeFormat[][] Families =
+	[
+		Others.Where(f => f is not (BarcodeFormat.DATA_MATRIX or BarcodeFormat.PDF_417 or BarcodeFormat.AZTEC
+			or BarcodeFormat.MAXICODE)).ToArray(),    // the 1D kinds
+		[BarcodeFormat.DATA_MATRIX], [BarcodeFormat.PDF_417], [BarcodeFormat.AZTEC], [BarcodeFormat.MAXICODE],
+	];
+
+	/// <summary>The texts of the QR codes and barcodes in a picture, top to bottom, left to right; none when there
+	/// is no code.</summary>
 	public static List<QrFound> Read(Bitmap picture)
 	{
-		var source = Luminance(picture);
-		var hints = new Dictionary<DecodeHintType, object>
-		{
-			[DecodeHintType.TRY_HARDER] = true,
-			[DecodeHintType.POSSIBLE_FORMATS] = new List<BarcodeFormat> { BarcodeFormat.QR_CODE },
-			[DecodeHintType.CHARACTER_SET] = "UTF-8",
-		};
-		var found = Decode(source, hints);
+		var (gray, width, height) = Gray(picture);
+		var found = Rounds(gray, width, height);
 		if (found.Count == 0)
 		{
-			found = Decode(source.invert(), hints);    // light on dark
+			for (int i = 0; i < gray.Length; i++)
+			{
+				gray[i] = (byte)(255 - gray[i]);    // light on dark
+			}
+			found = Rounds(gray, width, height);
+		}
+		// a small picture (a screen region) read again at twice the size: a shrunk Data Matrix reads then
+		if ((long)picture.Width * picture.Height <= 1_000_000)
+		{
+			using var twice = new Bitmap(picture.Width * 2, picture.Height * 2);
+			using (var g = Graphics.FromImage(twice))
+			{
+				g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+				g.DrawImage(picture, 0, 0, twice.Width, twice.Height);
+			}
+			var (big, bigWidth, bigHeight) = Gray(twice);
+			foreach (var result in Rounds(big, bigWidth, bigHeight))
+			{
+				if (!found.Any(f => f.Text == result.Text && f.BarcodeFormat == result.BarcodeFormat))
+				{
+					var points = result.ResultPoints ?? [];
+					for (int i = 0; i < points.Length; i++)
+					{
+						points[i] = new ResultPoint(points[i].X / 2, points[i].Y / 2);
+					}
+					found.Add(result);
+				}
+			}
 		}
 		return found
-			.OrderBy(r => r.ResultPoints.Length > 0 ? r.ResultPoints.Min(p => p.Y) : 0)
-			.ThenBy(r => r.ResultPoints.Length > 0 ? r.ResultPoints.Min(p => p.X) : 0)
-			.Select(r => Kind(r.Text))
-			.GroupBy(f => f.Text).Select(g => g.First())    // one code seen twice
+			.OrderBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.Y) : 0)
+			.ThenBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.X) : 0)
+			.Select(r => Kind(r.Text, r.BarcodeFormat))
+			.GroupBy(f => (f.Text, f.Format)).Select(g => g.First())    // one code seen twice
 			.ToList();
 	}
 
-	private static List<Result> Decode(LuminanceSource source, IDictionary<DecodeHintType, object> hints)
+	private static Dictionary<DecodeHintType, object> Hints(IList<BarcodeFormat> formats) => new()
 	{
-		var bitmap = new BinaryBitmap(new HybridBinarizer(source));
-		try
+		[DecodeHintType.TRY_HARDER] = true,
+		[DecodeHintType.POSSIBLE_FORMATS] = formats,
+		[DecodeHintType.CHARACTER_SET] = "UTF-8",
+	};
+
+	// Codes found are blanked and the picture read again, until nothing new: the Data Matrix and Aztec
+	// finders start from the middle of the picture, and another code there hides theirs
+	private static List<Result> Rounds(byte[] gray, int width, int height)
+	{
+		var found = new List<Result>();
+		for (int round = 0; round < 4; round++)
 		{
-			var several = new ZXing.Multi.QrCode.QRCodeMultiReader().decodeMultiple(bitmap, hints);
-			if (several is { Length: > 0 })
+			var fresh = Decode(new RGBLuminanceSource(gray, width, height, RGBLuminanceSource.BitmapFormat.Gray8))
+				.Where(r => !found.Any(f => f.Text == r.Text && f.BarcodeFormat == r.BarcodeFormat))
+				.ToList();
+			if (fresh.Count == 0)
 			{
-				return several.ToList();
+				break;
 			}
-			var one = new ZXing.QrCode.QRCodeReader().decode(bitmap, hints);
-			return one == null ? [] : [one];
+			found.AddRange(fresh);
+			foreach (var result in fresh)
+			{
+				Blank(gray, width, height, result);
+			}
 		}
-		catch (ReaderException)
+		return found;
+	}
+
+	// White over a code found: its points' box, grown (a 1D code's two points are on one line across its bars)
+	private static void Blank(byte[] gray, int width, int height, Result result)
+	{
+		if (result.ResultPoints is not { Length: > 0 } points)
 		{
-			return [];
+			return;
+		}
+		float left = points.Min(p => p.X), right = points.Max(p => p.X);
+		float top = points.Min(p => p.Y), bottom = points.Max(p => p.Y);
+		float across = Math.Max(right - left, bottom - top);
+		float grow = across * 0.25f + 8;
+		float tall = points.Length <= 2 ? across / 3 + grow : grow;
+		int x0 = Math.Max(0, (int)(left - grow)), x1 = Math.Min(width - 1, (int)(right + grow));
+		int y0 = Math.Max(0, (int)(top - tall)), y1 = Math.Min(height - 1, (int)(bottom + tall));
+		for (int y = y0; y <= y1; y++)
+		{
+			Array.Fill(gray, (byte)255, y * width + x0, x1 - x0 + 1);
 		}
 	}
 
+	// QR codes with ZXing's QR reader (it finds several best), then the other kinds
+	private static List<Result> Decode(LuminanceSource source)
+	{
+		var bitmap = new BinaryBitmap(new HybridBinarizer(source));
+		var found = new List<Result>();
+		var qrHints = Hints([BarcodeFormat.QR_CODE]);
+		try
+		{
+			var several = new ZXing.Multi.QrCode.QRCodeMultiReader().decodeMultiple(bitmap, qrHints);
+			if (several is { Length: > 0 })
+			{
+				found.AddRange(several);
+			}
+			else if (new ZXing.QrCode.QRCodeReader().decode(bitmap, qrHints) is { } one)
+			{
+				found.Add(one);
+			}
+		}
+		catch (ReaderException)
+		{
+		}
+		// a pass a family: one reader for all stops at the first kind it finds in a part of the picture
+		foreach (var family in Families)
+		{
+			try
+			{
+				var others = new ZXing.Multi.GenericMultipleBarcodeReader(new MultiFormatReader())
+					.decodeMultiple(bitmap, Hints(family));
+				if (others is { Length: > 0 })
+				{
+					found.AddRange(others.Where(r => r.BarcodeFormat != BarcodeFormat.QR_CODE));
+				}
+				else if (family[0] is BarcodeFormat.DATA_MATRIX or BarcodeFormat.AZTEC)
+				{
+					found.AddRange(Tiles(source, family));
+				}
+			}
+			catch (ReaderException)
+			{
+			}
+		}
+		return found;
+	}
+
+	// The Data Matrix and Aztec finders look out from the middle of the picture: a code off to one side is
+	// read in one of nine half-size tiles, its points moved back to the whole picture
+	private static List<Result> Tiles(LuminanceSource source, BarcodeFormat[] family)
+	{
+		var found = new List<Result>();
+		int width = source.Width / 2, height = source.Height / 2;
+		if (width < 40 || height < 40)
+		{
+			return found;
+		}
+		var reader = new MultiFormatReader();
+		for (int row = 0; row < 3; row++)
+		{
+			for (int column = 0; column < 3; column++)
+			{
+				int left = column * width / 2, top = row * height / 2;
+				try
+				{
+					var tile = new BinaryBitmap(new HybridBinarizer(source.crop(left, top, width, height)));
+					if (reader.decode(tile, Hints(family)) is not { } result
+						|| found.Any(f => f.Text == result.Text))
+					{
+						continue;
+					}
+					var points = result.ResultPoints ?? [];
+					for (int i = 0; i < points.Length; i++)
+					{
+						points[i] = new ResultPoint(points[i].X + left, points[i].Y + top);
+					}
+					found.Add(result);
+				}
+				catch (ReaderException)
+				{
+				}
+			}
+		}
+		return found;
+	}
+
+	/// <summary>A barcode kind's name as people write it: "EAN-13", "Data Matrix".</summary>
+	public static string FormatName(BarcodeFormat format) => format switch
+	{
+		BarcodeFormat.QR_CODE => "QR",
+		BarcodeFormat.EAN_13 => "EAN-13",
+		BarcodeFormat.EAN_8 => "EAN-8",
+		BarcodeFormat.UPC_A => "UPC-A",
+		BarcodeFormat.UPC_E => "UPC-E",
+		BarcodeFormat.CODE_128 => "Code 128",
+		BarcodeFormat.CODE_39 => "Code 39",
+		BarcodeFormat.CODE_93 => "Code 93",
+		BarcodeFormat.ITF => "ITF",
+		BarcodeFormat.CODABAR => "Codabar",
+		BarcodeFormat.RSS_14 => "GS1 DataBar",
+		BarcodeFormat.RSS_EXPANDED => "GS1 DataBar Expanded",
+		BarcodeFormat.DATA_MATRIX => "Data Matrix",
+		BarcodeFormat.PDF_417 => "PDF417",
+		BarcodeFormat.AZTEC => "Aztec",
+		BarcodeFormat.MAXICODE => "MaxiCode",
+		_ => format.ToString(),
+	};
+
+	/// <summary>What a code of a kind holds: a QR code as Kind(text); a product number with its GS1 office; other
+	/// barcodes their kind and what their text holds.</summary>
+	public static QrFound Kind(string text, BarcodeFormat format)
+	{
+		if (format == BarcodeFormat.QR_CODE)
+		{
+			return Kind(text);
+		}
+		string name = FormatName(format);
+		if (format is BarcodeFormat.EAN_13 or BarcodeFormat.EAN_8 or BarcodeFormat.UPC_A or BarcodeFormat.UPC_E)
+		{
+			return new QrFound(text, QrKind.Text, Gs1Prefix.Product(text, name), Format: name);
+		}
+		var inner = Kind(text);
+		string article = name[0] is 'A' or 'E' or 'I' ? "an" : "a";    // an Aztec, an ITF; a Code 128
+		return inner with { Label = $"{article} {name} code, {inner.Label}", Format = name };
+	}
+
 	// The picture's brightness, a byte a pixel
-	private static RGBLuminanceSource Luminance(Bitmap picture)
+	private static (byte[] Gray, int Width, int Height) Gray(Bitmap picture)
 	{
 		using var copy = new Bitmap(picture.Width, picture.Height, PixelFormat.Format32bppArgb);
 		using (var g = Graphics.FromImage(copy))
@@ -98,7 +297,7 @@ internal static class QrReader
 				gray[y * copy.Width + x] = (byte)((pixels[at] * 114 + pixels[at + 1] * 587 + pixels[at + 2] * 299) / 1000);
 			}
 		}
-		return new RGBLuminanceSource(gray, copy.Width, copy.Height, RGBLuminanceSource.BitmapFormat.Gray8);
+		return (gray, copy.Width, copy.Height);
 	}
 
 	/// <summary>A short line for a phone, text message, e-mail, contact, event or place code: whom or where

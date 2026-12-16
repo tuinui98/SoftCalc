@@ -32,6 +32,15 @@ def test_quotes_thai_and_clipboard():
     assert reply["text"] == "QR code of the clipboard"
 
 
+
+def test_barcode_words():
+    """:barcode and :bc do what :qr does (owner 2026-12-16)."""
+    dispatcher = Dispatcher()
+    assert qr_reply(dispatcher, ":bc 885")["qr"] == {"text": "885"}
+    assert qr_reply(dispatcher, ":barcode")["qr"] == {"clipboard": True}
+    assert qr_reply(dispatcher, ":BC hi")["qr"] == {"text": "hi"}
+
+
 def test_errors():
     dispatcher = Dispatcher()
     assert qr_reply(dispatcher, ":qr $1")["text"] == "ERROR:No result $1"
