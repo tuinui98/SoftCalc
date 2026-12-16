@@ -22,7 +22,9 @@
 // Input, Copy image, Save as image, Convert to, Open link / Copy password,
 // Add to definitions) on top; the code, with a column kept for mask and
 // penalty settings; the info line, the bytes bar and the text below. No
-// Close button: Esc or the title bar.
+// Close button: Esc or the title bar. Full screen (Ctrl+Shift+F) and Screen
+// region (Ctrl+Shift+R):
+// QrWindow.Tools.cs.
 
 using System.Diagnostics;
 using SoftCalc.Engine;
@@ -53,6 +55,7 @@ internal sealed partial class QrWindow : Form
 	private readonly Button _save = new() { Text = "&Save as image...", AutoSize = true };
 	private readonly Button _copy = new() { Text = "&Copy image", AutoSize = true };
 	private readonly Button _print = new() { Text = "&Print...", AutoSize = true };
+	private readonly Button _full = new() { Text = "Full scr&een", AutoSize = true };
 	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
 	private readonly Button _toInput = new() { Text = "To &Input", AutoSize = true };
 	private readonly Button _addDefs = new() { Text = "&Add to definitions", AutoSize = true, Visible = false };
@@ -98,6 +101,16 @@ internal sealed partial class QrWindow : Form
 			{
 				Close();
 			}
+			else if (e.KeyData == (Keys.Control | Keys.Shift | Keys.F))    // owner 2026-12-16: no F11 on his keyboard
+			{
+				e.Handled = e.SuppressKeyPress = true;
+				FullScreen();
+			}
+			else if (e.KeyData == (Keys.Control | Keys.Shift | Keys.R))
+			{
+				e.Handled = e.SuppressKeyPress = true;
+				ReadScreen();
+			}
 		};
 		_part.SelectedIndex = (int)LinePart.Result;
 		//==================================================================
@@ -109,6 +122,8 @@ internal sealed partial class QrWindow : Form
 		var promptPay = new Button { Text = "Prompt&Pay...", AutoSize = true };
 		var openFile = new Button { Text = "&Open file...", AutoSize = true };
 		var clip = new Button { Text = "&Clipboard ▾", AutoSize = true };
+		var region = new Button { Text = "Screen re&gion...", AutoSize = true };    // owner 2026-12-16
+		region.Click += (_, _) => ReadScreen();
 		var clipMenu = new ContextMenuStrip();
 		clipMenu.Items.Add("&Paste: a text, or a picture to read", null, (_, _) => PasteClipboard());
 		clipMenu.Items.Add("Clipboard &history... (Win+V)", null, (_, _) => ClipboardHistory());
@@ -146,7 +161,7 @@ internal sealed partial class QrWindow : Form
 		wifi.Click += (_, _) => MakeWifi();
 		openFile.Click += (_, _) => ReadFile();
 		var linesRow = Row(new Label { Text = "&History:", AutoSize = true, Anchor = AnchorStyles.Left }, _lines, _part);
-		var input = Group("Input", linesRow, Row(link, wifi, promptPay, openFile, clip, make));
+		var input = Group("Input", linesRow, Row(link, wifi, promptPay, openFile, clip, region, make));
 		// end BLOCK 1
 
 		//==================================================================
@@ -154,6 +169,7 @@ internal sealed partial class QrWindow : Form
 		//==================================================================
 		_save.Click += (_, _) => SaveImage();
 		_copy.Click += (_, _) => CopyImage();
+		_full.Click += (_, _) => FullScreen();
 		// the text written for another program, in place (owner 2026-12-08)
 		var form = new Button { Text = "Con&vert to ▾", AutoSize = true };
 		var formMenu = new ContextMenuStrip();
@@ -199,7 +215,7 @@ internal sealed partial class QrWindow : Form
 				dialog.ShowDialog(this);
 			}
 		};
-		var output = Group("Output", Row(_toInput, _copy, _save, _print), Row(form, _act, _addDefs));
+		var output = Group("Output", Row(_toInput, _copy, _save, _print, _full), Row(form, _act, _addDefs));
 		// end BLOCK 2
 
 		//==================================================================
@@ -749,7 +765,7 @@ internal sealed partial class QrWindow : Form
 		_toInput.Enabled = OneLine() != null;
 		_addDefs.Visible = Definitions(text) != null;
 		ShowStyled();
-		_save.Enabled = _copy.Enabled = _print.Enabled = code != null;
+		_save.Enabled = _copy.Enabled = _print.Enabled = _full.Enabled = code != null;
 	}
 
 	// The size, and a word when the modules are too small on screen for a camera (owner 2026-12-03: a tablet

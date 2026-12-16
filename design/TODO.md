@@ -825,7 +825,6 @@ ends 1:1, the drag insert line is visible enough on dark.
         form calls itself on A1, B1 (Sheets refused an uncalled LAMBDA);
         Google gets f(x) = ...; LaTeX lines in aligned; GeoGebra lines in
         Execute({...}) (owner's tests).
-  - [ ] Later forms, owner to pick: C/C++, SymPy, Julia, R.
   - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
         1.4.0 for tests).
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
@@ -911,6 +910,11 @@ ends 1:1, the drag insert line is visible enough on dark.
         3 cm for "4 cm", the frame counted), the whole picture in a note;
         margins, gap, portrait/landscape, centred or top left; cut
         guides: dashed lines through the gaps or crop marks.
+  - [x] (built 2026-12-16, desktop) Full screen and Screen region
+        (owner 2026-12-16; F11 is not free on his keyboard, so
+        Ctrl+Shift+F and Ctrl+Shift+R): the code as large as the screen;
+        a drag over a still picture of the screens reads that part, a
+        click reads every screen (UI/QrWindow.Tools.cs).
   - [ ] 1D barcodes, make and read (owner 2026-12-15): EAN-13/UPC,
         Code 128, Code 39 and the like; ZXing.Net does both (its
         writers and MultiFormatReader).

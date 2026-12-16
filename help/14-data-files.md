@@ -330,6 +330,13 @@ A QR code carries a text to a phone: its camera reads it.
   on them (on the lines a piece keeps half the gap each side).
   The window says how many fit on a page; **Preview...** shows the
   pages before **Print...** picks the printer. The choices are kept.
+- **Full screen** (Ctrl+Shift+F) shows the code, with its style, as
+  large as the screen allows, for someone to scan from across a desk.
+  Esc, Enter, Space or a click closes it.
+- **Screen region...** (Ctrl+Shift+R) reads a code anywhere on the
+  screens without clipping it first: the SoftCalc windows go
+  see-through, then drag around the code. A click alone reads every
+  screen; Esc or a right click cancels.
 <!-- /desktop -->
 
 ## Clearing
