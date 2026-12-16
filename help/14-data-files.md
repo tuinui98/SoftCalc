@@ -144,6 +144,31 @@ A QR code carries a text to a phone: its camera reads it.
 
   An equation is drawn: `y = 2^-x` as `Plot[2^(-x), {x, -10, 10}]` or
   `fplot(@(x) 2.^(-x))`, `x^2+y^2=4` with `ContourPlot` or `fimplicit`.
+- More forms: `:qr excel f`, `:qr lambda f`, `:qr geogebra f`,
+  `:qr desmos f`, `:qr google f`, `:qr unicode f`, `:qr word f` and
+  `:qr js f`.
+
+  | form | `f(x)=x^2+sin(x)` |
+  |---|---|
+  | Excel / Sheets, cells | `=A1^2 + SIN(A1)` (x in A1, y or a second parameter in B1, ...) |
+  | Excel / Sheets, LAMBDA | `=LAMBDA(x, x^2 + SIN(x))(A1)`: works in a cell; drop `(A1)` to name it (Name Manager, Sheets' Named functions) |
+  | GeoGebra | `f(x) = x^2 + sin(x)`, pasted in the Input bar (several lines go in one `Execute({...})`) |
+  | Desmos | `f\left(x\right) = x^{2} + \sin\left(x\right)`, pasted in an expression |
+  | Google link | `google.com/search?q=f(x)=x^2+sin(x)`: Google draws the graph |
+  | Unicode text | `f(x) = x² + sin(x)`, for a chat or a note |
+  | Word | `f(x) = x^2 + sin(x)` typed or pasted in an equation (Alt+=): Word builds it |
+  | JavaScript | `const f = (x) => x ** 2 + Math.sin(x);` |
+
+  Excel keeps no names, so both Excel forms put the values and bodies
+  in; `-x^2` is written `-(x^2)` (Excel reads `-2^2` as 4); `{...}`
+  takes numbers only; no complex numbers, and an equation must be
+  `y = ...`. A decimal comma in Windows' settings breaks the pasted
+  formula. Desmos takes one-letter names (`rate` is `r_{ate}`), no
+  matrices, and no gamma (`(x-1)!` instead). GeoGebra writes degrees
+  as `sin(x°)`. GeoGebra and Desmos take no formula in a link: copy and
+  paste the text. JavaScript has no lists, matrices, gamma (`!`) or
+  complex numbers; its `%` is made a mod as SoftCalc's. LaTeX of
+  several lines (the definitions it uses first) is an `aligned` block.
 - Right-click **Copy as** and **QR code as** in Input, Variables and
   the Graph window's list write the same forms, to paste or as a code;
   **Convert to ▾** in the QR Code window rewrites its text.
