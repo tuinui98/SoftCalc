@@ -22,8 +22,8 @@
 // Input, Copy image, Save as image, Convert to, Open link / Copy password,
 // Add to definitions) on top; the code, with a column kept for mask and
 // penalty settings; the info line, the bytes bar and the text below. No
-// Close button: Esc or the title bar. Full screen (Ctrl+Shift+F) and Screen
-// region (Ctrl+Shift+R):
+// Close button: Esc or the title bar. Full screen (Ctrl+F, Ctrl+Shift+F) and
+// Screen region (Ctrl+R, Ctrl+Shift+R):
 // QrWindow.Tools.cs.
 
 using System.Diagnostics;
@@ -88,7 +88,7 @@ internal sealed partial class QrWindow : Form
 	{
 		_results = results;
 		_prefs = prefs;
-		Text = "QR Code";
+		Text = "QR & Barcode";    // owner 2026-12-16: barcodes are read too
 		ShowInTaskbar = false;
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
@@ -101,12 +101,12 @@ internal sealed partial class QrWindow : Form
 			{
 				Close();
 			}
-			else if (e.KeyData == (Keys.Control | Keys.Shift | Keys.F))    // owner 2026-12-16: no F11 on his keyboard
+			else if (e.KeyData is (Keys.Control | Keys.F) or (Keys.Control | Keys.Shift | Keys.F))    // owner 2026-12-16: no free F11; Ctrl+F back to a search if one comes
 			{
 				e.Handled = e.SuppressKeyPress = true;
 				FullScreen();
 			}
-			else if (e.KeyData == (Keys.Control | Keys.Shift | Keys.R))
+			else if (e.KeyData is (Keys.Control | Keys.R) or (Keys.Control | Keys.Shift | Keys.R))
 			{
 				e.Handled = e.SuppressKeyPress = true;
 				ReadScreen();
@@ -919,7 +919,7 @@ internal sealed partial class QrWindow : Form
 	{
 		if (found.Count == 0)
 		{
-			ShowNone($"No QR code found {from}. A sharp, whole code reads best.");
+			ShowNone($"No QR code or barcode found {from}. A sharp, whole code reads best.");
 			return;
 		}
 		_setting = true;
@@ -940,6 +940,7 @@ internal sealed partial class QrWindow : Form
 		_entry = null;
 		string from = _readFrom ?? "";
 		Draw(found.Text);
+		_kind = found;    // a barcode's kind, not only its text's
 		_readFrom = from;
 		ShowInfo();
 	}

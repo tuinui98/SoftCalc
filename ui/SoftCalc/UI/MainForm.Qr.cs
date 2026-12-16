@@ -6,7 +6,7 @@
 // `:qr graph` and `:qr all` (owner 2026-12-08): the Graph's equations are
 // added here below a [Graph] line, as Save Functions & Variables writes
 // them. Add to definitions in the window comes back to AddDefinitionsAsync.
-// Tools > QR Code... opens the window as it was. `:qr` alone (owner 2026-12-09):
+// Tools > QR & Barcode... (QR Code... before 2026-12-16) opens the window as it was. `:qr` alone (owner 2026-12-09):
 // a clipboard text is sent, a picture is read as a code, else the window opens.
 // `:qr wifi` alone (owner 2026-12-15) opens the window's Wi-Fi form.
 
@@ -56,12 +56,12 @@ internal sealed partial class MainForm
 			text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
 			if (text == null || text.Length == 0)
 			{
-				string opened = "QR Code window";
+				string opened = "QR & Barcode window";
 				if (Clipboard.ContainsImage())
 				{
 					int found = OpenQr().ReadClipboard();
-					opened = found > 0 ? $"QR code read from the clipboard picture{(found > 1 ? $" ({found} codes)" : "")}"
-						: "No QR code in the clipboard picture";
+					opened = found > 0 ? $"Code read from the clipboard picture{(found > 1 ? $" ({found} codes)" : "")}"
+						: "No QR code or barcode in the clipboard picture";
 				}
 				else
 				{

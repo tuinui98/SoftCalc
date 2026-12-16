@@ -726,7 +726,8 @@ internal sealed partial class MainForm : Form
 		tools.DropDownItems.Add(new ToolStripMenuItem("&Random...", null, (_, _) => OpenRandomWindow()));
 		tools.DropDownItems.Add(new ToolStripMenuItem("Cr&yptocurrency...", null, (_, _) => OpenCryptoWindow()));
 		tools.DropDownItems.Add(new ToolStripMenuItem("S&topwatch && Timers...", null, (_, _) => OpenTimersWindow()));
-		tools.DropDownItems.Add(new ToolStripMenuItem("&QR Code...", null, (_, _) => OpenQrWindow()));
+		// the Tag keeps ribbon buttons made before 2026-12-16 (then "QR Code...")
+		tools.DropDownItems.Add(new ToolStripMenuItem("&QR && Barcode...", null, (_, _) => OpenQrWindow()) { Tag = "QR Code" });
 
 		_menu.Items.AddRange(new ToolStripItem[] { file, view, _functionsMenu, _conversionsMenu, tools });
 	}

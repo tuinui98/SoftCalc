@@ -912,12 +912,28 @@ ends 1:1, the drag insert line is visible enough on dark.
         guides: dashed lines through the gaps or crop marks.
   - [x] (built 2026-12-16, desktop) Full screen and Screen region
         (owner 2026-12-16; F11 is not free on his keyboard, so
-        Ctrl+Shift+F and Ctrl+Shift+R): the code as large as the screen;
-        a drag over a still picture of the screens reads that part, a
-        click reads every screen (UI/QrWindow.Tools.cs).
-  - [ ] 1D barcodes, make and read (owner 2026-12-15): EAN-13/UPC,
-        Code 128, Code 39 and the like; ZXing.Net does both (its
-        writers and MultiFormatReader).
+        Ctrl+F / Ctrl+Shift+F and Ctrl+R / Ctrl+Shift+R; Ctrl+F goes
+        back to a search if one is built): the code as large as the
+        screen; a drag over a still picture of the screens reads that
+        part, a click reads every screen; a large banner names SoftCalc,
+        what it does, how, with Read every screen and Cancel buttons
+        (UI/QrWindow.Tools.cs).
+  - [x] (built 2026-12-16, desktop) Barcodes round A, reading (owner
+        2026-12-16): every kind ZXing.Net reads but MSI and Plessey
+        (false finds); the info line names the kind; EAN/UPC say the GS1
+        office from the prefix (Logic/Gs1Prefix.cs; owner: yes). Window
+        renamed QR & Barcode (the menu item's Tag keeps the ribbon id
+        "QR Code"); `:barcode` and `:bc` = `:qr`. Test pictures were made
+        with ZXing's writers (no GS1 DataBar or MaxiCode writer).
+  - [ ] Barcodes round B, making (plan 2026-12-16, owner OK): a Type
+        choice (QR default, EAN-13, EAN-8, UPC-A, Code 128, Code 39,
+        ITF, Codabar, and the 2D ones if kept), the text checked with
+        the reason (check digit added or checked, Code 39's letters,
+        Thai only in 2D), bars drawn with the style's colours, frame,
+        texts and icons (not rounded or round dots), the mask column
+        hidden, Copy / Save / Print (width in cm) / Full screen / Saved.
+  - [ ] Decide (owner 2026-12-16): make the other 2D kinds too (Data
+        Matrix, PDF417, Aztec), or 1D only.
   - [x] (built 2026-12-15, desktop, round 5) Style, for print (owner 2026-12-08; was "not recommended", the
         owner wants it): rounded blocks (corners cut), circle dots, a
         logo on top (level H), a text and a decorated frame around the

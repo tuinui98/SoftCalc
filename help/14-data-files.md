@@ -103,8 +103,9 @@ A QR code carries a text to a phone: its camera reads it.
   the whole text keep spaces at its ends.
 - `:qr` alone takes the clipboard: a text is sent as a code; a picture
   is read as a QR code (the window says when none is found in it);
-  with neither, the window just opens. Tools > **QR Code...**, or that
-  button on the ribbon (Customize Ribbon), opens the window too.
+  with neither, the window just opens. Tools > **QR & Barcode...**, or
+  that button on the ribbon (Customize Ribbon), opens the window too.
+  `:barcode` and `:bc` do what `:qr` does.
 - Whole sets, to give another SoftCalc your definitions: `:qr vars`
   (your variables), `:qr fns` (your functions), `:qr defs` (both),
   `:qr graph` (the Graph's equations) and `:qr all` (all of them). The
@@ -214,6 +215,15 @@ A QR code carries a text to a phone: its camera reads it.
   Ctrl+V in the text box reads a picture on the clipboard. The
   text goes in the text box and its code is drawn again. With several
   codes in the picture, a list at the top picks one.
+- Barcodes are read too: EAN-13, EAN-8, UPC-A, UPC-E, Code 128,
+  Code 39, Code 93, ITF, Codabar, GS1 DataBar, Data Matrix, PDF417,
+  Aztec and MaxiCode. The line under the code names the kind. A
+  product number (EAN or UPC) says who gave it out from its first three
+  digits, such as GS1 Thailand for 885: where the brand registered, not
+  where the goods were made; 978 and 979 are books (ISBN), 977
+  magazines (ISSN), 2 a store's own numbers. A Codabar's start and stop
+  letters are dropped. For now the text read is drawn as a QR code;
+  drawing barcodes comes later.
 - **Make ▾** has the other codes a phone camera acts on, each with its
   own form: **Phone number** (the phone calls it), **Text message
   (SMS)** (a number and a message ready to send), **E-mail** (address,
@@ -330,13 +340,15 @@ A QR code carries a text to a phone: its camera reads it.
   on them (on the lines a piece keeps half the gap each side).
   The window says how many fit on a page; **Preview...** shows the
   pages before **Print...** picks the printer. The choices are kept.
-- **Full screen** (Ctrl+Shift+F) shows the code, with its style, as
+- **Full screen** (Ctrl+F or Ctrl+Shift+F) shows the code, with its style, as
   large as the screen allows, for someone to scan from across a desk.
   Esc, Enter, Space or a click closes it.
-- **Screen region...** (Ctrl+Shift+R) reads a code anywhere on the
-  screens without clipping it first: the SoftCalc windows go
-  see-through, then drag around the code. A click alone reads every
-  screen; Esc or a right click cancels.
+- **Screen region...** (Ctrl+R or Ctrl+Shift+R) reads a code or
+  barcode anywhere on the screens without clipping it first: the
+  SoftCalc windows go see-through, a banner at the top says what to do,
+  then drag a box around the code. A click alone, or **Read every
+  screen**, reads them all (about a second on a 4K screen); **Cancel**,
+  Esc or a right click stops.
 <!-- /desktop -->
 
 ## Clearing

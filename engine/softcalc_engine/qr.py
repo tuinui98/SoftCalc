@@ -39,10 +39,10 @@ import shlex
 
 from .errors import CalcError
 
-WORDS = ("qr",)
+WORDS = ("qr", "barcode", "bc")    # owner 2026-12-16: the window reads barcodes too
 MAX_BYTES = 2953    # version 40, level L, byte mode
 REFERENCE = re.compile(r"([$#])(\d+)")
-HINT = (':qr text  ($n a result, #n its line; :qr alone: the clipboard; :qr vars, fns, defs, graph, all;'
+HINT = (':qr text  (also :barcode, :bc; $n a result, #n its line; :qr alone: the clipboard; :qr vars, fns, defs, graph, all;'
         ' :qr wolfram, wa, matlab, python, latex, excel, lambda, geogebra, desmos, google, unicode, word,'
         ' js and a name or formula;'
         ' :qr wifi name password)')

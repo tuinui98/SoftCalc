@@ -1,12 +1,14 @@
 // QrWindow.Tools.cs - Full screen and reading a screen region (owner 2026-12-16)
 //
-// Full screen (Ctrl+Shift+F; the owner has no free F11): the code as drawn
-// in the window, with its style, as large as the screen the window is on
-// allows, on white; Esc, Enter, Space, the same keys or a click closes it.
-// Screen region is Ctrl+Shift+R. Screen region: this window and the main window go see-through,
-// the screens are taken as one picture, and a picker over it takes a drag
-// around a code (a click alone reads every screen); the part is read like a
-// clipboard picture. Esc or a right click cancels.
+// Full screen (Ctrl+F or Ctrl+Shift+F; the owner has no free F11, and Ctrl+F
+// goes back to a search if one comes): the code as drawn in the window,
+// with its style, as large as the screen the window is on allows, on white;
+// Esc, Enter, Space, Ctrl+F or a click closes it.
+// Screen region (Ctrl+R or Ctrl+Shift+R): this window and the main window go
+// see-through, the screens are taken as one picture, and a picker over it
+// takes a drag around a code (a click alone, or Read every screen, reads
+// them all); the part is read like a clipboard picture. Esc, Cancel or a
+// right click cancels. A large banner at the top says so (owner 2026-12-16).
 
 using System.Runtime.InteropServices;
 using SoftCalc.Logic;
@@ -50,7 +52,7 @@ internal sealed partial class QrWindow
 			BackColor = Color.White;
 			KeyPreview = true;
 			Cursor = Cursors.Hand;
-			Text = "QR Code - full screen";
+			Text = "QR & Barcode - full screen";
 			Bounds = screen;
 			SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw
 				| ControlStyles.UserPaint, true);
@@ -60,7 +62,7 @@ internal sealed partial class QrWindow
 		{
 			base.OnKeyDown(e);
 			if (e.KeyCode is Keys.Escape or Keys.Enter or Keys.Space
-				|| e.KeyData == (Keys.Control | Keys.Shift | Keys.F))
+				|| e.KeyData is (Keys.Control | Keys.F) or (Keys.Control | Keys.Shift | Keys.F))
 			{
 				Close();
 			}
@@ -149,8 +151,16 @@ internal sealed partial class QrWindow
 		private readonly Bitmap _dim;    // the shot darkened, drawn outside the region
 		private Point _start;
 		private bool _dragging;
+		// owner 2026-12-16: a large banner says which program, what it does, how, and how to stop
+		private const string Title = "SoftCalc: read a QR code or barcode on the screen";
+		private const string Steps = "Drag a box around the code, then let go.\nA click alone reads every screen.  Esc or a right click cancels.";
+		private readonly Font _titleFont = new("Segoe UI", 20, FontStyle.Bold);
+		private readonly Font _stepsFont = new("Segoe UI", 13);
+		private readonly Font _buttonFont = new("Segoe UI", 13, FontStyle.Bold);
+		private readonly Rectangle _banner, _titleBox, _stepsBox, _everyButton, _cancelButton;
+		private Rectangle _hot;    // the banner button under the mouse
 
-		/// <summary>The region picked, in the shot's pixels; empty for a click alone.</summary>
+		/// <summary>The region picked, in the shot's pixels; empty for a click alone or Read every screen.</summary>
 		public Rectangle Area { get; private set; }
 
 		public RegionPicker(Bitmap shot, Rectangle bounds)
@@ -170,9 +180,31 @@ internal sealed partial class QrWindow
 			TopMost = true;
 			KeyPreview = true;
 			Cursor = Cursors.Cross;
-			Text = "Read a screen region";
+			Text = "SoftCalc - read a code on the screen";
 			Bounds = bounds;
 			SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+			//==================================================================
+			//  The banner: at the top of the screen the mouse is on
+			//==================================================================
+			var screen = Screen.FromPoint(Cursor.Position).Bounds;
+			screen.Offset(-bounds.Left, -bounds.Top);
+			var flags = TextFormatFlags.NoPadding;
+			var title = TextRenderer.MeasureText(Title, _titleFont, Size.Empty, flags);
+			var steps = TextRenderer.MeasureText(Steps, _stepsFont, Size.Empty, flags);
+			var every = TextRenderer.MeasureText("Read every screen", _buttonFont, Size.Empty, flags);
+			var cancel = TextRenderer.MeasureText("Cancel (Esc)", _buttonFont, Size.Empty, flags);
+			int pad = 18, gap = 12;
+			int buttonHeight = every.Height + 16;
+			int buttonsWidth = every.Width + 32 + gap + cancel.Width + 32;
+			int width = Math.Max(Math.Max(title.Width, steps.Width), buttonsWidth) + 2 * pad;
+			int height = pad + title.Height + gap + steps.Height + gap + buttonHeight + pad;
+			_banner = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + 28, width, height);
+			_titleBox = new Rectangle(_banner.Left + pad, _banner.Top + pad, width - 2 * pad, title.Height);
+			_stepsBox = new Rectangle(_banner.Left + pad, _titleBox.Bottom + gap, width - 2 * pad, steps.Height);
+			int left = _banner.Left + (width - buttonsWidth) / 2, top = _stepsBox.Bottom + gap;
+			_everyButton = new Rectangle(left, top, every.Width + 32, buttonHeight);
+			_cancelButton = new Rectangle(_everyButton.Right + gap, top, cancel.Width + 32, buttonHeight);
+			// end BLOCK
 		}
 
 		private Rectangle Picked(Point to) => Rectangle.FromLTRB(Math.Min(_start.X, to.X), Math.Min(_start.Y, to.Y),
@@ -190,15 +222,20 @@ internal sealed partial class QrWindow
 		protected override void OnMouseDown(MouseEventArgs e)
 		{
 			base.OnMouseDown(e);
-			if (e.Button == MouseButtons.Right)
+			if (e.Button == MouseButtons.Right || _cancelButton.Contains(e.Location))
 			{
 				DialogResult = DialogResult.Cancel;
+				return;
+			}
+			if (_everyButton.Contains(e.Location))
+			{
+				Area = Rectangle.Empty;
+				DialogResult = DialogResult.OK;
 				return;
 			}
 			_start = e.Location;
 			_dragging = true;
 			Area = Rectangle.Empty;
-			Invalidate();    // the hint goes
 		}
 
 		protected override void OnMouseMove(MouseEventArgs e)
@@ -211,6 +248,14 @@ internal sealed partial class QrWindow
 				var dirty = Rectangle.Union(old, Area);
 				dirty.Inflate(3, 3);
 				Invalidate(dirty);
+				return;
+			}
+			var hot = _everyButton.Contains(e.Location) ? _everyButton : _cancelButton.Contains(e.Location) ? _cancelButton : Rectangle.Empty;
+			Cursor = hot.IsEmpty ? Cursors.Cross : Cursors.Hand;
+			if (hot != _hot)
+			{
+				_hot = hot;
+				Invalidate(_banner);
 			}
 		}
 
@@ -235,16 +280,28 @@ internal sealed partial class QrWindow
 				using var pen = new Pen(Color.DeepSkyBlue, 2);
 				graphics.DrawRectangle(pen, Area);
 			}
-			else
+			if (!e.ClipRectangle.IntersectsWith(_banner))
 			{
-				const string hint = "Drag around a code. A click reads every screen. Esc cancels.";
-				using var font = new Font(SystemFonts.MessageBoxFont ?? Control.DefaultFont, FontStyle.Bold);
-				var size = graphics.MeasureString(hint, font);
-				var screen = Screen.FromPoint(Cursor.Position).Bounds;
-				var at = new PointF(screen.Left - Bounds.Left + (screen.Width - size.Width) / 2, screen.Top - Bounds.Top + 24);
-				using var back = new SolidBrush(Color.FromArgb(200, 0, 0, 0));
-				graphics.FillRectangle(back, at.X - 10, at.Y - 6, size.Width + 20, size.Height + 12);
-				graphics.DrawString(hint, font, Brushes.White, at);
+				return;
+			}
+			using (var back = new SolidBrush(Color.FromArgb(235, 24, 24, 28)))
+			using (var edge = new Pen(Color.DeepSkyBlue, 2))
+			{
+				graphics.FillRectangle(back, _banner);
+				graphics.DrawRectangle(edge, _banner);
+			}
+			var flags = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter;
+			TextRenderer.DrawText(graphics, Title, _titleFont, _titleBox, Color.White, flags);
+			TextRenderer.DrawText(graphics, Steps, _stepsFont, _stepsBox, Color.Gainsboro, flags);
+			Button(_everyButton, "Read every screen", Color.FromArgb(0, 120, 215));
+			Button(_cancelButton, "Cancel (Esc)", Color.FromArgb(90, 90, 96));
+
+			void Button(Rectangle box, string text, Color colour)
+			{
+				using var fill = new SolidBrush(box == _hot ? ControlPaint.Light(colour, 0.4f) : colour);
+				graphics.FillRectangle(fill, box);
+				TextRenderer.DrawText(graphics, text, _buttonFont, box, Color.White,
+					TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 			}
 		}
 
@@ -253,6 +310,9 @@ internal sealed partial class QrWindow
 			if (disposing)
 			{
 				_dim.Dispose();
+				_titleFont.Dispose();
+				_stepsFont.Dispose();
+				_buttonFont.Dispose();
 			}
 			base.Dispose(disposing);
 		}
