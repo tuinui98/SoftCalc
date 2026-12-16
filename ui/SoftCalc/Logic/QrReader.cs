@@ -71,6 +71,29 @@ internal static class QrReader
 			}
 			found = Rounds(gray, width, height);
 		}
+		// a small picture (a screen region) read again at twice the size: a shrunk Data Matrix reads then
+		if ((long)picture.Width * picture.Height <= 1_000_000)
+		{
+			using var twice = new Bitmap(picture.Width * 2, picture.Height * 2);
+			using (var g = Graphics.FromImage(twice))
+			{
+				g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+				g.DrawImage(picture, 0, 0, twice.Width, twice.Height);
+			}
+			var (big, bigWidth, bigHeight) = Gray(twice);
+			foreach (var result in Rounds(big, bigWidth, bigHeight))
+			{
+				if (!found.Any(f => f.Text == result.Text && f.BarcodeFormat == result.BarcodeFormat))
+				{
+					var points = result.ResultPoints ?? [];
+					for (int i = 0; i < points.Length; i++)
+					{
+						points[i] = new ResultPoint(points[i].X / 2, points[i].Y / 2);
+					}
+					found.Add(result);
+				}
+			}
+		}
 		return found
 			.OrderBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.Y) : 0)
 			.ThenBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.X) : 0)

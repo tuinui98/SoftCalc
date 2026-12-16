@@ -915,16 +915,21 @@ ends 1:1, the drag insert line is visible enough on dark.
         Ctrl+F / Ctrl+Shift+F and Ctrl+R / Ctrl+Shift+R; Ctrl+F goes
         back to a search if one is built): the code as large as the
         screen; a drag over a still picture of the screens reads that
-        part, a click reads every screen; a large banner names SoftCalc,
+        part, a click reads every screen; a two-line banner names SoftCalc,
         what it does, how, with Read every screen and Cancel buttons
-        (UI/QrWindow.Tools.cs).
+        (UI/QrWindow.Tools.cs). Owner: two lines in a wide strip, no
+        border, not large.
   - [x] (built 2026-12-16, desktop) Barcodes round A, reading (owner
         2026-12-16): every kind ZXing.Net reads but MSI and Plessey
         (false finds); the info line names the kind; EAN/UPC say the GS1
         office from the prefix (Logic/Gs1Prefix.cs; owner: yes). Window
         renamed QR & Barcode (the menu item's Tag keeps the ribbon id
         "QR Code"); `:barcode` and `:bc` = `:qr`. Test pictures were made
-        with ZXing's writers (no GS1 DataBar or MaxiCode writer).
+        with ZXing's writers (no GS1 DataBar or MaxiCode writer). A
+        barcode shrunk on screen (the owner's sample page at 420 of 900
+        pixels, about 1.4 px a bar) is too thin to read; pictures up to
+        a million pixels are read again at twice the size, which helps a
+        shrunk Data Matrix, not thin bars.
   - [ ] Barcodes round B, making (plan 2026-12-16, owner OK): a Type
         choice (QR default, EAN-13, EAN-8, UPC-A, Code 128, Code 39,
         ITF, Codabar, and the 2D ones if kept), the text checked with

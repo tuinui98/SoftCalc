@@ -8,7 +8,8 @@
 // see-through, the screens are taken as one picture, and a picker over it
 // takes a drag around a code (a click alone, or Read every screen, reads
 // them all); the part is read like a clipboard picture. Esc, Cancel or a
-// right click cancels. A large banner at the top says so (owner 2026-12-16).
+// right click cancels. A banner at the top says so: two lines and two
+// buttons in a wide strip (owner 2026-12-16).
 
 using System.Runtime.InteropServices;
 using SoftCalc.Logic;
@@ -151,12 +152,13 @@ internal sealed partial class QrWindow
 		private readonly Bitmap _dim;    // the shot darkened, drawn outside the region
 		private Point _start;
 		private bool _dragging;
-		// owner 2026-12-16: a large banner says which program, what it does, how, and how to stop
+		// owner 2026-12-16: a banner says which program, what it does, how, and how to stop
 		private const string Title = "SoftCalc: read a QR code or barcode on the screen";
-		private const string Steps = "Drag a box around the code, then let go.\nA click alone reads every screen.  Esc or a right click cancels.";
-		private readonly Font _titleFont = new("Segoe UI", 20, FontStyle.Bold);
-		private readonly Font _stepsFont = new("Segoe UI", 13);
-		private readonly Font _buttonFont = new("Segoe UI", 13, FontStyle.Bold);
+		private const string Steps = "Drag a box around the code, then let go. A click alone reads every screen. Esc or a right click cancels.";
+		// owner 2026-12-16: two lines, wide, no border, not large
+		private readonly Font _titleFont = new("Segoe UI", 12, FontStyle.Bold);
+		private readonly Font _stepsFont = new("Segoe UI", 10.5f);
+		private readonly Font _buttonFont = new("Segoe UI", 10.5f, FontStyle.Bold);
 		private readonly Rectangle _banner, _titleBox, _stepsBox, _everyButton, _cancelButton;
 		private Rectangle _hot;    // the banner button under the mouse
 
@@ -193,17 +195,16 @@ internal sealed partial class QrWindow
 			var steps = TextRenderer.MeasureText(Steps, _stepsFont, Size.Empty, flags);
 			var every = TextRenderer.MeasureText("Read every screen", _buttonFont, Size.Empty, flags);
 			var cancel = TextRenderer.MeasureText("Cancel (Esc)", _buttonFont, Size.Empty, flags);
-			int pad = 18, gap = 12;
-			int buttonHeight = every.Height + 16;
-			int buttonsWidth = every.Width + 32 + gap + cancel.Width + 32;
-			int width = Math.Max(Math.Max(title.Width, steps.Width), buttonsWidth) + 2 * pad;
-			int height = pad + title.Height + gap + steps.Height + gap + buttonHeight + pad;
-			_banner = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + 28, width, height);
-			_titleBox = new Rectangle(_banner.Left + pad, _banner.Top + pad, width - 2 * pad, title.Height);
-			_stepsBox = new Rectangle(_banner.Left + pad, _titleBox.Bottom + gap, width - 2 * pad, steps.Height);
-			int left = _banner.Left + (width - buttonsWidth) / 2, top = _stepsBox.Bottom + gap;
-			_everyButton = new Rectangle(left, top, every.Width + 32, buttonHeight);
-			_cancelButton = new Rectangle(_everyButton.Right + gap, top, cancel.Width + 32, buttonHeight);
+			int pad = 10, gap = 4;
+			int textWidth = Math.Max(title.Width, steps.Width);
+			int height = pad + title.Height + gap + steps.Height + pad;
+			int buttonHeight = height - 2 * pad;
+			int width = pad + textWidth + 3 * pad + every.Width + 24 + pad + cancel.Width + 24 + pad;
+			_banner = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + 16, width, height);
+			_titleBox = new Rectangle(_banner.Left + pad, _banner.Top + pad, textWidth, title.Height);
+			_stepsBox = new Rectangle(_banner.Left + pad, _titleBox.Bottom + gap, textWidth, steps.Height);
+			_everyButton = new Rectangle(_titleBox.Right + 3 * pad, _banner.Top + pad, every.Width + 24, buttonHeight);
+			_cancelButton = new Rectangle(_everyButton.Right + pad, _banner.Top + pad, cancel.Width + 24, buttonHeight);
 			// end BLOCK
 		}
 
@@ -285,12 +286,10 @@ internal sealed partial class QrWindow
 				return;
 			}
 			using (var back = new SolidBrush(Color.FromArgb(235, 24, 24, 28)))
-			using (var edge = new Pen(Color.DeepSkyBlue, 2))
 			{
 				graphics.FillRectangle(back, _banner);
-				graphics.DrawRectangle(edge, _banner);
 			}
-			var flags = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter;
+			var flags = TextFormatFlags.NoPadding;
 			TextRenderer.DrawText(graphics, Title, _titleFont, _titleBox, Color.White, flags);
 			TextRenderer.DrawText(graphics, Steps, _stepsFont, _stepsBox, Color.Gainsboro, flags);
 			Button(_everyButton, "Read every screen", Color.FromArgb(0, 120, 215));
