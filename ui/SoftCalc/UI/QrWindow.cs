@@ -868,7 +868,7 @@ internal sealed partial class QrWindow : Form
 		_scores.BeginUpdate();
 		_scores.Items.Clear();
 		var made = _made;
-		if (made?.Code is { } code)
+		if (made?.Code is { IsQr: true } code)    // a barcode has no masks (round B)
 		{
 			foreach (var score in made.Scores)
 			{
