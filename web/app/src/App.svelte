@@ -11,6 +11,8 @@
 	import CompoundView from "./components/CompoundView.svelte";
 	import RandomView from "./components/RandomView.svelte";
 	import GraphView from "./components/GraphView.svelte";
+	import QrView from "./components/QrView.svelte";
+	import type { QrStart } from "./lib/qr/actions";
 	import HelpView from "./components/HelpView.svelte";
 	import AboutView from "./components/AboutView.svelte";
 	import NamesSheet from "./components/NamesSheet.svelte";
@@ -51,6 +53,17 @@
 		helpOpen = true;
 	};
 	// A timer or alarm is done: the sound as Timers' option says (owner 2026-11-28), and a buzz on a phone
+	// A :qr line: its text drawn; :qr alone the clipboard's text or picture; :qr wifi alone its form (round W2)
+	calc.onqr = action =>
+	{
+		if (typeof action.text === "string")
+			qrStart = { text: action.text };
+		else if (action.clipboard)
+			qrStart = { read: "clipboard" };
+		else if (action.make === "wifi")
+			qrStart = { note: "The Wi-Fi form comes in the next round: type :qr wifi name password" };
+	};
+
 	calc.ondone = (countdown, late) =>
 	{
 		if (late)
@@ -138,6 +151,7 @@
 	let graphOpen = $state(false);
 	let compoundOpen = $state(false);
 	let timersOpen = $state(false);
+	let qrStart: QrStart | null = $state(null);    // the QR view, open when set (owner 2026-12-16, web QR W1)
 	let readout = $state("");    // stopwatch, timers, alarms at the right of the hint line (owner 2026-11-28)
 	let soundUntil = 0;          // a repeating sound goes on until then (or a key, a tap)
 	let sounding = $state(false);
@@ -322,7 +336,7 @@
 
 	async function openMore()
 	{
-		const choice = await pick("SoftCalc", ["Functions", "Conversions", "Variables", "Graph", "Compound", "Random", "Timers", "Settings", "Export", "Import", "Help", "About", "Clear History"]);
+		const choice = await pick("SoftCalc", ["Functions", "Conversions", "Variables", "Graph", "Compound", "Random", "Timers", "QR code", "Settings", "Export", "Import", "Help", "About", "Clear History"]);
 		if (choice === "Functions") await openFunctions();
 		else if (choice === "Conversions") await openConversions();
 		else if (choice === "Variables") namesOpen = true;
@@ -331,6 +345,7 @@
 		else if (choice === "Compound") compoundOpen = true;
 		else if (choice === "Random") randomOpen = true;
 		else if (choice === "Timers") timersOpen = true;
+		else if (choice === "QR code") qrStart = {};
 		else if (choice === "Help") { helpTopic = null; helpOpen = true; }
 		else if (choice === "About") { aboutOpen = true; }
 		else if (choice === "Export") await exportFiles();
@@ -546,7 +561,7 @@
 		const result = entry.kind === "result";
 		const table = result ? parseTable(entry.text) : null;
 		const choice = await pick(entry.input, [...(result ? ["Insert result"] : []), "Insert line",
-			...(result ? ["Copy result"] : []), ...(table ? ["Copy as table"] : []), "Copy line", "Delete line"]);
+			...(result ? ["Copy result"] : []), ...(table ? ["Copy as table"] : []), "Copy line", "QR code", "Delete line"]);
 		if (choice === "Insert result" || choice === "Insert line")
 		{
 			calc.insertText(choice === "Insert result" ? entry.text : entry.input, choice === "Insert result");
@@ -556,6 +571,12 @@
 			const text = choice === "Copy as table" && table ? tableTsv(table) : choice === "Copy result" ? entry.text : entry.input;
 			const done = await copyText(text);
 			calc.say(done ? "Copied" : "Could not copy");
+		}
+		else if (choice === "QR code")
+		{
+			// the desktop's Send via QR code: the result, or the line as typed (a `:` line as shown)
+			qrStart = { line: { input: entry.input.startsWith(":") ? entry.display : entry.input, result: result ? entry.text : null } };
+			return;
 		}
 		else if (choice === "Delete line")
 		{
@@ -652,7 +673,7 @@
 		{
 			return 2;
 		}
-		if (aboutOpen)    // Back goes straight to the main screen (owner 2026-12-14)
+		if (aboutOpen || qrStart)    // Back goes straight to the main screen (owner 2026-12-14; QR opens from Input and History too)
 		{
 			return 1;
 		}
@@ -723,9 +744,10 @@
 		else if (helpOpen && helpTopic) helpTopic = null;
 		else if (graphOpen && graphInner) graphView?.closeInner();
 		else if (randomOpen && randomInner) randomView?.closeInner();
-		else if (aboutOpen)
+		else if (aboutOpen || qrStart)
 		{
 			aboutOpen = false;
+			qrStart = null;
 			focusInput();
 		}
 		else if (helpOpen || namesOpen || settingsOpen || graphOpen || compoundOpen || randomOpen || timersOpen)
@@ -887,6 +909,10 @@
 	{/if}
 	{#if timersOpen}
 		<TimersView {calc} {sounding} onquiet={quiet} onclose={() => { timersOpen = false; focusInput(); }} />
+	{/if}
+	{#if qrStart}
+		<QrView {calc} start={qrStart} onclose={() => { qrStart = null; focusInput(); }}
+			oninsert={text => { qrStart = null; calc.insertText(text, false); focusInput(); }} />
 	{/if}
 	{#if compoundOpen}
 		<CompoundView {calc} onclose={() => { compoundOpen = false; focusInput(); }}

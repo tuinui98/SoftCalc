@@ -1,0 +1,199 @@
+// QrCasesTests.cs - The QR cases the desktop and the web share (data/qr-cases.json; owner 2026-12-16, web QR plan)
+//
+// The web app ports the desktop's QR logic to TypeScript (what a code holds,
+// PromptPay, the product prefixes, the code made for a text and its mask
+// scores). Both check themselves against data/qr-cases.json, so the two
+// answer alike. The file is the desktop's own answers: this test fails when
+// they change; set SOFTCALC_WRITE_QR_CASES=1 and run it to write the file
+// again, then look at the diff.
+
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SoftCalc.Logic;
+using ZXing;
+
+namespace SoftCalc.Tests;
+
+public class QrCasesTests
+{
+	private static readonly (string Text, BarcodeFormat Format)[] Kinds =
+	[
+		("https://example.com/a?b=1", BarcodeFormat.QR_CODE),
+		("HTTP://EXAMPLE.COM", BarcodeFormat.QR_CODE),
+		("www.example.com", BarcodeFormat.QR_CODE),
+		("example.com", BarcodeFormat.QR_CODE),
+		("ftp://example.com/file", BarcodeFormat.QR_CODE),
+		("1.5", BarcodeFormat.QR_CODE),
+		("2+3 = 5", BarcodeFormat.QR_CODE),
+		("สวัสดี 12.5 บาท", BarcodeFormat.QR_CODE),
+		("x=5\nf(x) = x^2 + sin(x)", BarcodeFormat.QR_CODE),
+		("WIFI:T:WPA;S:home;P:pass1;;", BarcodeFormat.QR_CODE),
+		("WIFI:S:my\\;net;T:WPA;P:p\\:w\\\\d;H:true;;", BarcodeFormat.QR_CODE),
+		("WIFI:T:nopass;S:open cafe;;", BarcodeFormat.QR_CODE),
+		("mailto:a@example.com?subject=Hi&body=There", BarcodeFormat.QR_CODE),
+		("a@example.com", BarcodeFormat.QR_CODE),
+		("MATMSG:TO:a@example.com;SUB:Hi;BODY:There;;", BarcodeFormat.QR_CODE),
+		("SMTP:a@example.com:Hi:There", BarcodeFormat.QR_CODE),
+		("tel:+66812345678", BarcodeFormat.QR_CODE),
+		("TEL:0812345678", BarcodeFormat.QR_CODE),
+		("sms:0812345678?body=Hello", BarcodeFormat.QR_CODE),
+		("sms:0812345678&body=Hello", BarcodeFormat.QR_CODE),
+		("SMSTO:0812345678:Hello", BarcodeFormat.QR_CODE),
+		("smsto:0812345678", BarcodeFormat.QR_CODE),
+		("BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane\nFN:Jane Doe\nTEL:0812345678\nEND:VCARD", BarcodeFormat.QR_CODE),
+		("BEGIN:VCARD\nVERSION:3.0\nORG:Acme Ltd\nEND:VCARD", BarcodeFormat.QR_CODE),
+		("MECARD:N:Doe,Jane;TEL:0812345678;;", BarcodeFormat.QR_CODE),
+		("BEGIN:VEVENT\nSUMMARY:Meeting\nDTSTART:20261220T090000\nDTEND:20261220T100000\nEND:VEVENT", BarcodeFormat.QR_CODE),
+		("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nSUMMARY:Party\nDTSTART:20261231T200000Z\nEND:VEVENT\nEND:VCALENDAR", BarcodeFormat.QR_CODE),
+		("geo:13.7563,100.5018", BarcodeFormat.QR_CODE),
+		("geo:13.7563,100.5018?q=Bangkok", BarcodeFormat.QR_CODE),
+		("GEO:-33.8688,151.2093", BarcodeFormat.QR_CODE),
+		("00020101021129370016A000000677010111011300668123456785802TH53037646304E1C2", BarcodeFormat.QR_CODE),
+		("00020101021229370016A000000677010111021312345678901235802TH5303764540512.506304ABCD", BarcodeFormat.QR_CODE),
+		("000201010211", BarcodeFormat.QR_CODE),
+		("00020101021129370016A000000677010111011300668123456785802TH530376463045D82", BarcodeFormat.QR_CODE),
+		("00020101021229390016A00000067701011103151234567890123455802TH530376454040.016304CCC0", BarcodeFormat.QR_CODE),
+		("8851234567898", BarcodeFormat.EAN_13),
+		("9780306406157", BarcodeFormat.EAN_13),
+		("9790260000438", BarcodeFormat.EAN_13),
+		("2001234567893", BarcodeFormat.EAN_13),
+		("036000291452", BarcodeFormat.UPC_A),
+		("01234565", BarcodeFormat.UPC_E),
+		("96385074", BarcodeFormat.EAN_8),
+		("https://example.com", BarcodeFormat.DATA_MATRIX),
+		("HELLO-123", BarcodeFormat.CODE_39),
+		("hello", BarcodeFormat.CODE_128),
+		("12345678", BarcodeFormat.ITF),
+		("A12345B", BarcodeFormat.CODABAR),
+		("WIFI:T:WPA;S:home;P:pass1;;", BarcodeFormat.AZTEC),
+		("tel:0812345678", BarcodeFormat.PDF_417),
+	];
+
+	private static readonly (string Id, decimal? Amount)[] Payments =
+	[
+		("081-234-5678", null),
+		("0812345678", 12.5m),
+		("66812345678", null),
+		("1234567890123", 100m),
+		("123456789012345", 0.01m),
+		("12345", null),
+		("08123x5678", null),
+		("0812345678", 0m),
+		("0812345678", 1.005m),
+		("0812345678", 99999999999m),
+	];
+
+	private static readonly (string Text, char? Level, int? Mask, int? Version)[] Codes =
+	[
+		("HELLO", null, null, null),
+		("https://example.com/a?b=1", null, null, null),
+		("2+3 = 5", 'H', null, null),
+		("12345678901234567890", 'Q', 3, null),
+		("SoftCalc", 'L', null, 4),
+		("WIFI:T:WPA;S:home;P:pass1;;", null, 6, null),
+		("สวัสดี 12.5 บาท", null, null, null),
+		("", null, null, null),
+		("a much longer text that will not fit", null, null, 1),
+	];
+
+	[Fact]
+	public void TheSharedFileHoldsTheDesktopsAnswers()
+	{
+		string path = Path.Combine(Root(), "data", "qr-cases.json");
+		var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+		string now = Build().ToJsonString(options).Replace("\r\n", "\n") + "\n";
+		if (Environment.GetEnvironmentVariable("SOFTCALC_WRITE_QR_CASES") == "1")
+		{
+			File.WriteAllText(path, now);
+		}
+		Assert.Equal(now, File.ReadAllText(path).Replace("\r\n", "\n"));
+	}
+
+	private static JsonObject Build()
+	{
+		var kinds = new JsonArray();
+		foreach (var (text, format) in Kinds)
+		{
+			var found = QrReader.Kind(text, format);
+			kinds.Add(new JsonObject
+			{
+				["text"] = text,
+				["format"] = format.ToString(),
+				["kind"] = found.Kind.ToString(),
+				["label"] = found.Label,
+				["formatName"] = found.Format,
+				["network"] = found.Network,
+				["password"] = found.Password,
+				["brief"] = QrReader.Brief(text),
+			});
+		}
+		var payments = new JsonArray();
+		foreach (var (id, amount) in Payments)
+		{
+			var (text, error) = PromptPay.Make(id, amount);
+			payments.Add(new JsonObject
+			{
+				["id"] = id,
+				["amount"] = amount?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+				["text"] = text,
+				["error"] = error,
+			});
+		}
+		var codes = new JsonArray();
+		foreach (var (text, level, mask, version) in Codes)
+		{
+			var made = QrCode.Make(text, new QrOptions(level, mask, QrOptions.StandardWeights, version));
+			var item = new JsonObject
+			{
+				["text"] = text,
+				["level"] = level?.ToString(),
+				["mask"] = mask,
+				["version"] = version,
+				["error"] = made.Error,
+			};
+			if (made.Code is { } code)
+			{
+				item["madeLevel"] = code.Level.ToString();
+				item["madeVersion"] = code.Version;
+				item["madeMask"] = code.Mask;
+				item["auto"] = made.AutoMask;
+				var rows = new JsonArray();
+				for (int y = code.QuietY; y < code.Height - code.QuietY; y++)
+				{
+					var row = new char[code.Width - 2 * code.QuietX];
+					for (int x = 0; x < row.Length; x++)
+					{
+						row[x] = code.Modules[y, x + code.QuietX] ? '#' : '.';
+					}
+					rows.Add(new string(row));
+				}
+				item["rows"] = rows;
+				var scores = new JsonArray();
+				foreach (var s in made.Scores)
+				{
+					scores.Add(new JsonArray(s.N1, s.N2, s.N3, s.N4, Math.Round(s.Dark, 4), s.Total));
+				}
+				item["scores"] = scores;
+			}
+			codes.Add(item);
+		}
+		return new JsonObject
+		{
+			["about"] = "The desktop's QR answers (ui/SoftCalc.Tests/QrCasesTests.cs writes them); the web checks itself against them",
+			["kinds"] = kinds,
+			["promptpay"] = payments,
+			["codes"] = codes,
+		};
+	}
+
+	private static string Root()
+	{
+		var folder = new DirectoryInfo(AppContext.BaseDirectory);
+		while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, "data")))
+		{
+			folder = folder.Parent;
+		}
+		return folder?.FullName ?? throw new DirectoryNotFoundException("data folder not found");
+	}
+}

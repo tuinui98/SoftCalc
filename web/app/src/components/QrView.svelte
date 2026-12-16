@@ -1,0 +1,458 @@
+<!-- QrView.svelte - ⋮ > QR code: a text as a QR code, and codes read from the camera or a picture
+     (owner 2026-12-16: web QR plan, round W1; the desktop's QR & Barcode window).
+     The code is drawn from the text box as it is typed (level M, else L, as the desktop). Opened
+     from a History line, Result / Line / Line = result choose what goes in. Camera reads codes
+     from the back camera until one is found; Picture reads a picture file; Clipboard takes the
+     clipboard's text or picture where the browser lets it. A code read shows what it holds, with
+     its own button (Open link, Call, Message, E-mail, Map), the Wi-Fi password to copy, or Add to
+     definitions for a `:qr defs` text; several codes in a picture are listed to choose from.
+     Nothing is opened or joined by reading. Save keeps PNG and SVG; Copy the text. -->
+<script lang="ts">
+	import { onDestroy, onMount, tick } from "svelte";
+	import type { Calculator } from "../lib/calc";
+	import { copySecret, copyText } from "../lib/clipboard";
+	import { pickFiles, saveFiles } from "../lib/files";
+	import { tapOn } from "../lib/repeat";
+	import { AUTO, draw, make, read, svg, type QrMade } from "../lib/qr/code";
+	import { brief, kind, type QrFound } from "../lib/qr/kind";
+	import { definitions, opener, type QrStart } from "../lib/qr/actions";
+
+	let { calc, start, onclose, oninsert }: {
+		calc: Calculator;
+		start: QrStart;
+		onclose: () => void;
+		oninsert: (text: string) => void;
+	} = $props();
+
+	const tap = (button: HTMLElement, act: () => void) => ({ destroy: tapOn(button, () => act()) });
+
+	// svelte-ignore state_referenced_locally
+	const line = start.line ?? null;
+	type Part = "result" | "line" | "both";
+	// svelte-ignore state_referenced_locally
+	let part: Part = $state(line?.result !== null && line?.result !== undefined ? "result" : "line");
+	let text = $state("");
+	let made: QrMade | null = $state(null);
+	let info = $state("");
+	let infoBad = $state(false);
+	let found: QrFound[] = $state([]);
+	let chosen: QrFound | null = $state(null);
+	let readFrom = $state("");
+	let showPassword = $state(false);
+	let scanning = $state(false);
+	let canvas: HTMLCanvasElement;
+	let video: HTMLVideoElement | undefined = $state();
+	let stream: MediaStream | null = null;
+	let scanTimer: ReturnType<typeof setTimeout> | undefined;
+	let drawTimer: ReturnType<typeof setTimeout> | undefined;
+	let drawing = 0;
+
+	const what = $derived(chosen ?? (text ? kind(text) : null));
+	const open = $derived(what ? opener(what) : null);
+	const defs = $derived(text ? definitions(text) : null);
+
+	function lineText(p: Part): string
+	{
+		if (!line)
+			return "";
+		if (p === "result" && line.result !== null)
+			return line.result;
+		if (p === "both" && line.result !== null)
+			return `${line.input} = ${line.result}`;
+		return line.input;
+	}
+
+	onMount(() =>
+	{
+		text = start.text ?? lineText(part);
+		if (start.note)
+			say(start.note);
+		void redraw();
+		if (start.read === "camera")
+			void camera();
+		else if (start.read === "picture")
+			void picture();
+		else if (start.read === "clipboard")
+			void clipboard();
+	});
+
+	onDestroy(() =>
+	{
+		stopCamera();
+		clearTimeout(drawTimer);
+	});
+
+	function say(message: string, bad = false)
+	{
+		info = message;
+		infoBad = bad;
+	}
+
+	//==================================================================
+	//  The code drawn from the text
+	//==================================================================
+	async function redraw()
+	{
+		const ticket = ++drawing;
+		const now = text;
+		if (now.length === 0)
+		{
+			made = null;
+			canvas.width = canvas.height = 0;
+			if (!scanning && !readFrom)
+				say("Type a text, or read a code with Camera, Picture or Clipboard");
+			return;
+		}
+		let result: QrMade;
+		try
+		{
+			result = await make(now, AUTO);
+		}
+		catch (error)
+		{
+			say(`Could not load the QR library: ${String(error)}`, true);
+			return;
+		}
+		if (ticket !== drawing)
+			return;    // the text changed meanwhile
+		made = result;
+		if (!result.code)
+		{
+			canvas.width = canvas.height = 0;
+			say(result.error ?? "", true);
+			return;
+		}
+		draw(canvas, result.code, 8);
+		const c = result.code;
+		const holds = what ? what.label : "text";
+		const who = brief(now);
+		const head = readFrom ? `Read ${readFrom}: ${holds}` : holds[0].toUpperCase() + holds.slice(1);
+		say(`${head}${who ? ` (${who})` : ""}. Version ${c.version}, level ${c.level}, mask ${c.mask}, ${c.bytes} byte${c.bytes === 1 ? "" : "s"}`
+			+ (c.version > 10 ? ". A large code: an older phone may not read it; a shorter text helps" : ""));
+	}
+
+	function typed()
+	{
+		chosen = null;
+		readFrom = "";
+		showPassword = false;
+		clearTimeout(drawTimer);
+		drawTimer = setTimeout(() => void redraw(), 250);
+	}
+
+	function choosePart(p: Part)
+	{
+		part = p;
+		text = lineText(p);
+		chosen = null;
+		readFrom = "";
+		void redraw();
+	}
+
+	//==================================================================
+	//  Reading codes
+	//==================================================================
+	async function show(codes: QrFound[], from: string)
+	{
+		found = codes;
+		if (codes.length === 0)
+		{
+			say(`No QR code or barcode found ${from}`, true);
+			return;
+		}
+		pickFound(codes[0], from);
+	}
+
+	function pickFound(code: QrFound, from = readFrom)
+	{
+		chosen = code;
+		readFrom = from;
+		showPassword = false;
+		text = code.text;
+		void redraw();
+	}
+
+	async function picture()
+	{
+		const files = await pickFiles("image/*");
+		if (files.length === 0)
+			return;
+		say("Reading...");
+		try
+		{
+			await show(await read(files[0]), `in ${files[0].name}`);
+		}
+		catch (error)
+		{
+			say(`Could not read the picture: ${String(error)}`, true);
+		}
+	}
+
+	async function clipboard()
+	{
+		try
+		{
+			if (navigator.clipboard?.read)
+			{
+				for (const item of await navigator.clipboard.read())
+				{
+					const type = item.types.find(t => t.startsWith("image/"));
+					if (type)
+					{
+						const codes = await read(await item.getType(type));
+						if (codes.length === 0)
+						{
+							say("The clipboard's picture holds no QR code or barcode", true);
+							return;
+						}
+						await show(codes, "from the clipboard");
+						return;
+					}
+				}
+			}
+			const copied = await navigator.clipboard.readText();
+			if (copied)
+			{
+				found = [];
+				chosen = null;
+				readFrom = "";
+				text = copied;
+				await redraw();
+			}
+			else
+			{
+				say("The clipboard holds no text or picture", true);
+			}
+		}
+		catch
+		{
+			say("The browser did not let SoftCalc read the clipboard: paste the text in the box", true);
+		}
+	}
+
+	async function camera()
+	{
+		if (!navigator.mediaDevices?.getUserMedia)
+		{
+			say("This browser has no camera for pages (it needs https)", true);
+			return;
+		}
+		try
+		{
+			stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+		}
+		catch (error)
+		{
+			say(`The camera did not start: ${(error as Error).name === "NotAllowedError" ? "not allowed" : String(error)}`, true);
+			return;
+		}
+		scanning = true;
+		say("Point the camera at a code");
+		await tick();
+		if (!video)
+			return;
+		video.srcObject = stream;
+		await video.play().catch(() => {});
+		scan();
+	}
+
+	// A frame every quarter second until a code is found
+	function scan()
+	{
+		scanTimer = setTimeout(async () =>
+		{
+			if (!scanning || !video || video.videoWidth === 0)
+			{
+				if (scanning)
+					scan();
+				return;
+			}
+			const frame = document.createElement("canvas");
+			frame.width = video.videoWidth;
+			frame.height = video.videoHeight;
+			const g = frame.getContext("2d", { willReadFrequently: true })!;
+			g.drawImage(video, 0, 0);
+			const codes = await read(g.getImageData(0, 0, frame.width, frame.height)).catch(() => []);
+			if (!scanning)
+				return;
+			if (codes.length > 0)
+			{
+				stopCamera();
+				navigator.vibrate?.(60);
+				await show(codes, "from the camera");
+				return;
+			}
+			scan();
+		}, 250);
+	}
+
+	function stopCamera()
+	{
+		scanning = false;
+		clearTimeout(scanTimer);
+		stream?.getTracks().forEach(track => track.stop());
+		stream = null;
+	}
+
+	//==================================================================
+	//  What the code holds, and the code kept
+	//==================================================================
+	async function savePicture()
+	{
+		if (!made?.code)
+			return;
+		const big = document.createElement("canvas");
+		draw(big, made.code, 12);
+		const blob = await new Promise<Blob | null>(resolve => big.toBlob(resolve, "image/png"));
+		if (!blob)
+			return;
+		const folder = await saveFiles([
+			{ name: "qr-code.png", type: "image/png", bytes: new Uint8Array(await blob.arrayBuffer()) },
+			{ name: "qr-code.svg", type: "image/svg+xml", bytes: new TextEncoder().encode(svg(made.code)) },
+		]);
+		say(`Saved qr-code.png and qr-code.svg to ${folder}`);
+	}
+
+	async function addDefinitions()
+	{
+		if (!defs)
+			return;
+		say(await calc.importFile("QR code", new TextEncoder().encode(defs)));
+	}
+
+	async function copy(value: string, secret = false)
+	{
+		const done = secret ? await copySecret(value) : await copyText(value);
+		say(done ? (secret ? "Password copied (cleared from the clipboard in 30 s)" : "Copied") : "Could not copy", !done);
+	}
+</script>
+
+<div class="qr" role="dialog" aria-label="QR code">
+	<div class="head">
+		<span class="name">QR code</span>
+		<div class="tools">
+			<button use:tap={() => void camera()} disabled={scanning}>Camera</button>
+			<button use:tap={() => void picture()}>Picture</button>
+			<button use:tap={() => void clipboard()}>Clipboard</button>
+		</div>
+		<button class="bar" use:tap={onclose}>Done</button>
+	</div>
+	<div class="body">
+		{#if scanning}
+			<div class="camera">
+				<!-- svelte-ignore a11y_media_has_caption -->
+				<video bind:this={video} playsinline muted></video>
+				<button class="pill" use:tap={stopCamera}>Stop camera</button>
+			</div>
+		{/if}
+		<div class="code" class:hidden={scanning || !made?.code}>
+			<canvas bind:this={canvas} aria-label="The QR code"></canvas>
+		</div>
+		<p class="info" class:bad={infoBad}>{info}</p>
+
+		{#if found.length > 1}
+			<div class="found">
+				{#each found as code, i (i)}
+					<button class:on={code === chosen} use:tap={() => pickFound(code)}>
+						{i + 1} of {found.length}: {code.label}: {code.text.length > 50 ? code.text.slice(0, 50) + "..." : code.text}
+					</button>
+				{/each}
+			</div>
+		{/if}
+
+		{#if what?.kind === "Wifi" && what.network}
+			<div class="wifi">
+				<span>Network <b>{what.network}</b></span>
+				{#if what.password}
+					<span>Password <b>{showPassword ? what.password : "•".repeat(Math.min(what.password.length, 12))}</b></span>
+					<div class="row">
+						<button class="pill" use:tap={() => { showPassword = !showPassword; }}>{showPassword ? "Hide" : "Show"}</button>
+						<button class="pill" use:tap={() => void copy(what!.password!, true)}>Copy password</button>
+					</div>
+				{/if}
+			</div>
+		{/if}
+
+		<div class="row">
+			{#if open}<a class="pill strong" href={open.href} target="_blank" rel="noopener noreferrer">{open.label}</a>{/if}
+			{#if defs}<button class="pill strong" use:tap={() => void addDefinitions()}>Add to definitions</button>{/if}
+		</div>
+
+		{#if line}
+			<div class="switch">
+				{#if line.result !== null}<button class:on={part === "result"} use:tap={() => choosePart("result")}>Result</button>{/if}
+				<button class:on={part === "line"} use:tap={() => choosePart("line")}>Line</button>
+				{#if line.result !== null}<button class:on={part === "both"} use:tap={() => choosePart("both")}>Line = result</button>{/if}
+			</div>
+		{/if}
+		<textarea bind:value={text} oninput={typed} rows="4" placeholder="Text for the QR code"
+			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
+		<div class="row">
+			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
+			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
+			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
+			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save</button>
+		</div>
+	</div>
+</div>
+
+<style>
+	.qr
+	{
+		position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column;
+		background: var(--page); color: var(--ink); height: 100dvh;
+	}
+	.head
+	{
+		display: flex; align-items: center; justify-content: space-between; padding: 4px 6px;
+		padding-top: max(4px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line);
+	}
+	.name { margin: 0 10px; font-size: 20px; font-weight: 500; flex: none; }
+	.tools { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; }
+	.tools button, .pill, .switch button
+	{
+		height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 17px; background: none; flex: none;
+		color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; touch-action: manipulation;
+		display: inline-flex; align-items: center; text-decoration: none;
+	}
+	.tools button:disabled, .pill:disabled { opacity: 0.4; }
+	.pill.strong { border-color: var(--select); color: var(--select); font-weight: 600; }
+	.bar
+	{
+		min-width: 44px; height: 40px; border: none; border-radius: 20px; background: none; color: var(--select);
+		font: inherit; font-size: 16px; padding: 0 12px; cursor: pointer; touch-action: manipulation;
+	}
+	.body
+	{
+		flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+		padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+	}
+	.code { display: flex; justify-content: center; }
+	.code.hidden { display: none; }
+	.code canvas
+	{
+		width: min(100%, 340px, 45dvh); height: auto; image-rendering: pixelated; border-radius: 4px;
+	}
+	.camera { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+	.camera video { width: min(100%, 420px); max-height: 50dvh; border-radius: 8px; background: #000; }
+	.info { margin: 0; font-size: 14px; color: var(--faint); overflow-wrap: anywhere; }
+	.info.bad { color: var(--error); }
+	.found { display: flex; flex-direction: column; gap: 4px; }
+	.found button
+	{
+		text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: none;
+		color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; overflow-wrap: anywhere;
+	}
+	.found button.on { border-color: var(--select); }
+	.wifi { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+	.wifi b { overflow-wrap: anywhere; }
+	.row { display: flex; flex-wrap: wrap; gap: 6px; }
+	.row:empty { display: none; }
+	.switch { display: flex; gap: 6px; flex-wrap: wrap; }
+	.switch button.on { border-color: var(--select); color: var(--select); }
+	textarea
+	{
+		font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+		background: var(--page); color: var(--ink); resize: vertical; min-height: 80px;
+	}
+</style>

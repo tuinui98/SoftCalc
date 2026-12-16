@@ -1,0 +1,1305 @@
+{
+  "about": "The desktop's QR answers (ui/SoftCalc.Tests/QrCasesTests.cs writes them); the web checks itself against them",
+  "kinds": [
+    {
+      "text": "https://example.com/a?b=1",
+      "format": "QR_CODE",
+      "kind": "Link",
+      "label": "a link",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "HTTP://EXAMPLE.COM",
+      "format": "QR_CODE",
+      "kind": "Link",
+      "label": "a link",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "www.example.com",
+      "format": "QR_CODE",
+      "kind": "Link",
+      "label": "a link",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "example.com",
+      "format": "QR_CODE",
+      "kind": "Link",
+      "label": "a link",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "ftp://example.com/file",
+      "format": "QR_CODE",
+      "kind": "Text",
+      "label": "text",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "1.5",
+      "format": "QR_CODE",
+      "kind": "Text",
+      "label": "text",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "2+3 = 5",
+      "format": "QR_CODE",
+      "kind": "Text",
+      "label": "text",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "สวัสดี 12.5 บาท",
+      "format": "QR_CODE",
+      "kind": "Text",
+      "label": "text",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "x=5\nf(x) = x^2 + sin(x)",
+      "format": "QR_CODE",
+      "kind": "Text",
+      "label": "text",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "WIFI:T:WPA;S:home;P:pass1;;",
+      "format": "QR_CODE",
+      "kind": "Wifi",
+      "label": "a Wi-Fi network, home",
+      "formatName": null,
+      "network": "home",
+      "password": "pass1",
+      "brief": null
+    },
+    {
+      "text": "WIFI:S:my\\;net;T:WPA;P:p\\:w\\\\d;H:true;;",
+      "format": "QR_CODE",
+      "kind": "Wifi",
+      "label": "a Wi-Fi network, my;net",
+      "formatName": null,
+      "network": "my;net",
+      "password": "p:w\\d",
+      "brief": null
+    },
+    {
+      "text": "WIFI:T:nopass;S:open cafe;;",
+      "format": "QR_CODE",
+      "kind": "Wifi",
+      "label": "a Wi-Fi network, open cafe",
+      "formatName": null,
+      "network": "open cafe",
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "mailto:a@example.com?subject=Hi&body=There",
+      "format": "QR_CODE",
+      "kind": "Email",
+      "label": "an e-mail",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "a@example.com"
+    },
+    {
+      "text": "a@example.com",
+      "format": "QR_CODE",
+      "kind": "Email",
+      "label": "an e-mail",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "a@example.com"
+    },
+    {
+      "text": "MATMSG:TO:a@example.com;SUB:Hi;BODY:There;;",
+      "format": "QR_CODE",
+      "kind": "Email",
+      "label": "an e-mail",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "a@example.com"
+    },
+    {
+      "text": "SMTP:a@example.com:Hi:There",
+      "format": "QR_CODE",
+      "kind": "Email",
+      "label": "an e-mail",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "a@example.com"
+    },
+    {
+      "text": "tel:+66812345678",
+      "format": "QR_CODE",
+      "kind": "Phone",
+      "label": "a phone number",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "+66812345678"
+    },
+    {
+      "text": "TEL:0812345678",
+      "format": "QR_CODE",
+      "kind": "Phone",
+      "label": "a phone number",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "0812345678"
+    },
+    {
+      "text": "sms:0812345678?body=Hello",
+      "format": "QR_CODE",
+      "kind": "Sms",
+      "label": "a text message",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "SMS 0812345678"
+    },
+    {
+      "text": "sms:0812345678&body=Hello",
+      "format": "QR_CODE",
+      "kind": "Sms",
+      "label": "a text message",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "SMS 0812345678"
+    },
+    {
+      "text": "SMSTO:0812345678:Hello",
+      "format": "QR_CODE",
+      "kind": "Sms",
+      "label": "a text message",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "SMS 0812345678"
+    },
+    {
+      "text": "smsto:0812345678",
+      "format": "QR_CODE",
+      "kind": "Sms",
+      "label": "a text message",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "SMS 0812345678"
+    },
+    {
+      "text": "BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane\nFN:Jane Doe\nTEL:0812345678\nEND:VCARD",
+      "format": "QR_CODE",
+      "kind": "Contact",
+      "label": "a contact",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "Jane Doe"
+    },
+    {
+      "text": "BEGIN:VCARD\nVERSION:3.0\nORG:Acme Ltd\nEND:VCARD",
+      "format": "QR_CODE",
+      "kind": "Contact",
+      "label": "a contact",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "Acme Ltd"
+    },
+    {
+      "text": "MECARD:N:Doe,Jane;TEL:0812345678;;",
+      "format": "QR_CODE",
+      "kind": "Contact",
+      "label": "a contact",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "Jane Doe"
+    },
+    {
+      "text": "BEGIN:VEVENT\nSUMMARY:Meeting\nDTSTART:20261220T090000\nDTEND:20261220T100000\nEND:VEVENT",
+      "format": "QR_CODE",
+      "kind": "Event",
+      "label": "an event",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "Meeting"
+    },
+    {
+      "text": "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nSUMMARY:Party\nDTSTART:20261231T200000Z\nEND:VEVENT\nEND:VCALENDAR",
+      "format": "QR_CODE",
+      "kind": "Event",
+      "label": "an event",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "Party"
+    },
+    {
+      "text": "geo:13.7563,100.5018",
+      "format": "QR_CODE",
+      "kind": "Place",
+      "label": "a place",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "13.7563, 100.5018"
+    },
+    {
+      "text": "geo:13.7563,100.5018?q=Bangkok",
+      "format": "QR_CODE",
+      "kind": "Place",
+      "label": "a place",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "13.7563, 100.5018"
+    },
+    {
+      "text": "GEO:-33.8688,151.2093",
+      "format": "QR_CODE",
+      "kind": "Place",
+      "label": "a place",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": "-33.8688, 151.2093"
+    },
+    {
+      "text": "00020101021129370016A000000677010111011300668123456785802TH53037646304E1C2",
+      "format": "QR_CODE",
+      "kind": "Payment",
+      "label": "a PromptPay code to 081-234-5678 (phone), any amount (its checksum is wrong: do not pay with it)",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "00020101021229370016A000000677010111021312345678901235802TH5303764540512.506304ABCD",
+      "format": "QR_CODE",
+      "kind": "Payment",
+      "label": "a PromptPay code to 1234567890123 (national or tax ID), 12.50 baht (its checksum is wrong: do not pay with it)",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "000201010211",
+      "format": "QR_CODE",
+      "kind": "Payment",
+      "label": "a payment code (EMVCo)",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "00020101021129370016A000000677010111011300668123456785802TH530376463045D82",
+      "format": "QR_CODE",
+      "kind": "Payment",
+      "label": "a PromptPay code to 081-234-5678 (phone), any amount",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "00020101021229390016A00000067701011103151234567890123455802TH530376454040.016304CCC0",
+      "format": "QR_CODE",
+      "kind": "Payment",
+      "label": "a PromptPay code to 123456789012345 (e-wallet), 0.01 baht",
+      "formatName": null,
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "8851234567898",
+      "format": "EAN_13",
+      "kind": "Text",
+      "label": "an EAN-13 product number, given out by GS1 Thailand (885)",
+      "formatName": "EAN-13",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "9780306406157",
+      "format": "EAN_13",
+      "kind": "Text",
+      "label": "an EAN-13 number, a book (ISBN) (978)",
+      "formatName": "EAN-13",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "9790260000438",
+      "format": "EAN_13",
+      "kind": "Text",
+      "label": "an EAN-13 number, printed music (ISMN)",
+      "formatName": "EAN-13",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "2001234567893",
+      "format": "EAN_13",
+      "kind": "Text",
+      "label": "an EAN-13 number, a store's own number (200)",
+      "formatName": "EAN-13",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "036000291452",
+      "format": "UPC_A",
+      "kind": "Text",
+      "label": "a UPC-A product number, given out by GS1 US (United States and Canada) (003)",
+      "formatName": "UPC-A",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "01234565",
+      "format": "UPC_E",
+      "kind": "Text",
+      "label": "a UPC-E product number, given out by GS1 US (United States and Canada) (000)",
+      "formatName": "UPC-E",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "96385074",
+      "format": "EAN_8",
+      "kind": "Text",
+      "label": "an EAN-8 product number, given out by GS1 Global Office (short numbers) (963)",
+      "formatName": "EAN-8",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "https://example.com",
+      "format": "DATA_MATRIX",
+      "kind": "Link",
+      "label": "a Data Matrix code, a link",
+      "formatName": "Data Matrix",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "HELLO-123",
+      "format": "CODE_39",
+      "kind": "Text",
+      "label": "a Code 39 code, text",
+      "formatName": "Code 39",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "hello",
+      "format": "CODE_128",
+      "kind": "Text",
+      "label": "a Code 128 code, text",
+      "formatName": "Code 128",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "12345678",
+      "format": "ITF",
+      "kind": "Text",
+      "label": "an ITF code, text",
+      "formatName": "ITF",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "A12345B",
+      "format": "CODABAR",
+      "kind": "Text",
+      "label": "a Codabar code, text",
+      "formatName": "Codabar",
+      "network": null,
+      "password": null,
+      "brief": null
+    },
+    {
+      "text": "WIFI:T:WPA;S:home;P:pass1;;",
+      "format": "AZTEC",
+      "kind": "Wifi",
+      "label": "an Aztec code, a Wi-Fi network, home",
+      "formatName": "Aztec",
+      "network": "home",
+      "password": "pass1",
+      "brief": null
+    },
+    {
+      "text": "tel:0812345678",
+      "format": "PDF_417",
+      "kind": "Phone",
+      "label": "a PDF417 code, a phone number",
+      "formatName": "PDF417",
+      "network": null,
+      "password": null,
+      "brief": "0812345678"
+    }
+  ],
+  "promptpay": [
+    {
+      "id": "081-234-5678",
+      "amount": null,
+      "text": "00020101021129370016A000000677010111011300668123456785802TH530376463045D82",
+      "error": null
+    },
+    {
+      "id": "0812345678",
+      "amount": "12.5",
+      "text": "00020101021229370016A000000677010111011300668123456785802TH5303764540512.506304C900",
+      "error": null
+    },
+    {
+      "id": "66812345678",
+      "amount": null,
+      "text": "00020101021129370016A000000677010111011300668123456785802TH530376463045D82",
+      "error": null
+    },
+    {
+      "id": "1234567890123",
+      "amount": "100",
+      "text": "00020101021229370016A000000677010111021312345678901235802TH53037645406100.006304BB6C",
+      "error": null
+    },
+    {
+      "id": "123456789012345",
+      "amount": "0.01",
+      "text": "00020101021229390016A00000067701011103151234567890123455802TH530376454040.016304CCC0",
+      "error": null
+    },
+    {
+      "id": "12345",
+      "amount": null,
+      "text": null,
+      "error": "A PromptPay ID is a phone number (10 digits), a national or tax ID (13) or an e-wallet ID (15)"
+    },
+    {
+      "id": "08123x5678",
+      "amount": null,
+      "text": null,
+      "error": "A PromptPay ID is a phone number (10 digits), a national or tax ID (13) or an e-wallet ID (15)"
+    },
+    {
+      "id": "0812345678",
+      "amount": "0",
+      "text": null,
+      "error": "The amount must be more than 0"
+    },
+    {
+      "id": "0812345678",
+      "amount": "1.005",
+      "text": null,
+      "error": "The amount has at most 2 decimals (satang)"
+    },
+    {
+      "id": "0812345678",
+      "amount": "99999999999",
+      "text": null,
+      "error": "The amount is too large"
+    }
+  ],
+  "codes": [
+    {
+      "text": "HELLO",
+      "level": null,
+      "mask": null,
+      "version": null,
+      "error": null,
+      "madeLevel": "M",
+      "madeVersion": 1,
+      "madeMask": 2,
+      "auto": 2,
+      "rows": [
+        "#######...###.#######",
+        "#.....#....#..#.....#",
+        "#.###.#.#.#.#.#.###.#",
+        "#.###.#.#..##.#.###.#",
+        "#.###.#.#####.#.###.#",
+        "#.....#.##..#.#.....#",
+        "#######.#.#.#.#######",
+        "........#..##........",
+        "#.#####.....#.#####..",
+        "....#..###..#..#.####",
+        "##..####...#.#..##..#",
+        "..##.....#.....##....",
+        "....####..##.#..#.#..",
+        "........#.#####..#.##",
+        "#######.....#.##..#.#",
+        "#.....#.#######..#..#",
+        "#.###.#.#.#.#..#..#..",
+        "#.###.#.#...#..#..#..",
+        "#.###.#.#..#.#..#.#..",
+        "#.....#...#....##.#.#",
+        "#######.#.##.#..#.#.."
+      ],
+      "scores": [
+        [
+          172,
+          99,
+          200,
+          0,
+          52.1542,
+          471
+        ],
+        [
+          206,
+          144,
+          160,
+          0,
+          48.5261,
+          510
+        ],
+        [
+          200,
+          99,
+          0,
+          0,
+          49.4331,
+          299
+        ],
+        [
+          176,
+          135,
+          40,
+          0,
+          51.2472,
+          351
+        ],
+        [
+          173,
+          141,
+          40,
+          0,
+          53.0612,
+          354
+        ],
+        [
+          199,
+          168,
+          40,
+          0,
+          47.619,
+          407
+        ],
+        [
+          181,
+          99,
+          40,
+          0,
+          52.1542,
+          320
+        ],
+        [
+          198,
+          150,
+          160,
+          0,
+          53.0612,
+          508
+        ]
+      ]
+    },
+    {
+      "text": "https://example.com/a?b=1",
+      "level": null,
+      "mask": null,
+      "version": null,
+      "error": null,
+      "madeLevel": "M",
+      "madeVersion": 2,
+      "madeMask": 2,
+      "auto": 2,
+      "rows": [
+        "#######..#.###..#.#######",
+        "#.....#...#.#####.#.....#",
+        "#.###.#.###...#...#.###.#",
+        "#.###.#.#.#..###..#.###.#",
+        "#.###.#.#..###..#.#.###.#",
+        "#.....#.#...#.##..#.....#",
+        "#######.#.#.#.#.#.#######",
+        "........##.##.#.#........",
+        "#.#####..#####....#####..",
+        "........#..#.#...#.#...#.",
+        "#....######..####..#.#.##",
+        "##..#.....#.#.###.##....#",
+        ".#.##.##########.##.#.###",
+        "###.##.#.##.....#..#.#.#.",
+        "#..#.##.#..##..#..####.##",
+        "#.##...##..#..#######...#",
+        "#.#.##########..#####.#..",
+        "........#.#.#####...##...",
+        "#######..#...##.#.#.#.###",
+        "#.....#.###.#.#.#...##.##",
+        "#.###.#.##...########.#..",
+        "#.###.#.#.###..#.##.#####",
+        "#.###.#.#.#..#.#.....##.#",
+        "#.....#.........##.###..#",
+        "#######.##.#.#...########"
+      ],
+      "scores": [
+        [
+          258,
+          225,
+          80,
+          0,
+          51.52,
+          563
+        ],
+        [
+          221,
+          201,
+          0,
+          0,
+          50.24,
+          422
+        ],
+        [
+          232,
+          147,
+          40,
+          0,
+          54.4,
+          419
+        ],
+        [
+          273,
+          204,
+          120,
+          0,
+          53.76,
+          597
+        ],
+        [
+          243,
+          183,
+          80,
+          0,
+          53.12,
+          506
+        ],
+        [
+          231,
+          219,
+          80,
+          0,
+          51.68,
+          530
+        ],
+        [
+          209,
+          192,
+          80,
+          10,
+          55.36,
+          491
+        ],
+        [
+          236,
+          222,
+          200,
+          0,
+          49.92,
+          658
+        ]
+      ]
+    },
+    {
+      "text": "2+3 = 5",
+      "level": "H",
+      "mask": null,
+      "version": null,
+      "error": null,
+      "madeLevel": "H",
+      "madeVersion": 1,
+      "madeMask": 5,
+      "auto": 5,
+      "rows": [
+        "#######.#..##.#######",
+        "#.....#...#...#.....#",
+        "#.###.#.##.##.#.###.#",
+        "#.###.#....##.#.###.#",
+        "#.###.#.####..#.###.#",
+        "#.....#...##..#.....#",
+        "#######.#.#.#.#######",
+        "........#.#.#........",
+        ".....##...#...#.#.#.#",
+        ".#####.###.##.#.#....",
+        "#.#...##..#....#.#...",
+        "##.#.....#####.#..#.#",
+        "##.#####.##.....#..##",
+        "........#...#..##.###",
+        "#######..##....#.#...",
+        "#.....#.##..##..#.##.",
+        "#.###.#...#..###...#.",
+        "#.###.#...###...#.#..",
+        "#.###.#..#.##.#######",
+        "#.....#...######..#..",
+        "#######..##.#.#.##.#."
+      ],
+      "scores": [
+        [
+          198,
+          120,
+          80,
+          0,
+          48.5261,
+          398
+        ],
+        [
+          204,
+          123,
+          200,
+          0,
+          51.2472,
+          527
+        ],
+        [
+          179,
+          144,
+          80,
+          0,
+          51.2472,
+          403
+        ],
+        [
+          174,
+          138,
+          120,
+          0,
+          50.3401,
+          432
+        ],
+        [
+          170,
+          162,
+          120,
+          0,
+          49.4331,
+          452
+        ],
+        [
+          179,
+          105,
+          40,
+          0,
+          50.3401,
+          324
+        ],
+        [
+          181,
+          126,
+          80,
+          0,
+          50.7937,
+          387
+        ],
+        [
+          194,
+          153,
+          120,
+          0,
+          48.5261,
+          467
+        ]
+      ]
+    },
+    {
+      "text": "12345678901234567890",
+      "level": "Q",
+      "mask": 3,
+      "version": null,
+      "error": null,
+      "madeLevel": "Q",
+      "madeVersion": 1,
+      "madeMask": 3,
+      "auto": 4,
+      "rows": [
+        "#######..#.#..#######",
+        "#.....#.###...#.....#",
+        "#.###.#.####..#.###.#",
+        "#.###.#..##...#.###.#",
+        "#.###.#..####.#.###.#",
+        "#.....#...#.#.#.....#",
+        "#######.#.#.#.#######",
+        "..........#..........",
+        ".###.##....#......##.",
+        "#...#...#.#.#.#..####",
+        ".#..#.##........#.#..",
+        "..#.#....####.#.....#",
+        "..#...#..##.##.##..#.",
+        "........##....##.#..#",
+        "#######...#.##...###.",
+        "#.....#.#.........##.",
+        "#.###.#..##...##...##",
+        "#.###.#.##.#..####.#.",
+        "#.###.#.##..#.##.##..",
+        "#.....#.##...#.###.##",
+        "#######..##..#..#..#."
+      ],
+      "scores": [
+        [
+          178,
+          114,
+          80,
+          0,
+          49.8866,
+          372
+        ],
+        [
+          184,
+          141,
+          200,
+          0,
+          51.7007,
+          525
+        ],
+        [
+          194,
+          159,
+          80,
+          0,
+          51.7007,
+          433
+        ],
+        [
+          191,
+          153,
+          40,
+          0,
+          47.619,
+          384
+        ],
+        [
+          177,
+          129,
+          0,
+          0,
+          53.9683,
+          306
+        ],
+        [
+          219,
+          195,
+          160,
+          0,
+          53.5147,
+          574
+        ],
+        [
+          183,
+          114,
+          80,
+          10,
+          56.2358,
+          387
+        ],
+        [
+          199,
+          132,
+          80,
+          0,
+          48.9796,
+          411
+        ]
+      ]
+    },
+    {
+      "text": "SoftCalc",
+      "level": "L",
+      "mask": null,
+      "version": 4,
+      "error": null,
+      "madeLevel": "L",
+      "madeVersion": 4,
+      "madeMask": 5,
+      "auto": 5,
+      "rows": [
+        "#######..###.###.###.###..#######",
+        "#.....#....##..#..##...##.#.....#",
+        "#.###.#..###..#.#..#####..#.###.#",
+        "#.###.#.#.##..##..##..##..#.###.#",
+        "#.###.#.#.#.####.#....#.#.#.###.#",
+        "#.....#..##..##.##..###...#.....#",
+        "#######.#.#.#.#.#.#.#.#.#.#######",
+        ".........#..##...##..#..#........",
+        "##...###.##.#.##.....##.#...##...",
+        "##.#...#..#...#...#...#...##..#.#",
+        "..#####.##.##.....##.#.##..###.#.",
+        ".#..#.....##..###..##.##.#.####..",
+        "#.##.##.###..##..##..##..##.##..#",
+        ".###...#..#.###..#...##.##....###",
+        "#.#####.#.#..#####..#.#..##..###.",
+        "#...##.####.###.###.###.#...###..",
+        "...##.##.#..#.##.....##.####...#.",
+        "....#...###.....#.#.#......###..#",
+        ".####.##.##.###.###.###.####.##.#",
+        ".#..##.##.##..###..##.##.#.######",
+        ".######.#.##....#.####.#.......##",
+        "###.#...#.#.##..##..##..###.#.#..",
+        "#.##.###..#..#####..#.#..##..#.#.",
+        "#.###.....#.##...##..#..#.#...###",
+        "####.##...####.###.###.##########",
+        "........#.......#.#.#...#...##.#.",
+        "#######.#####.....##.#..#.#.#..#.",
+        "#.....#.####...#...#...##...##..#",
+        "#.###.#..#.#....#.####.######.#.#",
+        "#.###.#..##.###..#...##..##...#..",
+        "#.###.#..#.#...#...#.....##...###",
+        "#.....#.#.#.##...##..#.##...#.#..",
+        "#######.###.#.##.....##.##..####."
+      ],
+      "scores": [
+        [
+          212,
+          336,
+          160,
+          0,
+          49.9541,
+          708
+        ],
+        [
+          243,
+          312,
+          200,
+          0,
+          50.6887,
+          755
+        ],
+        [
+          371,
+          270,
+          80,
+          0,
+          50.7805,
+          721
+        ],
+        [
+          399,
+          387,
+          80,
+          0,
+          48.944,
+          866
+        ],
+        [
+          323,
+          255,
+          80,
+          0,
+          48.3012,
+          658
+        ],
+        [
+          319,
+          297,
+          0,
+          0,
+          51.607,
+          616
+        ],
+        [
+          359,
+          297,
+          200,
+          0,
+          51.1478,
+          856
+        ],
+        [
+          330,
+          378,
+          200,
+          0,
+          50.5969,
+          908
+        ]
+      ]
+    },
+    {
+      "text": "WIFI:T:WPA;S:home;P:pass1;;",
+      "level": null,
+      "mask": 6,
+      "version": null,
+      "error": null,
+      "madeLevel": "M",
+      "madeVersion": 3,
+      "madeMask": 6,
+      "auto": 6,
+      "rows": [
+        "#######.##.#####.#....#######",
+        "#.....#.##..####.###..#.....#",
+        "#.###.#.##...##....#..#.###.#",
+        "#.###.#...###.##.#..#.#.###.#",
+        "#.###.#.######.#.#.#..#.###.#",
+        "#.....#...#..##...#...#.....#",
+        "#######.#.#.#.#.#.#.#.#######",
+        ".........##...#....##........",
+        "#..######.##.#########..#.###",
+        ".##..#..##.#..#....#.#..#...#",
+        ".#...##...###.#..##.###..##..",
+        "...#.#..#####.##.#.#...##....",
+        "..###.###..#.##...#...#.#...#",
+        "..#.....#.###....#..#.####...",
+        "##.#.##.##..#.##.###.#.#.##.#",
+        ".#.#......#.###.#...#.#..####",
+        ".#....##..#....#..#......####",
+        "###.#..###.##.......#..###..#",
+        "#######.#.##.##.#.##....###.#",
+        "##.##...##..##.##...###.#####",
+        "##.##.##.##..#....#.#####.#.#",
+        "........#..#.#..#####...#..##",
+        "#######.##..##.##..##.#.#....",
+        "#.....#.#..#.#..#.#.#...##.#.",
+        "#.###.#.###.##.###.######.##.",
+        "#.###.#.#.....#.#.#.##..#.##.",
+        "#.###.#..##.###.#.#..#.##.###",
+        "#.....#..##...##.....#..###.#",
+        "#######.####....#####..####.."
+      ],
+      "scores": [
+        [
+          276,
+          273,
+          120,
+          0,
+          50.8918,
+          669
+        ],
+        [
+          272,
+          255,
+          240,
+          0,
+          50.1784,
+          767
+        ],
+        [
+          287,
+          219,
+          80,
+          0,
+          50.2973,
+          586
+        ],
+        [
+          295,
+          276,
+          160,
+          0,
+          49.9405,
+          731
+        ],
+        [
+          274,
+          255,
+          240,
+          0,
+          49.346,
+          769
+        ],
+        [
+          279,
+          234,
+          200,
+          0,
+          50.5351,
+          713
+        ],
+        [
+          280,
+          225,
+          40,
+          0,
+          51.843,
+          545
+        ],
+        [
+          287,
+          279,
+          320,
+          0,
+          51.1296,
+          886
+        ]
+      ]
+    },
+    {
+      "text": "สวัสดี 12.5 บาท",
+      "level": null,
+      "mask": null,
+      "version": null,
+      "error": null,
+      "madeLevel": "M",
+      "madeVersion": 3,
+      "madeMask": 3,
+      "auto": 3,
+      "rows": [
+        "#######.##..#..##..#..#######",
+        "#.....#.#..#..##.##.#.#.....#",
+        "#.###.#..#######..#.#.#.###.#",
+        "#.###.#.###.#...####..#.###.#",
+        "#.###.#..#.###...#.##.#.###.#",
+        "#.....#..##...#....#..#.....#",
+        "#######.#.#.#.#.#.#.#.#######",
+        "........#...###....##........",
+        "#.##.###.....##.#####.#..#.##",
+        "..####.#.####..##.##.###...##",
+        ".####.###..##.##.#.....##.###",
+        "##..##.#########.#.#..#.###..",
+        ".#.#.###.#..#....##.###..####",
+        "#.#.#....#.###....#######...#",
+        "##..####...##.#....#.....#...",
+        "#.####.#.###.#..###..#....##.",
+        "#.#...##.#.##...##..#.#.#...#",
+        ".#.##..#..##.#..###..##.#..#.",
+        "#..#.##..#.......##.#...#####",
+        "..#.#...#.#.#..........#.#...",
+        ".#.#.##.#....#.#.##########.#",
+        "........#######...###...#..##",
+        "#######.##...#.#.#.##.#.#.###",
+        "#.....#.#.......##.##...#####",
+        "#.###.#..#..#.##.###########.",
+        "#.###.#.##.#..###.#.#####...#",
+        "#.###.#.#.#..####..##..###..#",
+        "#.....#..#..#.#..#####.##.##.",
+        "#######.##.#.#..#......#.#.#."
+      ],
+      "scores": [
+        [
+          259,
+          243,
+          80,
+          0,
+          49.9405,
+          582
+        ],
+        [
+          272,
+          219,
+          160,
+          0,
+          50.8918,
+          651
+        ],
+        [
+          294,
+          306,
+          120,
+          0,
+          51.4863,
+          720
+        ],
+        [
+          283,
+          246,
+          40,
+          0,
+          52.5565,
+          569
+        ],
+        [
+          265,
+          273,
+          160,
+          0,
+          50.2973,
+          698
+        ],
+        [
+          289,
+          285,
+          200,
+          0,
+          49.5838,
+          774
+        ],
+        [
+          296,
+          270,
+          80,
+          0,
+          53.7455,
+          646
+        ],
+        [
+          258,
+          264,
+          80,
+          0,
+          49.4649,
+          602
+        ]
+      ]
+    },
+    {
+      "text": "",
+      "level": null,
+      "mask": null,
+      "version": null,
+      "error": "Nothing to put in a QR code"
+    },
+    {
+      "text": "a much longer text that will not fit",
+      "level": null,
+      "mask": null,
+      "version": 1,
+      "error": "Too long for version 1 (36 bytes; version 3 or larger at level M)"
+    }
+  ]
+}
