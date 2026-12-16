@@ -38,6 +38,8 @@ internal sealed partial class QrWindow
 	private readonly ComboBox _textSize = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 70 };
 	private readonly NumericUpDown _space = new() { Minimum = 2, Maximum = 10, Width = 48 };
 	private readonly CheckBox _kindIcon = new() { Text = "Icon of the code's &kind by the text below", AutoSize = true };
+	private readonly CheckBox _turned = new() { Text = "Tur&n a barcode 90°", AutoSize = true };
+	private Control? _logoRow;
 	private static readonly int[] TextSizes = { 0, 4, 5, 6, 8, 10, 12, 15, 20 };
 	private readonly NumericUpDown _logoSize = new() { Minimum = 10, Maximum = 30, Width = 48 };
 	private readonly Label _logoName = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 7, 3, 0) };
@@ -142,10 +144,13 @@ internal sealed partial class QrWindow
 		var removeLogo = new Button { Text = "&Remove", AutoSize = true };
 		logoRow.Controls.AddRange(new Control[] { pickLogo, removeLogo, _logoSize, new Label { Text = "%", AutoSize = true, Margin = new Padding(0, 7, 0, 0) }, _logoName });
 		Row("Logo", logoRow);
+		_logoRow = logoRow;
 		Row("&Frame", _frame);
 		var spaceRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
 		spaceRow.Controls.AddRange(new Control[] { _space, new Label { Text = "modules round the frame", AutoSize = true, Margin = new Padding(0, 7, 0, 0) } });
 		Row("&Space", spaceRow);
+		panel.Controls.Add(new Label());
+		panel.Controls.Add(_turned);
 		Row("Text &above", _topCaption);
 		panel.Controls.Add(new Label());
 		panel.Controls.Add(_topFromCode);
@@ -176,6 +181,7 @@ internal sealed partial class QrWindow
 			+ " A set size shrinks when a line would not fit");
 		tips.SetToolTip(_space, "Room outside the frame, for decorations (Icons tab); without a frame, the ground round the code");
 		tips.SetToolTip(_kindIcon, "A Wi-Fi, phone, mail, map pin... icon before the text below, by what the code holds");
+		tips.SetToolTip(_turned, "A 1D or 2D code drawn a quarter turn, its bars across; the texts stay level");
 		tips.SetToolTip(_captionFromCode, "The line from what the code holds: a network's name, a PromptPay payee and amount, a link's site");
 		tips.SetToolTip(reset, "Black on white, square, no logo, frame or text");
 		// end BLOCK 2
@@ -203,6 +209,14 @@ internal sealed partial class QrWindow
 		_textSize.SelectedIndexChanged += (_, _) => Change(s => s.TextPercent = TextSizes[Math.Max(0, _textSize.SelectedIndex)]);
 		_space.ValueChanged += (_, _) => Change(s => s.Space = (int)_space.Value);
 		_kindIcon.CheckedChanged += (_, _) => Change(s => s.KindIcon = _kindIcon.Checked);
+		_turned.CheckedChanged += (_, _) =>
+		{
+			if (!_styling)
+			{
+				_prefs.Style.Turned = _turned.Checked;
+				Redraw();
+			}
+		};
 		autoFont.Click += (_, _) => Change(s =>
 		{
 			s.Font = "";
@@ -246,8 +260,20 @@ internal sealed partial class QrWindow
 			Redraw();
 		};
 		LoadLogo();
+		ShowStyleFor(_isQr.Checked);
 		// end BLOCK 3
 		return panel;
+	}
+
+	// A barcode (round B): its bars square, no corners or logo; a turn for it only
+	private void ShowStyleFor(bool qr)
+	{
+		_dots.Enabled = _corners.Enabled = qr;
+		if (_logoRow != null)
+		{
+			_logoRow.Enabled = qr;
+		}
+		_turned.Enabled = !qr;
 	}
 
 	// The controls as the style says
@@ -275,6 +301,7 @@ internal sealed partial class QrWindow
 		_textSize.SelectedIndex = Math.Max(0, Array.IndexOf(TextSizes, style.TextPercent));
 		_space.Value = style.Space;
 		_kindIcon.Checked = style.KindIcon;
+		_turned.Checked = style.Turned;
 		_logoSize.Value = style.LogoPercent;
 		_logoName.Text = style.Logo.Length == 0 ? "" : Path.GetFileName(style.Logo);
 		foreach (var (part, _) in Parts)
@@ -374,7 +401,7 @@ internal sealed partial class QrWindow
 			string part = _view.PartAt(point);
 			if (part == "sticker" && _view.Code is { } code && _view.Current is { } layout)
 			{
-				int at = QrArt.StickerAt(_prefs.Style, layout, code.Size, point);
+				int at = QrArt.StickerAt(_prefs.Style, layout, point);
 				_prefs.Style.Stickers[at] = _prefs.Style.Stickers[at] with { Color = hex };
 				StyleChanged();
 			}
@@ -441,6 +468,10 @@ internal sealed partial class QrWindow
 		{
 			return null;
 		}
+		if (_view.Code is { IsQr: false } barcode)
+		{
+			return barcode.Content ?? text;    // a barcode's text under it, its check digit too
+		}
 		string caption = _kind.Kind switch
 		{
 			QrKind.Wifi when _kind.Network != null => "Wi-Fi: " + _kind.Network,
@@ -466,7 +497,8 @@ internal sealed partial class QrWindow
 		{
 			string? colours = QrArt.ColourWarning(_prefs.Style);
 			using var picture = QrArt.Picture(code, _prefs.Style, _logo, _view.Caption, 4);
-			bool reads = QrReader.Read(picture).Any(found => found.Text == _drawn);
+			string expected = code.Content ?? _drawn;
+			bool reads = QrReader.Read(picture).Any(found => found.Text == expected || "0" + found.Text == expected);    // an EAN-13 of 0... reads as UPC-A
 			_styleWarning = !reads ? "the styled code does not read back: change the style" : colours;
 		}
 		ShowInfo();

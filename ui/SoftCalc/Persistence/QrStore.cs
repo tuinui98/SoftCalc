@@ -24,6 +24,10 @@ internal sealed class QrSaved
 	public int? Version { get; set; }
 	public int? Mask { get; set; }
 	public QrStyle Style { get; set; } = new();
+	public string? Format { get; set; }    // round B: a barcode's ZXing format; null a QR code
+	public int? BarHeight { get; set; }
+	public int? RowHeight { get; set; }
+	public bool Rectangle { get; set; }
 	public DateTime Created { get; set; }
 	public DateTime Modified { get; set; }
 }
@@ -93,6 +97,7 @@ internal sealed class QrStore
 			code.Level = code.Level is 'L' or 'M' or 'Q' or 'H' ? code.Level : null;
 			code.Version = code.Version is >= 1 and <= 40 ? code.Version : null;
 			code.Mask = code.Mask is >= 0 and <= 7 ? code.Mask : null;
+			code.Format = Logic.Barcode.Kind(code.Format ?? "") != null ? code.Format : null;
 		}
 	}
 
@@ -115,6 +120,23 @@ internal sealed class QrStore
 		PruneImages();
 	}
 
+	// A barcode's kind, height and shape; none for a QR code
+	private static void Barcode(QrSaved saved, QrOptions options)
+	{
+		saved.Format = options.IsQr ? null : options.Format;
+		saved.BarHeight = options.IsQr ? null : options.BarHeight;
+		saved.RowHeight = options.IsQr ? null : options.RowHeight;
+		saved.Rectangle = !options.IsQr && options.Rectangle;
+	}
+
+	/// <summary>The options a kept code was made with.</summary>
+	public static QrOptions OptionsOf(QrSaved saved) =>
+		new QrOptions(saved.Level, saved.Mask, (int[])QrOptions.StandardWeights.Clone(), saved.Version)
+		{
+			Format = saved.Format ?? Logic.Barcode.Qr, BarHeight = saved.BarHeight ?? 40, RowHeight = saved.RowHeight ?? 3,
+			Rectangle = saved.Rectangle, Turned = saved.Style.Turned,
+		};
+
 	public QrSaved? Find(string id) => File.Codes.FirstOrDefault(code => code.Id == id);
 
 	/// <summary>A code kept, its pictures copied in; the newest first.</summary>
@@ -126,6 +148,7 @@ internal sealed class QrStore
 			Id = Guid.NewGuid().ToString("N"), Name = name, Text = text, Level = options.Level, Version = options.Version,
 			Mask = options.Mask, Style = Keep(style), Created = now, Modified = now,
 		};
+		Barcode(saved, options);
 		File.Codes.Insert(0, saved);
 		Save();
 		return saved;
@@ -138,6 +161,7 @@ internal sealed class QrStore
 		saved.Level = options.Level;
 		saved.Version = options.Version;
 		saved.Mask = options.Mask;
+		Barcode(saved, options);
 		saved.Style = Keep(style);
 		saved.Modified = DateTime.UtcNow;
 		Save();

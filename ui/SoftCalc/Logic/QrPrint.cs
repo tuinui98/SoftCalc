@@ -18,7 +18,7 @@ internal static class QrPrint
 		{
 			return codes;
 		}
-		if (!differ)
+		if (!differ || !first.IsQr)    // a barcode has no masks
 		{
 			codes.AddRange(Enumerable.Repeat(first, copies));
 			return codes;
@@ -44,7 +44,7 @@ internal static class QrPrint
 	public static SizeF PictureCm(QrCode code, QrStyle style, QrWords? caption, double codeCm)
 	{
 		var unit = QrArt.Layout(code, style, caption, 1, Point.Empty).Whole.Size;
-		double module = codeCm / (code.Size - 8);
+		double module = codeCm / code.Span;
 		return new SizeF((float)(unit.Width * module), (float)(unit.Height * module));
 	}
 

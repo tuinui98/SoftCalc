@@ -178,13 +178,13 @@ public class QrArtTests
 		var nearLeft = new PointF(layout.Code.X + 30, middle.Y);
 		foreach (var centre in new[] { middle, nearLeft, new PointF(-50, -50), new PointF(5000, 5000) })
 		{
-			var placed = QrArt.Place(new QrSticker { Icon = "fill/heart", Size = 0.15 }, layout, code.Size, centre);
-			var box = QrArt.StickerBox(placed, layout, code.Size);
+			var placed = QrArt.Place(new QrSticker { Icon = "fill/heart", Size = 0.15 }, layout, centre);
+			var box = QrArt.StickerBox(placed, layout);
 			Assert.False(box.IntersectsWith(layout.Keep), $"{centre}: {box} on {layout.Keep}");
 			Assert.True(RectangleF.Inflate(layout.Whole, 1, 1).Contains(box), $"{centre}: {box} out of {layout.Whole}");
 		}
-		var left = QrArt.Place(new QrSticker { Icon = "fill/heart" }, layout, code.Size, nearLeft);
-		Assert.True(QrArt.StickerBox(left, layout, code.Size).Right <= layout.Keep.Left + 0.5f);    // out by the nearest side
+		var left = QrArt.Place(new QrSticker { Icon = "fill/heart" }, layout, nearLeft);
+		Assert.True(QrArt.StickerBox(left, layout).Right <= layout.Keep.Left + 0.5f);    // out by the nearest side
 	}
 
 	[Fact]
@@ -196,12 +196,11 @@ public class QrArtTests
 		foreach (var (key, x, y) in new[] { ("fill/wifi", 0.0, 0.0), ("regular/heart", 1.0, 0.0), ("fill/star", 0.0, 1.0) })
 		{
 			var whole = layout.Whole;
-			style.Stickers.Add(QrArt.Place(new QrSticker { Icon = key, Color = key == "fill/star" ? "#C2410C" : "" }, layout,
-				code.Size, new PointF(whole.X + (float)(x * whole.Width), whole.Y + (float)(y * whole.Height))));
+			style.Stickers.Add(QrArt.Place(new QrSticker { Icon = key, Color = key == "fill/star" ? "#C2410C" : "" }, layout, new PointF(whole.X + (float)(x * whole.Width), whole.Y + (float)(y * whole.Height))));
 		}
 		using var picture = QrArt.Picture(code, style, null, null, 4);
 		Assert.True(Reads(picture, Text));
-		var box = Rectangle.Round(QrArt.StickerBox(style.Stickers[2], layout, code.Size));
+		var box = Rectangle.Round(QrArt.StickerBox(style.Stickers[2], layout));
 		var orange = ColorTranslator.FromHtml("#C2410C");
 		bool coloured = false;
 		for (int y = box.Top; y < box.Bottom && !coloured; y++)
@@ -217,8 +216,8 @@ public class QrArtTests
 		XNamespace ns = "http://www.w3.org/2000/svg";
 		Assert.Equal(3, svg.Root!.Elements(ns + "svg").Count());
 		Assert.Contains(svg.Root.Elements(ns + "svg"), icon => (string?)icon.Attribute("fill") == "#C2410C");
-		Assert.Equal(1, QrArt.StickerAt(style, layout, code.Size, Point.Round(Centre(QrArt.StickerBox(style.Stickers[1], layout, code.Size)))));
-		Assert.Equal(-1, QrArt.StickerAt(style, layout, code.Size, Point.Round(Centre(layout.Code))));
+		Assert.Equal(1, QrArt.StickerAt(style, layout, Point.Round(Centre(QrArt.StickerBox(style.Stickers[1], layout)))));
+		Assert.Equal(-1, QrArt.StickerAt(style, layout, Point.Round(Centre(layout.Code))));
 	}
 
 	private static PointF Centre(RectangleF box) => new(box.X + box.Width / 2, box.Y + box.Height / 2);

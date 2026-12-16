@@ -161,7 +161,7 @@ internal sealed partial class QrWindow
 		var thumb = new Bitmap(ThumbSize, ThumbSize);
 		using var g = Graphics.FromImage(thumb);
 		g.Clear(Color.White);
-		var made = QrCode.Make(saved.Text, new QrOptions(saved.Level, saved.Mask, (int[])QrOptions.StandardWeights.Clone(), saved.Version));
+		var made = QrCode.Make(saved.Text, QrStore.OptionsOf(saved));
 		if (made.Code is { } code)
 		{
 			var logo = saved.Style.Logo.Length > 0 ? QrImages.Get(saved.Style.Logo) : null;
@@ -221,6 +221,28 @@ internal sealed partial class QrWindow
 		LoadLogo();
 		ShowStyle();
 		_level.SelectedIndex = saved.Level switch { 'L' => 1, 'M' => 2, 'Q' => 3, 'H' => 4, _ => 0 };
+		// round B: a barcode's type, kind, height and shape
+		var kind = Barcode.Kind(saved.Format ?? "");
+		if (kind != null)
+		{
+			if (kind.Is2D)
+			{
+				_prefs.Kind2D = kind.Format;
+			}
+			else
+			{
+				_prefs.Kind1D = kind.Format;
+			}
+			_prefs.BarHeight = saved.BarHeight ?? _prefs.BarHeight;
+			_prefs.RowHeight = saved.RowHeight ?? _prefs.RowHeight;
+			_prefs.Rectangle = saved.Rectangle;
+		}
+		_showing = true;
+		(kind == null ? _isQr : kind.Is2D ? _is2D : _is1D).Checked = true;
+		_shape.SelectedIndex = _prefs.Rectangle ? 1 : 0;
+		_showing = false;
+		_prefs.Group = kind == null ? "qr" : kind.Is2D ? "2d" : "1d";
+		ShowType();
 		ShowText(saved.Text);
 		_version.SelectedIndex = saved.Version ?? 0;
 		_mask.SelectedIndex = saved.Mask is { } mask ? mask + 1 : 0;

@@ -222,8 +222,31 @@ A QR code carries a text to a phone: its camera reads it.
   digits, such as GS1 Thailand for 885: where the brand registered, not
   where the goods were made; 978 and 979 are books (ISBN), 977
   magazines (ISSN), 2 a store's own numbers. A Codabar's start and stop
-  letters are dropped. For now the text read is drawn as a QR code;
-  drawing barcodes comes later.
+  letters are dropped. The text read is drawn again as the same kind
+  (GS1 DataBar and MaxiCode as a QR code).
+- **Making barcodes:** in the Code column, **Type** picks **QR**,
+  **1D barcode** or **2D**. For 1D and 2D, **Kind** takes the place of
+  Level: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, Code 93, ITF
+  and Codabar; Data Matrix, PDF417 and Aztec. Version, mask and the
+  penalty table are hidden then.
+  - The text is checked for the kind, with the reason when it does not
+    fit. EAN and UPC take digits: type them without the check digit
+    and it is added (the line under the code says which), or with it
+    and it is checked. Code 39 and Code 93 take A-Z, 0-9 and
+    `- . space $ / + %` (Code 128 takes small letters too); ITF an even
+    count of digits (ITF-14: 14); Codabar 0-9 and `- $ : / . +`, with
+    A-D only at the ends. Thai goes in 2D codes only.
+  - **Height:** a 1D code's bars as a share of its width; a PDF417's
+    rows in modules. A Data Matrix is a **Square** or a **Rectangle**
+    (Shape); an Aztec code is always square.
+  - The Style tab works on barcodes too: colours, frame, texts, icons.
+    The bars stay square: Dots, Corners and the logo are for QR codes.
+    **Turn a barcode 90°** draws a 1D or 2D code a quarter turn; the
+    texts stay level. **From the code** under a product number puts its
+    digits there, the check digit too.
+  - Copy, Save image, Print (the width is the code's own, without its
+    quiet zone), Full screen and Saved keep the kind. Each copy looks
+    different is for QR codes only.
 - **Make ▾** has the other codes a phone camera acts on, each with its
   own form: **Phone number** (the phone calls it), **Text message
   (SMS)** (a number and a message ready to send), **E-mail** (address,

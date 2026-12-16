@@ -930,15 +930,17 @@ ends 1:1, the drag insert line is visible enough on dark.
         pixels, about 1.4 px a bar) is too thin to read; pictures up to
         a million pixels are read again at twice the size, which helps a
         shrunk Data Matrix, not thin bars.
-  - [ ] Barcodes round B, making (plan 2026-12-16, owner OK): a Type
-        choice (QR default, EAN-13, EAN-8, UPC-A, Code 128, Code 39,
-        ITF, Codabar, and the 2D ones if kept), the text checked with
-        the reason (check digit added or checked, Code 39's letters,
-        Thai only in 2D), bars drawn with the style's colours, frame,
-        texts and icons (not rounded or round dots), the mask column
-        hidden, Copy / Save / Print (width in cm) / Full screen / Saved.
-  - [ ] Decide (owner 2026-12-16): make the other 2D kinds too (Data
-        Matrix, PDF417, Aztec), or 1D only.
+  - [x] (built 2026-12-16, desktop) Barcodes round B, making (owner
+        2026-12-16): Type a radio, QR / 1D barcode / 2D; for 1D and 2D
+        Level becomes Kind (EAN-13, EAN-8, UPC-A, UPC-E, Code 128,
+        Code 39, Code 93, ITF, Codabar; Data Matrix, PDF417, Aztec, the
+        owner kept the 2D ones), version, mask and penalties hidden. The
+        text checked with the reason (check digit added or checked, Code
+        39/93 letters, ITF even, Codabar letters, Thai 2D only). Height:
+        1D bars % of the width, PDF417 row modules, Data Matrix square or
+        rectangle. Style: square bars, no corners or logo; Turn 90° (the
+        bars, not the texts). Read codes drawn again as their kind.
+        Logic/Barcode.cs; QrCode a rectangle with its own quiet zone.
   - [x] (built 2026-12-15, desktop, round 5) Style, for print (owner 2026-12-08; was "not recommended", the
         owner wants it): rounded blocks (corners cut), circle dots, a
         logo on top (level H), a text and a decorated frame around the

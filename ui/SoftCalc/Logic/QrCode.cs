@@ -13,6 +13,10 @@
 // dark away from 50%), each scaled by the user's weight over the standard's
 // (3, 3, 40, 10); Auto takes the lowest total, the lowest mask on a tie, so
 // the standard weights pick as ZXing does. A mask does not change the size.
+//
+// Barcodes (round B, owner 2026-12-16): the options' Format another kind,
+// made by Barcode.cs as a QrCode too: its modules a rectangle, its own quiet
+// zone, no level, version or mask, and the text a reader gives back.
 
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -28,21 +32,41 @@ internal sealed record QrOptions(char? Level, int? Mask, int[] Weights, int? Ver
 {
 	public static readonly int[] StandardWeights = { 3, 3, 40, 10 };    // N1, N2, N3, N4 in the standard
 	public static readonly QrOptions Auto = new(null, null, StandardWeights);
+
+	public string Format { get; init; } = Barcode.Qr;    // a ZXing format name; another kind is a barcode
+	public int BarHeight { get; init; } = 40;    // a 1D code's bars, percent of its width
+	public int RowHeight { get; init; } = 3;    // a PDF417 row, modules
+	public bool Rectangle { get; init; }    // a Data Matrix a rectangle, else square
+	public bool Turned { get; init; }    // a barcode a quarter turn
+	public bool IsQr => Format == Barcode.Qr;
 }
 
 /// <summary>One mask's score: the four rules' penalties as the standard counts them, the share of dark modules
 /// in percent, and the total by the weights used.</summary>
 internal sealed record MaskScore(int Mask, int N1, int N2, int N3, int N4, double Dark, double Total);
 
-/// <summary>A code made, or why not, with the eight masks' scores and the mask Auto takes.</summary>
-internal sealed record QrMade(QrCode? Code, string? Error, IReadOnlyList<MaskScore> Scores, int AutoMask);
+/// <summary>A code made, or why not, with the eight masks' scores and the mask Auto takes (a barcode: none), and
+/// a word on what was done to the text.</summary>
+internal sealed record QrMade(QrCode? Code, string? Error, IReadOnlyList<MaskScore> Scores, int AutoMask, string? Note = null);
 
 internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Bytes, int Mask = -1)
 {
 	public const int MaxBytes = 2953;    // version 40, level L, byte mode
 	private const int QuietZone = 4;    // white modules around the code
 
-	public int Size => Modules.GetLength(0);
+	public string Format { get; init; } = Barcode.Qr;
+	public int QuietX { get; init; } = QuietZone;    // white modules left and right
+	public int QuietY { get; init; } = QuietZone;    // white modules above and below
+	public string? Content { get; init; }    // what a reader gives back when not the text (a check digit added)
+	public bool IsQr => Format == Barcode.Qr;
+
+	/// <summary>The modules across, quiet zone included.</summary>
+	public int Size => Modules.GetLength(1);
+	public int Width => Modules.GetLength(1);
+	public int Height => Modules.GetLength(0);
+
+	/// <summary>The code's own width in modules, no quiet zone.</summary>
+	public int Span => Width - 2 * QuietX;
 
 	/// <summary>The code for a text, or the reason there is none (level Auto, mask Auto).</summary>
 	public static (QrCode? Code, string? Error) Make(string text)
@@ -54,6 +78,11 @@ internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Byte
 	/// <summary>The code for a text with a level, a mask and penalty weights, and every mask's score.</summary>
 	public static QrMade Make(string text, QrOptions options)
 	{
+		if (!options.IsQr)
+		{
+			var barcode = Barcode.Make(text, options);
+			return new QrMade(barcode.Code, barcode.Error, Array.Empty<MaskScore>(), -1, barcode.Note);
+		}
 		int bytes = Encoding.UTF8.GetByteCount(text);
 		if (text.Length == 0)
 		{
@@ -159,7 +188,7 @@ internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Byte
 	/// <summary>The code as a picture, scale pixels a module, quiet zone included.</summary>
 	public Bitmap Picture(int scale)
 	{
-		var picture = new Bitmap(Size * scale, Size * scale, PixelFormat.Format24bppRgb);
+		var picture = new Bitmap(Width * scale, Height * scale, PixelFormat.Format24bppRgb);
 		using var g = Graphics.FromImage(picture);
 		Paint(g, new Rectangle(0, 0, picture.Width, picture.Height));
 		return picture;
@@ -170,36 +199,36 @@ internal sealed record QrCode(bool[,] Modules, char Level, int Version, int Byte
 	public string Svg()
 	{
 		var path = new StringBuilder();
-		for (int y = 0; y < Size; y++)
+		for (int y = 0; y < Height; y++)
 		{
-			for (int x = 0; x < Size; x++)
+			for (int x = 0; x < Width; x++)
 			{
 				if (!Modules[y, x] || (x > 0 && Modules[y, x - 1]))
 				{
 					continue;
 				}
 				int run = 1;
-				while (x + run < Size && Modules[y, x + run])
+				while (x + run < Width && Modules[y, x + run])
 				{
 					run++;
 				}
 				path.Append($"M{x} {y}h{run}v1h-{run}z");
 			}
 		}
-		return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {Size} {Size}\" width=\"{Size * 10}\" height=\"{Size * 10}\" "
-			+ $"shape-rendering=\"crispEdges\">\n<rect width=\"{Size}\" height=\"{Size}\" fill=\"#fff\"/>\n"
+		return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {Width} {Height}\" width=\"{Width * 10}\" height=\"{Height * 10}\" "
+			+ $"shape-rendering=\"crispEdges\">\n<rect width=\"{Width}\" height=\"{Height}\" fill=\"#fff\"/>\n"
 			+ $"<path fill=\"#000\" d=\"{path}\"/>\n</svg>\n";
 	}
 
 	/// <summary>Draws the code centred in an area, whole pixels a module so it stays sharp.</summary>
 	public void Paint(Graphics g, Rectangle area)
 	{
-		int scale = Math.Max(1, Math.Min(area.Width, area.Height) / Size);
-		int left = area.Left + (area.Width - Size * scale) / 2, top = area.Top + (area.Height - Size * scale) / 2;
-		g.FillRectangle(Brushes.White, left, top, Size * scale, Size * scale);
-		for (int y = 0; y < Size; y++)
+		int scale = Math.Max(1, Math.Min(area.Width / Width, area.Height / Height));
+		int left = area.Left + (area.Width - Width * scale) / 2, top = area.Top + (area.Height - Height * scale) / 2;
+		g.FillRectangle(Brushes.White, left, top, Width * scale, Height * scale);
+		for (int y = 0; y < Height; y++)
 		{
-			for (int x = 0; x < Size; x++)
+			for (int x = 0; x < Width; x++)
 			{
 				if (Modules[y, x])
 				{
