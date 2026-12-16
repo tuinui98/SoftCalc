@@ -52,6 +52,15 @@ From the owner's tests 2026-12-16: the Google link writes a function as
 f(x) = ... (Google draws nothing without it); LaTeX of several lines is
 an aligned block (one line ran them together); GeoGebra's several lines
 go in one Execute({"...", "..."}) (its Input bar takes one line).
+
+From Claude's run on the sites 2026-12-16 (owner: test them all): Google's
+calculator keeps its own Rad/Deg button, so its link writes the unit in
+every sin, cos and tan (sin(2 rad), sin(30 degrees)) and refuses arcsin
+and the like (they answer in that button's unit); Google reads gamma(x)
+as Euler's constant times x, so it writes (x - 1)! as Desmos does.
+Octave's round takes one value and has no fimplicit: round(x, n) is
+round(x*10^n)/10^n there and in JavaScript, and an equation is drawn with
+ezplot (MATLAB has it too).
 """
 
 import keyword
@@ -409,7 +418,7 @@ class Writer:
         if self.style == "matlab":
             if plain:
                 return self.lines(f"fplot(@(x) {right})", [])
-            return self.lines(f"fimplicit(@(x, y) {left} - {self.wrap_side(rhs, right)})", [])
+            return self.lines(f"ezplot(@(x, y) {left} - {self.wrap_side(rhs, right)})", [])    # Octave has no fimplicit
         self.needs.update(("np", "plt"))
         space = f"np.linspace(-{r}, {r}, {PLOT_POINTS})"
         if plain:
@@ -679,8 +688,10 @@ class Writer:
                 return ("√" + inner if level == ATOM and self.form == "unicode" else f"√({inner})"), ATOM
             marks = {"abs": "||", "ceil": "⌈⌉", "floor": "⌊⌋"}[key]
             return f"{marks[0]}{inner}{marks[1]}", ATOM
-        if self.desmos and key == "gamma" and len(args) == 1:
+        if (self.desmos or self.form == "google") and key == "gamma" and len(args) == 1:
             inner = self.expression(args[0], params)
+            if self.form == "google":
+                return f"({inner} - 1)!", POST    # Google reads gamma(x) as Euler's constant times x
             return f"\\left({inner} - 1\\right)!", POST    # Desmos has no gamma; x! takes any x
         if key not in table and not (self.style == "latex" and key in ("sqrt", "abs", "ceil", "floor")):
             raise CalcError(f"Can't write {name}() in {FORMS[self.form]}")
@@ -690,7 +701,15 @@ class Writer:
         if key == "round" and len(args) > 1 and self.style == "latex":
             texts = [self.expression(a, params) for a in args]
             return f"\\operatorname{{round}}\\left({texts[0]}, {texts[1]}\\right)", ATOM
-        if len(args) != 1 and (key != "round" or self.form in ("wa", "google", "js")):
+        if key == "round" and len(args) == 2 and self.style in ("matlab", "js"):
+            value, level = self.node(args[0], params)
+            value = self.paren(value) if level < MUL else value
+            digits = self.expression(args[1], params)
+            digits = digits if digits.isdigit() else self.paren(digits)
+            if self.style == "js":
+                return f"Math.round({value} * 10 ** {digits}) / 10 ** {digits}", MUL
+            return f"round({value}.*10.^{digits})./10.^{digits}", MUL    # Octave's round takes one value
+        if len(args) != 1 and (key != "round" or self.form in ("wa", "google") or len(args) > 2):
             raise CalcError(f"{name}() takes one value")
         if key == "round" and self.style == "excel":
             texts = [self.expression(a, params) for a in args]
@@ -707,6 +726,14 @@ class Writer:
                 return f"\\left\\lfloor {inner}\\right\\rfloor", ATOM
         if self.style == "python":
             self.needs.add("special" if table[key].startswith("special.") else "np")
+        if self.form == "google" and key in TRIG:
+            inner, level = self.node(args[0], params)
+            inner = self.paren(inner) if level < ATOM else inner
+            unit = {"rad": "rad", "deg": "degrees", "grad": "gradians"}[self.angle]
+            return f"{table[key]}({inner} {unit})", ATOM    # Google's own Rad/Deg button does not count then
+        if self.form == "google" and key in ARC:
+            raise CalcError(f"Can't write {name}() in a Google link: Google answers it in its own Rad or Deg "
+                            "setting; use the Wolfram|Alpha link")
         if self.angle != "rad" and key in TRIG:
             return self.trig(key, table[key], args[0], params), ATOM
         if self.angle != "rad" and key in ARC:

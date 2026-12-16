@@ -88,7 +88,7 @@ def test_equations():
     engine = engine_with()
     assert export_forms.export(engine, "wolfram", "x^2+y^2=4") == (
         "ContourPlot[x^2 + y^2 == 4, {x, -10, 10}, {y, -10, 10}]")
-    assert export_forms.export(engine, "matlab", "x^2+y^2=4+x") == "fimplicit(@(x, y) x.^2 + y.^2 - (4 + x))"
+    assert export_forms.export(engine, "matlab", "x^2+y^2=4+x") == "ezplot(@(x, y) x.^2 + y.^2 - (4 + x))"
     assert export_forms.export(engine, "matlab", "y=2^-x") == "fplot(@(x) 2.^(-x))"
     assert export_forms.export(engine, "wolfram", "x^2", graph=True) == "Plot[x^2, {x, -10, 10}]"
     assert "plt.contour(x, y, x**2 + y**2 - 4, [0])" in export_forms.export(engine, "python", "x^2+y^2=4")
@@ -225,9 +225,9 @@ def test_google_link():
     engine = engine_with("a=5", "f(x)=a*x^2+sin(x)")
     link = export_forms.export(engine, "google", "f")
     assert link.startswith("https://www.google.com/search?q=")
-    assert urllib.parse.unquote_plus(link.split("q=", 1)[1]) == "f(x) = 5*x^2 + sin(x)"    # Google draws f(x) = ...
+    assert urllib.parse.unquote_plus(link.split("q=", 1)[1]) == "f(x) = 5*x^2 + sin(x rad)"    # Google draws f(x) = ...
     graph = export_forms.export(engine, "google", "sin(x)/x", graph=True)
-    assert urllib.parse.unquote_plus(graph.split("q=", 1)[1]) == "f(x) = sin(x)/x"
+    assert urllib.parse.unquote_plus(graph.split("q=", 1)[1]) == "f(x) = sin(x rad)/x"
     eq = export_forms.export(engine, "google", "x^2+y^2=4", graph=True)
     assert urllib.parse.unquote_plus(eq.split("q=", 1)[1]) == "x^2 + y^2 = 4"
 
@@ -254,7 +254,7 @@ def test_javascript():
         "const curve = (x, y) => x ** 2 + y ** 2 - 4;    // 0 on the curve"
     assert export_forms.export(engine, "js", "(-7) mod 3") == "((-7 % 3) + 3) % 3"
     for text, message in [("5!", "no gamma"), ("[1,2]", "list in JavaScript"), ("2+3i", "complex number"),
-                          ("round(x,2)", "takes one value"), ("gamma(x)", "Can't write gamma")]:
+                          ("round(x,2,3)", "takes one value"), ("gamma(x)", "Can't write gamma")]:
         with pytest.raises(CalcError, match=message):
             export_forms.export(engine, "js", text, graph=True)
     engine.settings.angle = "deg"
@@ -266,3 +266,24 @@ def test_latex_lines_are_aligned():
     assert export_forms.export(engine, "latex", "f") == \
         "\\begin{aligned}\na &= 5 \\\\\nf\\left(x\\right) &= a \\cdot x^{2}\n\\end{aligned}"
     assert export_forms.export(engine, "latex", "x^2") == "x^{2}"    # one line stays as it is
+
+
+# From Claude's run on the sites 2026-12-16: Google's own Rad/Deg button, its gamma, Octave's round and plots
+def test_google_units_and_gamma():
+    def query(engine, text):
+        return urllib.parse.unquote_plus(export_forms.export(engine, "google", text).split("q=", 1)[1])
+    engine = engine_with()
+    assert query(engine, "2^2+sin(2)") == "2^2 + sin(2 rad)"
+    assert query(engine, "sin(2*pi*x+1)") == "sin((2*pi*x + 1) rad)"
+    assert query(engine, "5!+gamma(2.5)") == "5! + (2.5 - 1)!"
+    with pytest.raises(CalcError, match="Rad or Deg"):
+        export_forms.export(engine, "google", "asin(0.5)")
+    engine.settings.angle = "deg"
+    assert query(engine, "sin(30)+cos(2*30)") == "sin(30 degrees) + cos((2*30) degrees)"
+
+
+def test_round_to_digits_in_octave_and_javascript():
+    engine = engine_with()
+    assert export_forms.export(engine, "matlab", "round(2.567,2)") == "round(2.567.*10.^2)./10.^2"
+    assert export_forms.export(engine, "js", "round(2.567,2)") == "Math.round(2.567 * 10 ** 2) / 10 ** 2"
+    assert export_forms.export(engine, "js", "round(1+x,2)").startswith("Math.round((1 + x) * 10 ** 2)")
