@@ -151,6 +151,12 @@ internal sealed class QrPrefs
 	public bool PrintCentre { get; set; } = true;    // the grid centred on the page, else from the top left
 	public string PrintCut { get; set; } = "none";    // none, lines (through the gaps) or marks (at the corners)
 	public string[] MapSites { get; set; } = Logic.QrMaps.Keys;    // round 7: the sites in Open map (owner 2026-12-15)
+	public string Group { get; set; } = "qr";    // round B (owner 2026-12-16): qr, 1d or 2d
+	public string Kind1D { get; set; } = "CODE_128";    // a ZXing format name
+	public string Kind2D { get; set; } = "DATA_MATRIX";
+	public int BarHeight { get; set; } = 40;    // a 1D code's bars, % of its width
+	public int RowHeight { get; set; } = 3;    // a PDF417 row, modules
+	public bool Rectangle { get; set; }    // a Data Matrix a rectangle
 }
 
 // Tools > Cryptocurrency (design/crypto_plan.md): the tab, the services and the window; never an address typed in it

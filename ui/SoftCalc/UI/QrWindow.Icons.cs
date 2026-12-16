@@ -136,7 +136,7 @@ internal sealed partial class QrWindow
 			var whole = layout.Whole;
 			centre = new PointF(whole.X + (float)(spot.X * whole.Width), whole.Y + (float)(spot.Y * whole.Height));
 		}
-		_prefs.Style.Stickers.Add(QrArt.Place(sticker, layout, code.Size, centre));
+		_prefs.Style.Stickers.Add(QrArt.Place(sticker, layout, centre));
 		StyleChanged();
 	}
 

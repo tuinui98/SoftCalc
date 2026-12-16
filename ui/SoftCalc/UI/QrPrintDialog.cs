@@ -71,6 +71,7 @@ internal sealed class QrPrintDialog : Form
 		_copies.Value = Math.Clamp(prefs.PrintCopies, 1, 500);
 		_width.Value = Math.Clamp((decimal)prefs.PrintCm, _width.Minimum, _width.Maximum);
 		_differ.Checked = prefs.PrintDiffer;
+		_differ.Enabled = options.IsQr;    // round B: a barcode has no masks
 		_gap.Value = Math.Clamp((decimal)prefs.PrintGapMm, _gap.Minimum, _gap.Maximum);
 		for (int i = 0; i < 4; i++)
 		{
@@ -92,7 +93,7 @@ internal sealed class QrPrintDialog : Form
 			table.SetColumnSpan(control, 2);
 		}
 		Row("&Copies", _copies);
-		Row("&QR size (cm)", _width);
+		Row(options.IsQr ? "&QR size (cm)" : "Code &width (cm)", _width);
 		Whole(_differ);
 		Row("&Gap (mm)", _gap);
 		var margins = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };

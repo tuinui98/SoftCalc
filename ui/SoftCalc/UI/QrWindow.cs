@@ -64,6 +64,7 @@ internal sealed partial class QrWindow : Form
 	private string? _readFrom;    // where the shown text was read from, or null when it was not read
 	private bool _setting;    // the text set by the window, not typed
 	private string? _error;    // why there is no code
+	private string? _note;    // what was done to a barcode's text (a check digit added)
 	private HistoryEntry? _entry;    // the History line shown, or null for a text
 	// owner 2026-12-14: the Code column, level, mask, the masks' penalties and their weights
 	private readonly QrPrefs _prefs;
@@ -80,6 +81,22 @@ internal sealed partial class QrWindow : Form
 	private readonly NumericUpDown[] _weights = Enumerable.Range(0, 4)
 		.Select(_ => new NumericUpDown { Minimum = 0, Maximum = 999, Width = 52 }).ToArray();
 	private readonly Label _maskNote = new() { Dock = DockStyle.Top, AutoSize = false, Height = 34, ForeColor = SystemColors.GrayText };
+	// round B (owner 2026-12-16): QR, 1D or 2D; a barcode's kind, its height or shape
+	private readonly RadioButton _isQr = new() { Text = "&QR", AutoSize = true };
+	private readonly RadioButton _is1D = new() { Text = "&1D barcode", AutoSize = true };
+	private readonly RadioButton _is2D = new() { Text = "&2D", AutoSize = true };
+	private readonly ComboBox _kindBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+	private readonly NumericUpDown _height = new() { Minimum = 5, Maximum = 300, Width = 56 };
+	private readonly Label _heightUnit = new() { AutoSize = true, Margin = new Padding(0, 7, 0, 0) };
+	private readonly ComboBox _shape = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+		Items = { "Square", "Rectangle" } };
+	private readonly Label _levelLabel = new() { Text = "&Level", AutoSize = true, Anchor = AnchorStyles.Left };
+	private readonly Label _versionLabel = new() { Text = "&Version", AutoSize = true, Anchor = AnchorStyles.Left };
+	private readonly Label _maskLabel = new() { Text = "&Mask", AutoSize = true, Anchor = AnchorStyles.Left };
+	private readonly Label _heightLabel = new() { Text = "&Height", AutoSize = true, Anchor = AnchorStyles.Left };
+	private readonly Label _shapeLabel = new() { Text = "S&hape", AutoSize = true, Anchor = AnchorStyles.Left };
+	private readonly FlowLayoutPanel _heightRow = new() { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
+	private Control? _weightsRow;
 	private string? _drawn;    // the text of the code shown: a new text puts the mask back to Auto
 	private QrMade? _made;
 	private bool _showing;    // the column filled by the window, not changed by the user
@@ -602,12 +619,25 @@ internal sealed partial class QrWindow : Form
 		var choices = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
 		choices.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 		choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-		choices.Controls.Add(new Label { Text = "&Level", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-		choices.Controls.Add(_level, 1, 0);
-		choices.Controls.Add(new Label { Text = "&Version", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
-		choices.Controls.Add(_version, 1, 1);
-		choices.Controls.Add(new Label { Text = "&Mask", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 2);
-		choices.Controls.Add(_mask, 1, 2);
+		var types = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0), WrapContents = false };
+		types.Controls.AddRange(new Control[] { _isQr, _is1D, _is2D });
+		choices.Controls.Add(new Label { Text = "Type", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+		choices.Controls.Add(types, 1, 0);
+		choices.Controls.Add(_levelLabel, 0, 1);
+		var levelCell = new Panel { Dock = DockStyle.Fill, Height = _level.Height + 6, Margin = new Padding(3) };
+		_kindBox.Dock = DockStyle.Fill;
+		levelCell.Controls.Add(_level);
+		levelCell.Controls.Add(_kindBox);
+		choices.Controls.Add(levelCell, 1, 1);
+		choices.Controls.Add(_versionLabel, 0, 2);
+		choices.Controls.Add(_version, 1, 2);
+		choices.Controls.Add(_maskLabel, 0, 3);
+		choices.Controls.Add(_mask, 1, 3);
+		_heightRow.Controls.AddRange(new Control[] { _height, _heightUnit });
+		choices.Controls.Add(_heightLabel, 0, 4);
+		choices.Controls.Add(_heightRow, 1, 4);
+		choices.Controls.Add(_shapeLabel, 0, 5);
+		choices.Controls.Add(_shape, 1, 5);
 		var weights = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
 		weights.Controls.Add(new Label { Text = "Penalty weights", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
 		for (int i = 0; i < 4; i++)
@@ -617,6 +647,12 @@ internal sealed partial class QrWindow : Form
 		}
 		var standard = new Button { Text = "S&tandard", AutoSize = true };
 		weights.Controls.Add(standard);
+		tips.SetToolTip(_isQr, "A QR code: level, version and mask");
+		tips.SetToolTip(_is1D, "A barcode of bars: EAN, UPC, Code 128, Code 39...");
+		tips.SetToolTip(_is2D, "Data Matrix, PDF417 or Aztec; Thai goes in as UTF-8");
+		tips.SetToolTip(_kindBox, "The barcode's kind; the text is checked for it");
+		tips.SetToolTip(_height, "A 1D code: the bars' height, a share of the code's width. PDF417: each row's height in modules");
+		tips.SetToolTip(_shape, "A Data Matrix square, or a rectangle (for a short text)");
 		tips.SetToolTip(_level, "How much of the code can be lost and still read; a higher level makes a larger code");
 		tips.SetToolTip(_mask, "The pattern laid over the data; every mask reads, the size stays. Auto: the lowest penalty");
 		tips.SetToolTip(_version, "The size in modules; a larger version holds more and leaves the rest as padding. It stays for the next text");
@@ -631,6 +667,64 @@ internal sealed partial class QrWindow : Form
 		group.Controls.Add(weights);
 		group.Controls.Add(_scores);
 		group.Controls.Add(choices);
+		_weightsRow = weights;
+		//==================================================================
+		//  Round B : the type, the barcode's kind, its height or shape
+		//==================================================================
+		(_prefs.Group switch { "1d" => _is1D, "2d" => _is2D, _ => _isQr }).Checked = true;
+		_shape.SelectedIndex = _prefs.Rectangle ? 1 : 0;
+		ShowType();
+		foreach (var radio in new[] { _isQr, _is1D, _is2D })
+		{
+			radio.CheckedChanged += (_, _) =>
+			{
+				if (!radio.Checked || _showing)
+				{
+					return;
+				}
+				_prefs.Group = _is1D.Checked ? "1d" : _is2D.Checked ? "2d" : "qr";
+				ShowType();
+				Redraw();
+			};
+		}
+		_kindBox.SelectedIndexChanged += (_, _) =>
+		{
+			if (_showing || _kindBox.SelectedItem is not KindItem item)
+			{
+				return;
+			}
+			if (_is2D.Checked)
+			{
+				_prefs.Kind2D = item.Kind.Format;
+			}
+			else
+			{
+				_prefs.Kind1D = item.Kind.Format;
+			}
+			ShowType();
+			Redraw();
+		};
+		_height.ValueChanged += (_, _) =>
+		{
+			if (_showing)
+			{
+				return;
+			}
+			if (_is2D.Checked)
+			{
+				_prefs.RowHeight = (int)_height.Value;
+			}
+			else
+			{
+				_prefs.BarHeight = (int)_height.Value;
+			}
+			Redraw();
+		};
+		_shape.SelectedIndexChanged += (_, _) =>
+		{
+			_prefs.Rectangle = _shape.SelectedIndex == 1;
+			Redraw();
+		};
 		_level.SelectedIndexChanged += (_, _) =>
 		{
 			_prefs.Level = _level.SelectedIndex switch { 1 => "L", 2 => "M", 3 => "Q", 4 => "H", _ => "auto" };
@@ -675,7 +769,76 @@ internal sealed partial class QrWindow : Form
 		_level.SelectedIndex switch { 1 => 'L', 2 => 'M', 3 => 'Q', 4 => 'H', _ => _logo != null ? 'H' : null },
 		_mask.SelectedIndex > 0 ? _mask.SelectedIndex - 1 : null,
 		(int[])_prefs.Weights.Clone(),
-		_version.SelectedIndex > 0 ? _version.SelectedIndex : null);
+		_version.SelectedIndex > 0 ? _version.SelectedIndex : null)
+	{
+		Format = Format(), BarHeight = _prefs.BarHeight, RowHeight = _prefs.RowHeight, Rectangle = _prefs.Rectangle,
+		Turned = _prefs.Style.Turned,
+	};
+
+	// The format the type and kind say
+	private string Format() => _is1D.Checked ? _prefs.Kind1D : _is2D.Checked ? _prefs.Kind2D : Barcode.Qr;
+
+	private sealed record KindItem(BarcodeKind Kind)
+	{
+		public override string ToString() => Kind.Name;
+	}
+
+	// The rows the type uses, the others hidden (owner 2026-12-16): QR level, version, mask and its table; a
+	// barcode its kind, a 1D or PDF417 height, a Data Matrix shape
+	private void ShowType()
+	{
+		_showing = true;
+		bool qr = _isQr.Checked, two = _is2D.Checked;
+		if (!qr)
+		{
+			string format = two ? _prefs.Kind2D : _prefs.Kind1D;
+			var kinds = Barcode.Kinds.Where(kind => kind.Is2D == two).ToArray();
+			if (_kindBox.Items.Count != kinds.Length || _kindBox.Items[0] is not KindItem first || first.Kind.Is2D != two)
+			{
+				_kindBox.Items.Clear();
+				_kindBox.Items.AddRange(kinds.Select(kind => (object)new KindItem(kind)).ToArray());
+			}
+			int at = Array.FindIndex(kinds, kind => kind.Format == format);
+			if (at < 0)    // a kind the settings had wrong
+			{
+				at = 0;
+				if (two)
+				{
+					_prefs.Kind2D = kinds[0].Format;
+				}
+				else
+				{
+					_prefs.Kind1D = kinds[0].Format;
+				}
+			}
+			_kindBox.SelectedIndex = at;
+		}
+		string chosen = Format();
+		_levelLabel.Text = qr ? "&Level" : "&Kind";
+		_level.Visible = qr;
+		_kindBox.Visible = !qr;
+		_versionLabel.Visible = _version.Visible = qr;
+		_maskLabel.Visible = _mask.Visible = qr;
+		_scores.Visible = qr;
+		_maskNote.Visible = qr;
+		if (_weightsRow != null)
+		{
+			_weightsRow.Visible = qr;
+		}
+		bool height = !qr && (!two || chosen == "PDF_417");
+		_heightLabel.Visible = _heightRow.Visible = height;
+		if (height)
+		{
+			bool rows = chosen == "PDF_417";
+			_height.Minimum = rows ? 1 : 5;
+			_height.Maximum = rows ? 10 : 300;
+			_height.Value = Math.Clamp(rows ? _prefs.RowHeight : _prefs.BarHeight, (int)_height.Minimum, (int)_height.Maximum);
+			_heightUnit.Text = rows ? "modules a row" : "% of the width";
+		}
+		_shapeLabel.Visible = _shape.Visible = chosen == "DATA_MATRIX";
+		_showing = false;
+		ShowStyleFor(qr);
+	}
 
 	// The table tall enough for all eight masks without a scroll bar (owner 2026-12-15)
 	private void FitScores()
@@ -743,6 +906,7 @@ internal sealed partial class QrWindow : Form
 		}
 		_made = QrCode.Make(text, Options());
 		var (code, error) = (_made.Code, _made.Error);
+		_note = _made.Note;
 		_view.Code = code;
 		ShowScores();
 		if (!keepText)
@@ -753,7 +917,7 @@ internal sealed partial class QrWindow : Form
 		}
 		_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(text);
 		_error = error;
-		_kind = text.Length > 0 ? QrReader.Kind(text) : null;
+		_kind = text.Length == 0 ? null : code is { IsQr: false } ? QrReader.Kind(code.Content ?? text, Enum.Parse<ZXing.BarcodeFormat>(code.Format)) : QrReader.Kind(text);
 		_act.Text = _kind?.Kind switch
 		{
 			QrKind.Link => "Open &link",
@@ -778,7 +942,9 @@ internal sealed partial class QrWindow : Form
 			_info.Text = what + (_error ?? "");
 			return;
 		}
-		string info = what + $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}, mask {code.Mask}";
+		string info = code.IsQr
+			? what + $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}, mask {code.Mask}"
+			: what + $"{code.Span} modules wide" + (_note != null ? "; " + _note : "");
 		if (code.Bytes > LargeBytes)
 		{
 			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
@@ -939,6 +1105,25 @@ internal sealed partial class QrWindow : Form
 	{
 		_entry = null;
 		string from = _readFrom ?? "";
+		// drawn again as the kind it was read as (round B); QR for a kind not made here
+		var kind = Barcode.FromName(found.Format);
+		if (kind != null)
+		{
+			if (kind.Is2D)
+			{
+				_prefs.Kind2D = kind.Format;
+			}
+			else
+			{
+				_prefs.Kind1D = kind.Format;
+			}
+		}
+		var radio = kind == null ? _isQr : kind.Is2D ? _is2D : _is1D;
+		_showing = true;
+		radio.Checked = true;
+		_showing = false;
+		_prefs.Group = kind == null ? "qr" : kind.Is2D ? "2d" : "1d";
+		ShowType();
 		Draw(found.Text);
 		_kind = found;    // a barcode's kind, not only its text's
 		_readFrom = from;
@@ -1099,7 +1284,7 @@ internal sealed partial class QrWindow : Form
 			{
 				return;
 			}
-			int at = QrArt.StickerAt(Style, layout, _code.Size, e.Location);
+			int at = QrArt.StickerAt(Style, layout, e.Location);
 			if (at < 0)
 			{
 				return;
@@ -1111,7 +1296,7 @@ internal sealed partial class QrWindow : Form
 			}
 			if (e.Button == MouseButtons.Left)
 			{
-				var box = QrArt.StickerBox(Style.Stickers[at], layout, _code.Size);
+				var box = QrArt.StickerBox(Style.Stickers[at], layout);
 				_moving = at;
 				_grip = new PointF(e.X - (box.X + box.Width / 2), e.Y - (box.Y + box.Height / 2));
 				Capture = true;
@@ -1127,12 +1312,12 @@ internal sealed partial class QrWindow : Form
 			}
 			if (_moving >= 0 && _moving < Style.Stickers.Count)
 			{
-				Style.Stickers[_moving] = QrArt.Place(Style.Stickers[_moving], layout, _code.Size,
+				Style.Stickers[_moving] = QrArt.Place(Style.Stickers[_moving], layout,
 					new PointF(e.X - _grip.X, e.Y - _grip.Y));
 				Invalidate();
 				return;
 			}
-			Cursor = QrArt.StickerAt(Style, layout, _code.Size, e.Location) >= 0 ? Cursors.SizeAll : Cursors.Default;
+			Cursor = QrArt.StickerAt(Style, layout, e.Location) >= 0 ? Cursors.SizeAll : Cursors.Default;
 		}
 
 		protected override void OnMouseUp(MouseEventArgs e)
@@ -1154,13 +1339,13 @@ internal sealed partial class QrWindow : Form
 			{
 				return;
 			}
-			int at = QrArt.StickerAt(Style, layout, _code.Size, e.Location);
+			int at = QrArt.StickerAt(Style, layout, e.Location);
 			if (at >= 0)
 			{
 				var sticker = Style.Stickers[at];
 				double size = Math.Clamp(sticker.Size * (e.Delta > 0 ? 1.1 : 1 / 1.1), 0.04, 0.6);
-				var box = QrArt.StickerBox(sticker, layout, _code.Size);
-				Style.Stickers[at] = QrArt.Place(sticker with { Size = size }, layout, _code.Size,
+				var box = QrArt.StickerBox(sticker, layout);
+				Style.Stickers[at] = QrArt.Place(sticker with { Size = size }, layout,
 					new PointF(box.X + box.Width / 2, box.Y + box.Height / 2));
 				Invalidate();
 				StickersChanged?.Invoke();
