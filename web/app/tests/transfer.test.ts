@@ -73,6 +73,8 @@ describe("export names", () =>
 				graph: "SoftCalc-graph-2026-11-09-0705.png",
 				compound: "SoftCalc-compound-2026-11-09-0705.csv", compoundPicture: "SoftCalc-compound-2026-11-09-0705.png",
 				decks: "SoftCalc-decks-2026-11-09-0705.zip",
+				qr: "SoftCalc-qr-2026-11-09-070559.png", contact: "SoftCalc-contact-2026-11-09-070559.vcf",
+				event: "SoftCalc-event-2026-11-09-070559.ics",
 			});
 	});
 });

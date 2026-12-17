@@ -825,8 +825,35 @@ ends 1:1, the drag insert line is visible enough on dark.
         form calls itself on A1, B1 (Sheets refused an uncalled LAMBDA);
         Google gets f(x) = ...; LaTeX lines in aligned; GeoGebra lines in
         Execute({...}) (owner's tests).
-  - [ ] The web and the APK: the same (qrcode-generator 2.0.4, jsQR
-        1.4.0 for tests).
+  - [ ] The web and the APK: the same. Plan (owner 2026-12-16): zxing-wasm
+        (MIT, 3.1.9, one library to make and read, its .wasm in the app);
+        the text forms ported to TypeScript and checked with the desktop
+        against data/qr-cases.json (ui/SoftCalc.Tests/QrCasesTests.cs writes
+        it); rounds W1-W6 in order; the APK's native work (W6) decided later.
+    - [x] (built 2026-12-16) W1: ⋮ > QR code, History line > QR code
+          (Result / Line / Line = result), `:qr text`, `:qr` alone (the
+          clipboard); the code drawn as typed (M, else L; every mask
+          scored as the desktop); Camera (back camera, a frame every
+          0.25 s; the APK asks for the camera), Picture, Clipboard; what
+          a code holds with Open link / Call / Message / E-mail / Map,
+          the Wi-Fi password (Show, Copy, cleared in 30 s), Add to
+          definitions; several codes listed; Save (PNG and SVG), Copy
+          text, To Input. zxing-wasm cannot write UTF-8 without an ECI
+          mark: Thai codes carry one (the desktop's none); it may mix
+          modes, so a code can be a version smaller than the desktop's.
+    - [ ] W2: Link, Wi-Fi (and `:qr wifi` alone), PromptPay, Make
+          (phone, SMS, e-mail, contact, event, place with Here and Map),
+          Convert to.
+    - [ ] W3: barcodes 1D/2D; Level, Version, Mask (penalty table),
+          Height; Data Matrix rectangle cannot be forced in zxing-wasm.
+    - [ ] W4: Style, icons, Saved.
+    - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
+    - [ ] W6 (APK, native; owner to decide): Google Maps share into the
+          app, Look up of short map links, Share a picture.
+          Join a read Wi-Fi network (owner 2026-12-17: Wi-Fi reads, the
+          browser cannot join it; Android WifiNetworkSuggestion or the
+          Wi-Fi panel). PromptPay read: no open button (no standard link
+          into bank apps); a share of the picture to the bank app is W6.
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
         dialog (name, password with Show, WPA/WEP/None, hidden) gives
         WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing

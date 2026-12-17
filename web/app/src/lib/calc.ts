@@ -140,6 +140,7 @@ export class Calculator
 	onhelp?: (query: string) => void;    // ?word in Input (owner 2026-11-26): the app opens Help
 	onexit?: () => boolean;    // `:exit` (owner 2026-11-30): the Android app closes; false in a browser
 	ondone?: (countdown: Countdown, late: boolean) => void;    // a timer or alarm is done: the app sounds it
+	onqr?: (action: Record<string, unknown>) => void;    // a :qr line (qr.py; owner 2026-12-16, web QR W1): the app shows the code
 	timers: TimerState = clocks.newTimers();    // stopwatch, timers, alarms (owner 2026-11-28; timers.ts)
 	private timersCaughtUp = false;
 	definitions: Definitions = { variables: [], functions: [] };
@@ -599,6 +600,10 @@ export class Calculator
 			}
 		}
 		this.save(this.store.saveEntries(this.entries.filter(entry => entry.kind !== "notice")));
+		if (answer.ok && answer.qr && typeof answer.qr === "object")
+		{
+			this.onqr?.(answer.qr as Record<string, unknown>);
+		}
 		this.lastWasResult = answer.ok && answer.kind === "result";
 		if (answer.ok && answer.kind !== "error")
 		{
