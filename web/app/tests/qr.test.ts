@@ -11,6 +11,7 @@ import * as promptpay from "../src/lib/qr/promptpay";
 import { load, make, read, STANDARD_WEIGHTS, QUIET } from "../src/lib/qr/code";
 import { fileOf, opener } from "../src/lib/qr/actions";
 import * as payload from "../src/lib/qr/payload";
+import { readFields } from "../src/lib/qr/fields";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -201,5 +202,41 @@ describe("the texts the forms write (data/qr-cases.json payloads)", () =>
 			.toBe("https://outlook.live.com/calendar/0/action/compose?subject=A&startdt=2026-12-20T02%3A00%3A00Z&enddt=2026-12-20T03%3A30%3A00Z");
 		expect(payload.event("A", start, end, false, "", "", payload.EventForm.Icalendar, start, "u@softcalc"))
 			.toContain("\r\nDTSTART:20261220T020000Z\r\nDTEND:20261220T033000Z\r\n");
+	});
+});
+
+describe("a code's text back in its form's fields (data/qr-cases.json edits)", () =>
+{
+	const two = (n: number) => String(n).padStart(2, "0");
+	const shown = (value: unknown) => value instanceof Date
+		? `${value.getFullYear()}-${two(value.getMonth() + 1)}-${two(value.getDate())}T${two(value.getHours())}:${two(value.getMinutes())}:${two(value.getSeconds())}`
+		: value;
+	type Edit = { text: string; form?: string; values?: unknown[]; keptOut?: string[]; noteField?: number; extra?: string };
+	for (const item of (cases as unknown as { edits: Edit[] }).edits)
+	{
+		it(item.text.slice(0, 50).replace(/\r?\n/g, "|"), () =>
+		{
+			const found = readFields(item.text);
+			if (item.form === undefined)
+			{
+				expect(found).toBeNull();
+				return;
+			}
+			expect(found?.form).toBe(item.form);
+			expect(found?.values.map(shown)).toEqual(item.values);
+			expect(found?.keptOut).toEqual(item.keptOut);
+			expect(found?.noteField).toBe(item.noteField);
+			expect(found?.extra).toBe(item.extra);
+		});
+	}
+
+	it("gives UTC event times in local time", () =>
+	{
+		const found = readFields("BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261220T020000Z\nDTEND:20261220T033000Z\nEND:VEVENT");
+		expect((found?.values[1] as Date).getTime()).toBe(Date.UTC(2026, 11, 20, 2, 0, 0));
+		expect((found?.values[2] as Date).getTime()).toBe(Date.UTC(2026, 11, 20, 3, 30, 0));
+		const link = readFields("https://outlook.live.com/calendar/0/action/compose?subject=A&startdt=2026-12-20T02%3A00%3A00Z&enddt=2026-12-20T03%3A30%3A00Z");
+		expect((link?.values[1] as Date).getTime()).toBe(Date.UTC(2026, 11, 20, 2, 0, 0));
+		expect(link?.values[6]).toBe(3);
 	});
 });

@@ -846,10 +846,13 @@ ends 1:1, the drag insert line is visible enough on dark.
           from the bottom; Convert to; History's Copy as... and QR code
           as... (owner 2026-12-17). The texts checked against the
           desktop's (data/qr-cases.json payloads).
-    - [ ] Edit a code (owner 2026-12-17, noted): a code made or read
-          whose text is a known kind (phone, SMS, link, Wi-Fi, PromptPay,
-          e-mail, contact, event) gets an Edit button that opens its form
-          filled with the code's fields.
+    - [x] (built 2026-12-17, desktop and web) Edit a code (owner): a
+          text made, read or typed of a known kind (link, Wi-Fi, PromptPay,
+          phone, SMS, e-mail, contact, event; Place on the desktop) gets
+          Edit, its form filled in (QrFields.cs / fields.ts, shared cases
+          in data/qr-cases.json edits). What the form cannot hold is named;
+          for a contact or an event, Keep them at the end of the note
+          (ticked), else left out. UTC times in local time.
     - [ ] W2b (owner 2026-12-17: later): Place, with Here (GPS) and the
           map buttons; a short map link cannot be looked up in a browser
           (CORS): the APK's in W6.

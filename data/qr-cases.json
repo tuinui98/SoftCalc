@@ -1743,5 +1743,400 @@
       "field": 2,
       "error": "It ends before it starts"
     }
+  ],
+  "edits": [
+    {
+      "text": "WIFI:T:WPA;S:my\\;net;P:p\\:w\\\\d\";H:true;;",
+      "form": "wifi",
+      "values": [
+        "my;net",
+        "p:w\\d\"",
+        0,
+        true
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "WIFI:S:cafe;;",
+      "form": "wifi",
+      "values": [
+        "cafe",
+        "",
+        2,
+        false
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "WIFI:T:WEP;S:old;P:k;;",
+      "form": "wifi",
+      "values": [
+        "old",
+        "k",
+        1,
+        false
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "WIFI:T:WPA2-EAP;S:work;E:PEAP;I:me;P:pw;;",
+      "form": "wifi",
+      "values": [
+        "work",
+        "pw",
+        0,
+        false
+      ],
+      "keptOut": [
+        "E: PEAP",
+        "I: me",
+        "security WPA2-EAP"
+      ],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "https://twis.pro",
+      "form": "link",
+      "values": [
+        "https://twis.pro"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "http://example.com/a?b=1&c=2",
+      "form": "link",
+      "values": [
+        "http://example.com/a?b=1&c=2"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "tel:0812345678",
+      "form": "phone",
+      "values": [
+        "0812345678"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "tel:+66%20812345678",
+      "form": "phone",
+      "values": [
+        "+66 812345678"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "sms:0812345678?body=%E0%B8%AA%E0%B8%A7%20%26%20hi",
+      "form": "sms",
+      "values": [
+        "0812345678",
+        "สว & hi",
+        0
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "sms:0812345678&body=Hello%20there",
+      "form": "sms",
+      "values": [
+        "0812345678",
+        "Hello there",
+        1
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "SMSTO:0812345678:Hello: there",
+      "form": "sms",
+      "values": [
+        "0812345678",
+        "Hello: there",
+        2
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "sms:0812345678",
+      "form": "sms",
+      "values": [
+        "0812345678",
+        "",
+        0
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "mailto:a@example.com?subject=Hi%20there&body=line%201%0D%0Aline%202",
+      "form": "email",
+      "values": [
+        "a@example.com",
+        "Hi there",
+        "line 1\nline 2"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "mailto:a@example.com?cc=b@example.com&subject=Hi",
+      "form": "email",
+      "values": [
+        "a@example.com",
+        "Hi",
+        ""
+      ],
+      "keptOut": [
+        "cc: b@example.com"
+      ],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "MATMSG:TO:a@example.com;SUB:Hi;BODY:There;;",
+      "form": "email",
+      "values": [
+        "a@example.com",
+        "Hi",
+        "There"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane;;;\nFN:Jane Doe\nORG:Acme\\; Ltd\nTEL:0812345678\nEMAIL:jane@example.com\nADR:;;1 Road\\,\\nBangkok;;;;\nURL:https://example.com\nNOTE:a\\\\b\\, c\\; d\nEND:VCARD",
+      "form": "contact",
+      "values": [
+        "Jane",
+        "Doe",
+        "0812345678",
+        "jane@example.com",
+        "Acme; Ltd",
+        "1 Road,\nBangkok",
+        "https://example.com",
+        "a\\b, c; d"
+      ],
+      "keptOut": [],
+      "noteField": 7,
+      "extra": ""
+    },
+    {
+      "text": "BEGIN:VCARD\nVERSION:3.0\nN:;;;;\nFN:Acme Ltd\nORG:Acme Ltd\nEND:VCARD",
+      "form": "contact",
+      "values": [
+        "",
+        "",
+        "",
+        "",
+        "Acme Ltd",
+        "",
+        "",
+        ""
+      ],
+      "keptOut": [],
+      "noteField": 7,
+      "extra": ""
+    },
+    {
+      "text": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;John;Q;Dr;\r\nFN:Dr John Q Doe\r\nTITLE:Manager\r\nTEL;TYPE=CELL:081-111-1111\r\nTEL;TYPE=WORK:02-222-2222\r\nEMAIL;TYPE=INTERNET:john@example.com\r\nADR;TYPE=WORK:;;99 Road;Bangkok;;10110;Thailand\r\nBDAY:1990-01-02\r\nNOTE:Met at the fair\r\nEND:VCARD",
+      "form": "contact",
+      "values": [
+        "John",
+        "Doe",
+        "081-111-1111",
+        "john@example.com",
+        "",
+        "99 Road, Bangkok, 10110, Thailand",
+        "",
+        "Met at the fair"
+      ],
+      "keptOut": [
+        "name parts: Q Dr",
+        "title: Manager",
+        "another phone: 02-222-2222",
+        "birthday: 1990-01-02"
+      ],
+      "noteField": 7,
+      "extra": "name parts: Q Dr\ntitle: Manager\nanother phone: 02-222-2222\nbirthday: 1990-01-02"
+    },
+    {
+      "text": "MECARD:N:Doe,Jane;TEL:0812345678;EMAIL:jane@example.com;NICKNAME:JD;;",
+      "form": "contact",
+      "values": [
+        "Jane",
+        "Doe",
+        "0812345678",
+        "jane@example.com",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "keptOut": [
+        "nickname: JD"
+      ],
+      "noteField": 7,
+      "extra": "nickname: JD"
+    },
+    {
+      "text": "BEGIN:VEVENT\nSUMMARY:Meeting\nDTSTART:20261220T090000\nDTEND:20261220T103000\nLOCATION:Room 1\\, floor 2\nDESCRIPTION:Bring\\; notes\nEND:VEVENT",
+      "form": "event",
+      "values": [
+        "Meeting",
+        "2026-12-20T09:00:00",
+        "2026-12-20T10:30:00",
+        false,
+        "Room 1, floor 2",
+        "Bring; notes",
+        1
+      ],
+      "keptOut": [],
+      "noteField": 5,
+      "extra": ""
+    },
+    {
+      "text": "BEGIN:VEVENT\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20261220\nDTEND;VALUE=DATE:20261223\nEND:VEVENT",
+      "form": "event",
+      "values": [
+        "Trip",
+        "2026-12-20T00:00:00",
+        "2026-12-22T00:00:00",
+        true,
+        "",
+        "",
+        1
+      ],
+      "keptOut": [],
+      "noteField": 5,
+      "extra": ""
+    },
+    {
+      "text": "BEGIN:VEVENT\nSUMMARY:Weekly\nDTSTART:20261220T090000\nDTEND:20261220T100000\nRRULE:FREQ=WEEKLY\nEND:VEVENT",
+      "form": "event",
+      "values": [
+        "Weekly",
+        "2026-12-20T09:00:00",
+        "2026-12-20T10:00:00",
+        false,
+        "",
+        "",
+        1
+      ],
+      "keptOut": [
+        "rrule: FREQ=WEEKLY"
+      ],
+      "noteField": 5,
+      "extra": "rrule: FREQ=WEEKLY"
+    },
+    {
+      "text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SoftCalc//QR Code//EN\r\nBEGIN:VEVENT\r\nUID:fixed@softcalc\r\nDTSTAMP:20261217T030405Z\r\nSUMMARY:Party\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nLOCATION:Home\r\nDESCRIPTION:Line 1\\nLine 2\r\nEND:VEVENT\r\nEND:VCALENDAR",
+      "form": "event",
+      "values": [
+        "Party",
+        "2026-12-31T00:00:00",
+        "2026-12-31T00:00:00",
+        true,
+        "Home",
+        "Line 1\nLine 2",
+        2
+      ],
+      "keptOut": [],
+      "noteField": 5,
+      "extra": ""
+    },
+    {
+      "text": "https://calendar.google.com/calendar/render?action=TEMPLATE&text=Trip&dates=20261220/20261223&location=Chiang%20Mai&details=Pack%20%26%20go",
+      "form": "event",
+      "values": [
+        "Trip",
+        "2026-12-20T00:00:00",
+        "2026-12-22T00:00:00",
+        true,
+        "Chiang Mai",
+        "Pack & go",
+        0
+      ],
+      "keptOut": [],
+      "noteField": 5,
+      "extra": ""
+    },
+    {
+      "text": "https://outlook.live.com/calendar/0/action/compose?subject=Trip&startdt=2026-12-20&enddt=2026-12-23&allday=true&location=Chiang%20Mai&body=Pack%20%26%20go",
+      "form": "event",
+      "values": [
+        "Trip",
+        "2026-12-20T00:00:00",
+        "2026-12-22T00:00:00",
+        true,
+        "Chiang Mai",
+        "Pack & go",
+        3
+      ],
+      "keptOut": [],
+      "noteField": 5,
+      "extra": ""
+    },
+    {
+      "text": "00020101021129370016A000000677010111011300668123456785802TH53037646304E1C2",
+      "form": "promptpay",
+      "values": [
+        "0812345678",
+        ""
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "00020101021229370016A000000677010111021312345678901235802TH5303764540512.506304ABCD",
+      "form": "promptpay",
+      "values": [
+        "1234567890123",
+        "12.5"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "geo:13.7563,100.5018",
+      "form": "place",
+      "values": [
+        "geo:13.7563,100.5018"
+      ],
+      "keptOut": [],
+      "noteField": -1,
+      "extra": ""
+    },
+    {
+      "text": "just some text"
+    },
+    {
+      "text": "2+3 = 5"
+    }
   ]
 }

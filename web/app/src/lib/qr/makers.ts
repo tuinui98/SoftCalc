@@ -9,6 +9,7 @@
 
 import { EventForm, FieldError, SmsForm, WifiSecurity, contact, email, event, phone, sms, url, wifi } from "./payload";
 import * as promptpay from "./promptpay";
+import type { QrEdit } from "./fields";
 
 export type FieldKind = "text" | "lines" | "when" | "check" | "choice" | "secret";
 export type FieldValue = string | boolean | number;
@@ -167,6 +168,15 @@ export function firstValues(maker: Maker): FieldValue[]
 			return whenText(new Date(hour.getTime() + 3_600_000 * whens++));
 		return "";
 	});
+}
+
+// The form for an Edit (fields.ts), with the text's values as the form takes them; null for a kind with no form here
+export function makerFor(found: QrEdit): { maker: Maker; values: FieldValue[] } | null
+{
+	const maker = [LINK, WIFI, PROMPTPAY, ...MAKERS].find(item => item.key === found.form);
+	if (!maker)
+		return null;
+	return { maker, values: found.values.map(value => value instanceof Date ? whenText(value) : value) };
 }
 
 export function keepPicked(maker: Maker, values: FieldValue[])

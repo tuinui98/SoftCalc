@@ -14,8 +14,9 @@ internal static class PromptPayDialog
 {
 	private static string _lastId = "";    // this run only
 
-	/// <summary>The code's text, or null when cancelled. amount: a number to start with, or null.</summary>
-	public static string? Ask(IWin32Window? owner, decimal? amount)
+	/// <summary>The code's text, or null when cancelled. amount: a number to start with, or null; edit: the
+	/// fields from a code's text (Edit).</summary>
+	public static string? Ask(IWin32Window? owner, decimal? amount, QrEdit? edit = null)
 	{
 		using var form = new Form
 		{
@@ -43,7 +44,20 @@ internal static class PromptPayDialog
 		var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(80, 0) };
 		var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill };
 		buttons.Controls.AddRange(new Control[] { cancel, ok });
-		grid.Controls.Add(buttons, 0, 5);
+		if (edit is { KeptOut.Length: > 0 })
+		{
+			grid.Controls.Add(new Label
+			{
+				Text = "Not in the form, left out when the code is made: " + string.Join("; ", edit.KeptOut), AutoSize = true,
+				MaximumSize = new Size(320, 0), ForeColor = SystemColors.GrayText,
+			}, 1, 5);
+		}
+		if (edit != null)
+		{
+			id.Text = (string)edit.Values[0];
+			money.Text = (string)edit.Values[1];
+		}
+		grid.Controls.Add(buttons, 0, 6);
 		grid.SetColumnSpan(buttons, 2);
 		form.Controls.Add(grid);
 		form.AcceptButton = ok;

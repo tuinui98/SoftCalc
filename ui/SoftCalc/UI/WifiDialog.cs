@@ -10,8 +10,8 @@ namespace SoftCalc.UI;
 
 internal static class WifiDialog
 {
-	/// <summary>The WIFI: text, or null when cancelled.</summary>
-	public static string? Ask(IWin32Window? owner)
+	/// <summary>The WIFI: text, or null when cancelled. edit: the fields from a code's text (Edit).</summary>
+	public static string? Ask(IWin32Window? owner, QrEdit? edit = null)
 	{
 		using var form = new Form
 		{
@@ -41,13 +41,28 @@ internal static class WifiDialog
 		var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(80, 0) };
 		var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill };
 		buttons.Controls.AddRange(new Control[] { cancel, ok });
-		grid.Controls.Add(buttons, 0, 6);
+		if (edit is { KeptOut.Length: > 0 })
+		{
+			grid.Controls.Add(new Label
+			{
+				Text = "Not in the form, left out when the code is made: " + string.Join("; ", edit.KeptOut), AutoSize = true,
+				MaximumSize = new Size(320, 0), ForeColor = SystemColors.GrayText,
+			}, 1, 6);
+		}
+		grid.Controls.Add(buttons, 0, 7);
 		grid.SetColumnSpan(buttons, 2);
 		form.Controls.Add(grid);
 		form.AcceptButton = ok;
 		form.CancelButton = cancel;
 		show.CheckedChanged += (_, _) => password.UseSystemPasswordChar = !show.Checked;
 		security.SelectedIndexChanged += (_, _) => password.Enabled = show.Enabled = security.SelectedIndex != 2;
+		if (edit != null)
+		{
+			name.Text = (string)edit.Values[0];
+			password.Text = (string)edit.Values[1];
+			security.SelectedIndex = (int)edit.Values[2];
+			hidden.Checked = (bool)edit.Values[3];
+		}
 		string? result = null;
 		ok.Click += (_, _) =>
 		{

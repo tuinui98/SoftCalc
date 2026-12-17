@@ -163,6 +163,42 @@ public class QrCasesTests
 		};
 	}
 
+	// Texts back in their forms' fields (Edit, owner 2026-12-17): each made text above that is not in UTC,
+	// and texts from elsewhere with parts the forms cannot hold
+	private static readonly string[] Edits =
+	[
+		"WIFI:T:WPA;S:my\\;net;P:p\\:w\\\\d\";H:true;;",
+		"WIFI:S:cafe;;",
+		"WIFI:T:WEP;S:old;P:k;;",
+		"WIFI:T:WPA2-EAP;S:work;E:PEAP;I:me;P:pw;;",
+		"https://twis.pro",
+		"http://example.com/a?b=1&c=2",
+		"tel:0812345678",
+		"tel:+66%20812345678",
+		"sms:0812345678?body=%E0%B8%AA%E0%B8%A7%20%26%20hi",
+		"sms:0812345678&body=Hello%20there",
+		"SMSTO:0812345678:Hello: there",
+		"sms:0812345678",
+		"mailto:a@example.com?subject=Hi%20there&body=line%201%0D%0Aline%202",
+		"mailto:a@example.com?cc=b@example.com&subject=Hi",
+		"MATMSG:TO:a@example.com;SUB:Hi;BODY:There;;",
+		"BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane;;;\nFN:Jane Doe\nORG:Acme\\; Ltd\nTEL:0812345678\nEMAIL:jane@example.com\nADR:;;1 Road\\,\\nBangkok;;;;\nURL:https://example.com\nNOTE:a\\\\b\\, c\\; d\nEND:VCARD",
+		"BEGIN:VCARD\nVERSION:3.0\nN:;;;;\nFN:Acme Ltd\nORG:Acme Ltd\nEND:VCARD",
+		"BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;John;Q;Dr;\r\nFN:Dr John Q Doe\r\nTITLE:Manager\r\nTEL;TYPE=CELL:081-111-1111\r\nTEL;TYPE=WORK:02-222-2222\r\nEMAIL;TYPE=INTERNET:john@example.com\r\nADR;TYPE=WORK:;;99 Road;Bangkok;;10110;Thailand\r\nBDAY:1990-01-02\r\nNOTE:Met at the fair\r\nEND:VCARD",
+		"MECARD:N:Doe,Jane;TEL:0812345678;EMAIL:jane@example.com;NICKNAME:JD;;",
+		"BEGIN:VEVENT\nSUMMARY:Meeting\nDTSTART:20261220T090000\nDTEND:20261220T103000\nLOCATION:Room 1\\, floor 2\nDESCRIPTION:Bring\\; notes\nEND:VEVENT",
+		"BEGIN:VEVENT\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20261220\nDTEND;VALUE=DATE:20261223\nEND:VEVENT",
+		"BEGIN:VEVENT\nSUMMARY:Weekly\nDTSTART:20261220T090000\nDTEND:20261220T100000\nRRULE:FREQ=WEEKLY\nEND:VEVENT",
+		"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SoftCalc//QR Code//EN\r\nBEGIN:VEVENT\r\nUID:fixed@softcalc\r\nDTSTAMP:20261217T030405Z\r\nSUMMARY:Party\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nLOCATION:Home\r\nDESCRIPTION:Line 1\\nLine 2\r\nEND:VEVENT\r\nEND:VCALENDAR",
+		"https://calendar.google.com/calendar/render?action=TEMPLATE&text=Trip&dates=20261220/20261223&location=Chiang%20Mai&details=Pack%20%26%20go",
+		"https://outlook.live.com/calendar/0/action/compose?subject=Trip&startdt=2026-12-20&enddt=2026-12-23&allday=true&location=Chiang%20Mai&body=Pack%20%26%20go",
+		"00020101021129370016A000000677010111011300668123456785802TH53037646304E1C2",
+		"00020101021229370016A000000677010111021312345678901235802TH5303764540512.506304ABCD",
+		"geo:13.7563,100.5018",
+		"just some text",
+		"2+3 = 5",
+	];
+
 	[Fact]
 	public void TheSharedFileHoldsTheDesktopsAnswers()
 	{
@@ -259,6 +295,31 @@ public class QrCasesTests
 			}
 			payloads.Add(item);
 		}
+		var edits = new JsonArray();
+		foreach (string text in Edits)
+		{
+			var item = new JsonObject { ["text"] = text };
+			if (QrFields.Read(text) is { } found)
+			{
+				item["form"] = found.Form;
+				var values = new JsonArray();
+				foreach (object value in found.Values)
+				{
+					values.Add(value switch
+					{
+						DateTime time => JsonValue.Create(time.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)),
+						bool on => JsonValue.Create(on),
+						int index => JsonValue.Create(index),
+						_ => JsonValue.Create((string)value),
+					});
+				}
+				item["values"] = values;
+				item["keptOut"] = new JsonArray(found.KeptOut.Select(part => (JsonNode?)JsonValue.Create(part)).ToArray());
+				item["noteField"] = found.NoteField;
+				item["extra"] = found.Extra;
+			}
+			edits.Add(item);
+		}
 		return new JsonObject
 		{
 			["about"] = "The desktop's QR answers (ui/SoftCalc.Tests/QrCasesTests.cs writes them); the web checks itself against them",
@@ -266,6 +327,7 @@ public class QrCasesTests
 			["promptpay"] = payments,
 			["codes"] = codes,
 			["payloads"] = payloads,
+			["edits"] = edits,
 		};
 	}
 
