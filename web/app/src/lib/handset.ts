@@ -12,6 +12,7 @@ interface HandsetPlugin
 {
 	readClipboard(): Promise<{ text?: string; image?: string; type?: string }>;
 	vibrate(options: { millis: number }): Promise<void>;
+	openFile(options: { name: string; type: string; text: string }): Promise<void>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -65,4 +66,37 @@ export function vibrate(millis: number)
 		void Handset.vibrate({ millis }).catch(() => undefined);
 	else
 		navigator.vibrate?.(millis);
+}
+
+// A contact or event opened in the app that takes it: in the APK Contacts or Calendar at once; in a
+// browser the share sheet (where a phone lists Contacts) when it can share files. Gives what was
+// done: "opened", "shared", "cancelled", or null when neither can be done here (owner 2026-12-17)
+export async function openFile(name: string, type: string, text: string): Promise<"opened" | "shared" | "cancelled" | null>
+{
+	if (inApp())
+	{
+		// Android's Contacts knows text/x-vcard better than text/vcard
+		await Handset.openFile({ name, type: type === "text/vcard" ? "text/x-vcard" : type, text });
+		return "opened";
+	}
+	const file = new File([text], name, { type });
+	if (!canShareFile(file))
+		return null;
+	try
+	{
+		await navigator.share({ files: [file] });
+		return "shared";
+	}
+	catch (error)
+	{
+		if (error instanceof DOMException && error.name === "AbortError")
+			return "cancelled";
+		throw error;
+	}
+}
+
+// Whether this browser can share a file of this kind (Chrome on a phone can; most desktops cannot)
+export function canShareFile(file: File = new File(["x"], "x.vcf", { type: "text/vcard" })): boolean
+{
+	return inApp() || (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] }));
 }

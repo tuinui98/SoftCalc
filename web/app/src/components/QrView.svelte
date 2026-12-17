@@ -11,9 +11,9 @@
 	import { onDestroy, onMount, tick } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
-	import { readClipboard, vibrate } from "../lib/handset";
+	import { canShareFile, openFile, readClipboard, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
-	import { pickFiles, saveFiles } from "../lib/files";
+	import { inApp, pickFiles, saveFiles } from "../lib/files";
 	import { tapOn } from "../lib/repeat";
 	import { AUTO, draw, make, read, type QrMade } from "../lib/qr/code";
 	import { brief, kind, type QrFound } from "../lib/qr/kind";
@@ -56,6 +56,8 @@
 	const what = $derived(chosen ?? (text ? kind(text) : null));
 	const open = $derived(what ? opener(what) : null);
 	const file = $derived(what ? fileOf(what) : null);
+	const canOpen = canShareFile();    // the APK opens Contacts or Calendar; a phone browser shares
+	const openLabel = $derived(!file ? "" : (inApp() ? "Add " : "Share ") + (file.type === "text/calendar" ? "event" : "contact"));
 	// The visible part of the page: a phone browser's keyboard covers the page without making it
 	// shorter (the APK's page does get shorter), so the view keeps to it (owner 2026-12-17)
 	let room = $state({ top: 0, height: window.visualViewport?.height ?? window.innerHeight });
@@ -354,6 +356,25 @@
 		say(`Saved ${file.name} to ${folder}: open it to add it`);
 	}
 
+	// The contact or event in Contacts or Calendar: at once in the APK, through the share sheet in a browser
+	async function openSaved()
+	{
+		if (!file)
+			return;
+		try
+		{
+			const done = await openFile(file.name, file.type, file.text);
+			if (done === null)
+				say("This browser cannot hand it to another app: Save it, then open the file", true);
+			else if (done === "shared")
+				say("Shared");
+		}
+		catch (error)
+		{
+			say(error instanceof Error ? error.message : String(error), true);
+		}
+	}
+
 	async function addDefinitions()
 	{
 		if (!defs)
@@ -463,7 +484,8 @@
 
 		<div class="row">
 			{#if open}<a class="pill strong" href={open.href} target="_blank" rel="noopener noreferrer">{open.label}</a>{/if}
-			{#if file}<button class="pill strong" use:tap={() => void saveFile()}>{file.label}</button>{/if}
+			{#if file && canOpen}<button class="pill strong" use:tap={() => void openSaved()}>{openLabel}</button>{/if}
+			{#if file}<button class="pill" class:strong={!canOpen} use:tap={() => void saveFile()}>{file.label}</button>{/if}
 			{#if defs}<button class="pill strong" use:tap={() => void addDefinitions()}>Add to definitions</button>{/if}
 		</div>
 

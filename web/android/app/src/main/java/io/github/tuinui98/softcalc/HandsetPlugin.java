@@ -9,10 +9,12 @@
 
 package io.github.tuinui98.softcalc;
 
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.VibrationAttributes;
@@ -23,6 +25,8 @@ import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
+import androidx.core.content.FileProvider;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -30,8 +34,11 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "Handset")
 public class HandsetPlugin extends Plugin
@@ -127,6 +134,41 @@ public class HandsetPlugin extends Plugin
 		catch (RuntimeException ignored)
 		{
 			// no vibration is better than a failed scan
+		}
+	}
+
+	// A contact (.vcf) or an event (.ics) the QR view read, opened in the app that takes it (Contacts,
+	// Calendar) without the owner finding the saved file (owner 2026-12-17, web QR W2)
+	@PluginMethod
+	public void openFile(PluginCall call)
+	{
+		String name = call.getString("name", "SoftCalc.txt");
+		String type = call.getString("type", "text/plain");
+		String text = call.getString("text", "");
+		try
+		{
+			File folder = new File(getContext().getCacheDir(), "opened");
+			if (!folder.isDirectory() && !folder.mkdirs())
+				throw new IOException("no folder for the file");
+			File file = new File(folder, new File(name).getName());
+			try (FileOutputStream out = new FileOutputStream(file))
+			{
+				out.write(text.getBytes(StandardCharsets.UTF_8));
+			}
+			Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+			Intent view = new Intent(Intent.ACTION_VIEW);
+			view.setDataAndType(uri, type);
+			view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+			getActivity().startActivity(view);
+			call.resolve();
+		}
+		catch (ActivityNotFoundException none)
+		{
+			call.reject("No app on this phone opens it");
+		}
+		catch (IOException | IllegalArgumentException error)
+		{
+			call.reject("Could not open it: " + error.getMessage());
 		}
 	}
 }
