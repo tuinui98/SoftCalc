@@ -303,10 +303,14 @@
 			if (codes.length > 0)
 			{
 				stopCamera();
-				vibrate(150);
+				const buzzed = vibrate(150);
 				flash = true;
 				setTimeout(() => { flash = false; }, 700);
 				await show(codes, "from the camera");
+				// W1 test only: what the phone answered, shown until vibration is confirmed
+				const said = await buzzed;
+				if (said)
+					say(`${info} · ${said}`, infoBad);
 				return;
 			}
 			scan();

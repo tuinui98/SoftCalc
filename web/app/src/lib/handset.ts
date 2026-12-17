@@ -11,7 +11,7 @@ import { inApp } from "./files";
 interface HandsetPlugin
 {
 	readClipboard(): Promise<{ text?: string; image?: string; type?: string }>;
-	vibrate(options: { millis: number }): Promise<void>;
+	vibrate(options: { millis: number }): Promise<{ sdk?: number; vibrator?: boolean; oneShot?: string }>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -58,10 +58,21 @@ export async function readClipboard(): Promise<Clipped>
 	}
 }
 
-export function vibrate(millis: number)
+// A short vibration; in the APK it answers what the phone did, for the W1 test note
+export async function vibrate(millis: number): Promise<string>
 {
-	if (inApp())
-		void Handset.vibrate({ millis }).catch(() => undefined);
-	else
+	if (!inApp())
+	{
 		navigator.vibrate?.(millis);
+		return "";
+	}
+	try
+	{
+		const got = await Handset.vibrate({ millis });
+		return `vibrate: API ${got.sdk}, vibrator ${got.vibrator ? "yes" : "no"}, one-shot ${got.oneShot ?? "-"}`;
+	}
+	catch (error)
+	{
+		return `vibrate failed: ${error instanceof Error ? error.message : String(error)}`;
+	}
 }

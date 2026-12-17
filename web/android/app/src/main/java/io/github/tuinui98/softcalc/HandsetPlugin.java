@@ -20,6 +20,8 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -86,6 +88,16 @@ public class HandsetPlugin extends Plugin
 	public void vibrate(PluginCall call)
 	{
 		long millis = call.getInt("millis", 150);
+		JSObject answer = new JSObject();
+		answer.put("sdk", Build.VERSION.SDK_INT);
+		// The web view's haptic feedback first: the same path as a keyboard's key
+		// press, which vibrates on the owner's phone when the one-shot below did not
+		getActivity().runOnUiThread(() ->
+		{
+			View view = getBridge().getWebView();
+			int kind = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS;
+			view.performHapticFeedback(kind, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+		});
 		Vibrator vibrator;
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 		{
@@ -94,18 +106,25 @@ public class HandsetPlugin extends Plugin
 		}
 		else
 			vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
-		if (vibrator == null || !vibrator.hasVibrator())
+		boolean has = vibrator != null && vibrator.hasVibrator();
+		answer.put("vibrator", has);
+		if (has)
 		{
-			call.resolve();
-			return;
+			try
+			{
+				VibrationEffect effect = VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE);
+				// Android 13+: marked as feedback from the device (a scan)
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+					vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK));
+				else
+					vibrator.vibrate(effect);
+				answer.put("oneShot", "sent");
+			}
+			catch (RuntimeException error)
+			{
+				answer.put("oneShot", error.getClass().getSimpleName());
+			}
 		}
-		VibrationEffect effect = VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE);
-		// Android 13+: marked as feedback from the device (a scan), which the touch-feedback
-		// setting does not turn off; 80 ms with no usage did not vibrate on the owner's phone
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-			vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK));
-		else
-			vibrator.vibrate(effect);
-		call.resolve();
+		call.resolve(answer);
 	}
 }
