@@ -1,6 +1,9 @@
 <!-- QrMakeSheet.svelte - A QR form (Link, Wi-Fi, PromptPay, the kinds under Make) as a sheet from the bottom
      (owner 2026-12-17, web QR round W2: a sheet for the thumb). Make writes the text (lib/qr/makers.ts)
-     and gives it to the QR view; a wrong field is named under it and takes the focus. -->
+     and gives it to the QR view; a wrong field is named under it and takes the focus. The first field
+     has the focus at the start, also after the tap that opened the sheet lands on it (its click
+     would focus the field under the finger, e.g. Notes); Tab goes through the fields, Make, then
+     Cancel, and stays in the sheet (owner 2026-12-17). -->
 <script lang="ts">
 	import { onMount, tick } from "svelte";
 	import { FieldError } from "../lib/qr/payload";
@@ -22,7 +25,32 @@
 	let shown = $state(false);    // the password in plain text
 	let form: HTMLFormElement;
 
-	onMount(() => { void focusField(0); });
+	let settled = $state(false);    // taps reach the sheet: not before the opening tap's click is over
+
+	onMount(() =>
+	{
+		void focusField(0);
+		const timer = setTimeout(() =>
+		{
+			settled = true;
+			void focusField(0);
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+
+	// Tab and Shift+Tab: the fields in order, Make, Cancel, round again; the view behind is not reached
+	function keyed(event: KeyboardEvent)
+	{
+		if (event.key !== "Tab")
+			return;
+		const order = [...form.querySelectorAll<HTMLElement>("[data-field], [data-step]")]
+			.filter(item => !(item as HTMLInputElement).disabled)
+			.sort((a, b) => Number(a.dataset.step === "cancel") - Number(b.dataset.step === "cancel"));    // Cancel last
+		const at = order.indexOf(document.activeElement as HTMLElement);
+		const next = at < 0 ? 0 : (at + (event.shiftKey ? -1 : 1) + order.length) % order.length;
+		event.preventDefault();
+		order[next]?.focus();
+	}
 
 	async function focusField(i: number)
 	{
@@ -58,11 +86,12 @@
 	}
 </script>
 
-<div class="shade" role="presentation" onclick={onclose}></div>
-<form class="sheet" novalidate bind:this={form} aria-label={maker.title} onsubmit={e => { e.preventDefault(); make(); }}>
+<div class="shade" class:settled role="presentation" onclick={onclose}></div>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Tab kept in the sheet) -->
+<form class="sheet" class:settled onkeydown={keyed} novalidate bind:this={form} aria-label={maker.title} onsubmit={e => { e.preventDefault(); make(); }}>
 	<div class="top">
 		<span class="title">{maker.title}</span>
-		<button type="button" class="bar" use:tap={onclose}>Cancel</button>
+		<button type="button" class="bar" data-step="cancel" use:tap={onclose}>Cancel</button>
 	</div>
 	<div class="fields">
 		{#each maker.fields as field, i (i)}
@@ -88,7 +117,7 @@
 						<div class="secret">
 							<input id="qr-field-{i}" data-field={i} type={shown ? "text" : "password"} bind:value={values[i]}
 								oninput={() => changed(i)} autocomplete="off" autocapitalize="off" spellcheck="false" />
-							<button type="button" class="pill" use:tap={() => { shown = !shown; }}>{shown ? "Hide" : "Show"}</button>
+							<button type="button" class="pill" tabindex="-1" use:tap={() => { shown = !shown; }}>{shown ? "Hide" : "Show"}</button>
 						</div>
 					{:else}
 						<input id="qr-field-{i}" data-field={i} bind:value={values[i]} oninput={() => changed(i)}
@@ -107,12 +136,13 @@
 		{#if wrong && wrongField < 0}<p class="wrong">{wrong}</p>{/if}
 	</div>
 	<div class="bottom">
-		<button type="submit" class="pill strong">Make</button>
+		<button type="submit" class="pill strong" data-step="make">Make</button>
 	</div>
 </form>
 
 <style>
 	.shade { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.35); }
+	.shade:not(.settled), .sheet:not(.settled) { pointer-events: none; }
 	.sheet
 	{
 		position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 88%; display: flex; flex-direction: column;
