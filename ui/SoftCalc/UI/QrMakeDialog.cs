@@ -33,7 +33,7 @@ internal sealed record QrMaker(string Menu, string Title, QrField[] Fields, Func
 	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null, bool Maps = false, Func<string, string?>? Status = null)
 {
 	/// <summary>The form's name in QrEdit (Logic/QrFields.cs): the menu text's first word, lower case.</summary>
-	public string Key => Menu.Replace("&", "").Split(' ', '(')[0].ToLowerInvariant() switch
+	public string Key => Menu.Replace("&", "").Split(' ', '(')[0].TrimEnd('.').ToLowerInvariant() switch
 	{
 		"text" => "sms",
 		"e-mail" => "email",
