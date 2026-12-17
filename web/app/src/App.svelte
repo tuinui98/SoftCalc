@@ -13,6 +13,7 @@
 	import GraphView from "./components/GraphView.svelte";
 	import QrView from "./components/QrView.svelte";
 	import type { QrStart } from "./lib/qr/actions";
+	import { FORMS } from "./lib/qr/makers";
 	import HelpView from "./components/HelpView.svelte";
 	import AboutView from "./components/AboutView.svelte";
 	import NamesSheet from "./components/NamesSheet.svelte";
@@ -61,7 +62,7 @@
 		else if (action.clipboard)
 			qrStart = { read: "clipboard" };
 		else if (action.make === "wifi")
-			qrStart = { note: "The Wi-Fi form comes in the next round: type :qr wifi name password" };
+			qrStart = { make: "wifi" };
 	};
 
 	calc.ondone = (countdown, late) =>
@@ -560,8 +561,11 @@
 		// Only a calculated line has a result worth using again (not "Variable Added" or an error)
 		const result = entry.kind === "result";
 		const table = result ? parseTable(entry.text) : null;
+		// the line's name or formula for another program (the desktop's Copy as and QR code as; web QR W2)
+		const formable = !entry.input.startsWith(":") && entry.input.trim().length > 0;
 		const choice = await pick(entry.input, [...(result ? ["Insert result"] : []), "Insert line",
-			...(result ? ["Copy result"] : []), ...(table ? ["Copy as table"] : []), "Copy line", "QR code", "Delete line"]);
+			...(result ? ["Copy result"] : []), ...(table ? ["Copy as table"] : []), "Copy line", "QR code",
+			...(formable ? ["Copy as...", "QR code as..."] : []), "Delete line"]);
 		if (choice === "Insert result" || choice === "Insert line")
 		{
 			calc.insertText(choice === "Insert result" ? entry.text : entry.input, choice === "Insert result");
@@ -577,6 +581,24 @@
 			// the desktop's Send via QR code: the result, or the line as typed (a `:` line as shown)
 			qrStart = { line: { input: entry.input.startsWith(":") ? entry.display : entry.input, result: result ? entry.text : null } };
 			return;
+		}
+		else if (choice === "Copy as..." || choice === "QR code as...")
+		{
+			const label = await pick(choice === "Copy as..." ? "Copy as" : "QR code as", FORMS.map(([, name]) => name));
+			const form = FORMS.find(([, name]) => name === label)?.[0];
+			if (form)
+			{
+				const answer = await calc.engine.send("export_form", { form, text: entry.input.trim() }).catch((error): Record<string, unknown> => ({ error: String(error) }));
+				if (answer.error)
+					calc.say(String(answer.error));
+				else if (choice === "QR code as...")
+				{
+					qrStart = { text: String(answer.text) };
+					return;
+				}
+				else
+					calc.say(await copyText(String(answer.text)) ? `Copied as ${label}` : "Could not copy");
+			}
 		}
 		else if (choice === "Delete line")
 		{

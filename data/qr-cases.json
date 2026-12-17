@@ -1301,5 +1301,447 @@
       "version": 1,
       "error": "Too long for version 1 (36 bytes; version 3 or larger at level M)"
     }
+  ],
+  "payloads": [
+    {
+      "kind": "wifi",
+      "args": [
+        "home",
+        "pass1",
+        0,
+        false
+      ],
+      "text": "WIFI:T:WPA;S:home;P:pass1;;"
+    },
+    {
+      "kind": "wifi",
+      "args": [
+        "my;net",
+        "p:w\\d\"",
+        1,
+        true
+      ],
+      "text": "WIFI:T:WEP;S:my\\;net;P:p\\:w\\\\d\\\";H:true;;"
+    },
+    {
+      "kind": "wifi",
+      "args": [
+        "open cafe",
+        "ignored",
+        2,
+        false
+      ],
+      "text": "WIFI:T:nopass;S:open cafe;;"
+    },
+    {
+      "kind": "url",
+      "args": [
+        "example.com"
+      ],
+      "text": "https://example.com"
+    },
+    {
+      "kind": "url",
+      "args": [
+        "https://a.example/c?d=1&e=two"
+      ],
+      "text": "https://a.example/c?d=1&e=two"
+    },
+    {
+      "kind": "url",
+      "args": [
+        "mailto:x@example.com"
+      ],
+      "text": "mailto:x@example.com"
+    },
+    {
+      "kind": "url",
+      "args": [
+        ""
+      ],
+      "field": 0,
+      "error": "Type the link"
+    },
+    {
+      "kind": "url",
+      "args": [
+        "not a link"
+      ],
+      "field": 0,
+      "error": "Not a link"
+    },
+    {
+      "kind": "url",
+      "args": [
+        "http://"
+      ],
+      "field": 0,
+      "error": "Not a link"
+    },
+    {
+      "kind": "phone",
+      "args": [
+        "081-234-5678"
+      ],
+      "text": "tel:0812345678"
+    },
+    {
+      "kind": "phone",
+      "args": [
+        "+66 (81) 234.5678"
+      ],
+      "text": "tel:+66812345678"
+    },
+    {
+      "kind": "phone",
+      "args": [
+        ""
+      ],
+      "field": 0,
+      "error": "Type the phone number"
+    },
+    {
+      "kind": "phone",
+      "args": [
+        "12"
+      ],
+      "field": 0,
+      "error": "Not a phone number: digits, and + at the start"
+    },
+    {
+      "kind": "phone",
+      "args": [
+        "08x1234567"
+      ],
+      "field": 0,
+      "error": "Not a phone number: digits, and + at the start"
+    },
+    {
+      "kind": "sms",
+      "args": [
+        "0812345678",
+        "สวัสดี & hi! (it's *ok*)",
+        0
+      ],
+      "text": "sms:0812345678?body=%E0%B8%AA%E0%B8%A7%E0%B8%B1%E0%B8%AA%E0%B8%94%E0%B8%B5%20%26%20hi%21%20%28it%27s%20%2Aok%2A%29"
+    },
+    {
+      "kind": "sms",
+      "args": [
+        "0812345678",
+        "สวัสดี & hi! (it's *ok*)",
+        1
+      ],
+      "text": "sms:0812345678&body=%E0%B8%AA%E0%B8%A7%E0%B8%B1%E0%B8%AA%E0%B8%94%E0%B8%B5%20%26%20hi%21%20%28it%27s%20%2Aok%2A%29"
+    },
+    {
+      "kind": "sms",
+      "args": [
+        "0812345678",
+        "Hello: there",
+        2
+      ],
+      "text": "SMSTO:0812345678:Hello: there"
+    },
+    {
+      "kind": "sms",
+      "args": [
+        "0812345678",
+        "",
+        0
+      ],
+      "text": "sms:0812345678"
+    },
+    {
+      "kind": "sms",
+      "args": [
+        "0812345678",
+        "",
+        1
+      ],
+      "text": "sms:0812345678"
+    },
+    {
+      "kind": "sms",
+      "args": [
+        "",
+        "Hello",
+        0
+      ],
+      "field": 0,
+      "error": "Type the phone number"
+    },
+    {
+      "kind": "email",
+      "args": [
+        "a@example.com",
+        "Hi there",
+        "line 1\nline 2\r\nline 3"
+      ],
+      "text": "mailto:a@example.com?subject=Hi%20there&body=line%201%0D%0Aline%202%0D%0Aline%203"
+    },
+    {
+      "kind": "email",
+      "args": [
+        "a@example.com",
+        "",
+        ""
+      ],
+      "text": "mailto:a@example.com"
+    },
+    {
+      "kind": "email",
+      "args": [
+        "  a@example.com ",
+        "",
+        "only body ~_.-"
+      ],
+      "text": "mailto:a@example.com?body=only%20body%20~_.-"
+    },
+    {
+      "kind": "email",
+      "args": [
+        "",
+        "",
+        ""
+      ],
+      "field": 0,
+      "error": "Type the address"
+    },
+    {
+      "kind": "email",
+      "args": [
+        "not mail",
+        "",
+        ""
+      ],
+      "field": 0,
+      "error": "Not an e-mail address"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "Jane",
+        "Doe",
+        "081-234-5678",
+        "jane@example.com",
+        "Acme; Ltd",
+        "1 Road,\nBangkok",
+        "example.com",
+        "a\\b, c; d"
+      ],
+      "text": "BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane;;;\nFN:Jane Doe\nORG:Acme\\; Ltd\nTEL:0812345678\nEMAIL:jane@example.com\nADR:;;1 Road\\,\\nBangkok;;;;\nURL:https://example.com\nNOTE:a\\\\b\\, c\\; d\nEND:VCARD"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "",
+        "",
+        "",
+        "",
+        "Acme Ltd",
+        "",
+        "",
+        ""
+      ],
+      "text": "BEGIN:VCARD\nVERSION:3.0\nN:;;;;\nFN:Acme Ltd\nORG:Acme Ltd\nEND:VCARD"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "สมชาย",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "text": "BEGIN:VCARD\nVERSION:3.0\nN:;สมชาย;;;\nFN:สมชาย\nEND:VCARD"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "field": 0,
+      "error": "Type a name, or the organisation"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "Jane",
+        "",
+        "",
+        "not mail",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "field": 3,
+      "error": "Not an e-mail address"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "Jane",
+        "",
+        "12",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "field": 2,
+      "error": "Not a phone number: digits, and + at the start"
+    },
+    {
+      "kind": "contact",
+      "args": [
+        "Jane",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "not a link",
+        ""
+      ],
+      "field": 6,
+      "error": "Not a link"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Meeting",
+        "2026-12-20T09:00:00",
+        "2026-12-20T10:30:00",
+        false,
+        "Room 1, floor 2",
+        "Bring; notes",
+        1,
+        "",
+        ""
+      ],
+      "text": "BEGIN:VEVENT\nSUMMARY:Meeting\nDTSTART:20261220T090000\nDTEND:20261220T103000\nLOCATION:Room 1\\, floor 2\nDESCRIPTION:Bring\\; notes\nEND:VEVENT"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Trip",
+        "2026-12-20T00:00:00",
+        "2026-12-22T00:00:00",
+        true,
+        "",
+        "",
+        1,
+        "",
+        ""
+      ],
+      "text": "BEGIN:VEVENT\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20261220\nDTEND;VALUE=DATE:20261223\nEND:VEVENT"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Trip",
+        "2026-12-20T00:00:00",
+        "2026-12-22T00:00:00",
+        true,
+        "Chiang Mai",
+        "Pack & go",
+        0,
+        "",
+        ""
+      ],
+      "text": "https://calendar.google.com/calendar/render?action=TEMPLATE&text=Trip&dates=20261220/20261223&location=Chiang%20Mai&details=Pack%20%26%20go"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Trip",
+        "2026-12-20T00:00:00",
+        "2026-12-22T00:00:00",
+        true,
+        "Chiang Mai",
+        "Pack & go",
+        3,
+        "",
+        ""
+      ],
+      "text": "https://outlook.live.com/calendar/0/action/compose?subject=Trip&startdt=2026-12-20&enddt=2026-12-23&allday=true&location=Chiang%20Mai&body=Pack%20%26%20go"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Party",
+        "2026-12-31T00:00:00",
+        "2026-12-31T00:00:00",
+        true,
+        "Home",
+        "Line 1\nLine 2",
+        2,
+        "2026-12-17T03:04:05Z",
+        "fixed@softcalc"
+      ],
+      "text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SoftCalc//QR Code//EN\r\nBEGIN:VEVENT\r\nUID:fixed@softcalc\r\nDTSTAMP:20261217T030405Z\r\nSUMMARY:Party\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nLOCATION:Home\r\nDESCRIPTION:Line 1\\nLine 2\r\nEND:VEVENT\r\nEND:VCALENDAR"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "",
+        "2026-12-20T09:00:00",
+        "2026-12-20T10:00:00",
+        false,
+        "",
+        "",
+        0,
+        "",
+        ""
+      ],
+      "field": 0,
+      "error": "Type the event's title"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Late",
+        "2026-12-20T10:00:00",
+        "2026-12-20T09:00:00",
+        false,
+        "",
+        "",
+        0,
+        "",
+        ""
+      ],
+      "field": 2,
+      "error": "It ends before it starts"
+    },
+    {
+      "kind": "event",
+      "args": [
+        "Late",
+        "2026-12-21T00:00:00",
+        "2026-12-20T00:00:00",
+        true,
+        "",
+        "",
+        0,
+        "",
+        ""
+      ],
+      "field": 2,
+      "error": "It ends before it starts"
+    }
   ]
 }

@@ -12,6 +12,7 @@ interface HandsetPlugin
 {
 	readClipboard(): Promise<{ text?: string; image?: string; type?: string }>;
 	vibrate(options: { millis: number }): Promise<void>;
+	openFile(options: { name: string; type: string; text: string }): Promise<void>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -65,4 +66,17 @@ export function vibrate(millis: number)
 		void Handset.vibrate({ millis }).catch(() => undefined);
 	else
 		navigator.vibrate?.(millis);
+}
+
+// A contact or event opened in the app that takes it: in the APK, Contacts or Calendar at once.
+// A phone browser's share sheet was tried and refused: Chrome shares only some file kinds (pictures,
+// sound, video, PDF, text) and says "Permission denied" for .vcf (owner 2026-12-17), so a browser
+// keeps Save only
+export async function openFile(name: string, type: string, text: string): Promise<boolean>
+{
+	if (!inApp())
+		return false;
+	// Android's Contacts knows text/x-vcard better than text/vcard
+	await Handset.openFile({ name, type: type === "text/vcard" ? "text/x-vcard" : type, text });
+	return true;
 }

@@ -10,6 +10,7 @@ import { brief, kindOf } from "../src/lib/qr/kind";
 import * as promptpay from "../src/lib/qr/promptpay";
 import { load, make, read, STANDARD_WEIGHTS, QUIET } from "../src/lib/qr/code";
 import { fileOf, opener } from "../src/lib/qr/actions";
+import * as payload from "../src/lib/qr/payload";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -142,5 +143,63 @@ describe("contact and event actions", () =>
 	{
 		expect(fileOf(kindOf("hello"))).toBeNull();
 		expect(fileOf(kindOf("tel:123"))).toBeNull();
+	});
+});
+
+describe("the texts the forms write (data/qr-cases.json payloads)", () =>
+{
+	// "2026-12-20T09:00:00" is local time, a trailing Z is UTC, as the desktop reads them
+	const when = (text: string) => text.endsWith("Z") ? new Date(text)
+		: new Date(+text.slice(0, 4), +text.slice(5, 7) - 1, +text.slice(8, 10), +text.slice(11, 13), +text.slice(14, 16), +text.slice(17, 19));
+	const run = (kind: string, a: (string | number | boolean)[]): string =>
+	{
+		const s = (i: number) => a[i] as string;
+		switch (kind)
+		{
+			case "wifi": return payload.wifi(s(0), s(1), a[2] as number, a[3] as boolean);
+			case "url": return payload.url(s(0));
+			case "phone": return payload.phone(s(0));
+			case "sms": return payload.sms(s(0), s(1), a[2] as number);
+			case "email": return payload.email(s(0), s(1), s(2));
+			case "contact": return payload.contact(s(0), s(1), s(2), s(3), s(4), s(5), s(6), s(7));
+			case "event": return payload.event(s(0), when(s(1)), when(s(2)), a[3] as boolean, s(4), s(5), a[6] as number,
+				s(7) ? when(s(7)) : undefined, s(8) || undefined);
+		}
+		throw new Error(kind);
+	};
+	for (const item of (cases as { payloads: { kind: string; args: (string | number | boolean)[]; text?: string; field?: number; error?: string }[] }).payloads)
+	{
+		it(`${item.kind} ${JSON.stringify(item.args).slice(0, 60)}`, () =>
+		{
+			if (item.text !== undefined)
+				expect(run(item.kind, item.args)).toBe(item.text);
+			else
+			{
+				let wrong: unknown = null;
+				try
+				{
+					run(item.kind, item.args);
+				}
+				catch (error)
+				{
+					wrong = error;
+				}
+				expect(wrong).toBeInstanceOf(payload.FieldError);
+				expect((wrong as payload.FieldError).field).toBe(item.field);
+				expect((wrong as payload.FieldError).message).toBe(item.error);
+			}
+		});
+	}
+
+	it("writes timed events in UTC for the links and a whole calendar", () =>
+	{
+		const start = new Date(Date.UTC(2026, 11, 20, 2, 0, 0));
+		const end = new Date(Date.UTC(2026, 11, 20, 3, 30, 0));
+		expect(payload.event("A", start, end, false, "", "", payload.EventForm.Google))
+			.toBe("https://calendar.google.com/calendar/render?action=TEMPLATE&text=A&dates=20261220T020000Z/20261220T033000Z");
+		expect(payload.event("A", start, end, false, "", "", payload.EventForm.Outlook))
+			.toBe("https://outlook.live.com/calendar/0/action/compose?subject=A&startdt=2026-12-20T02%3A00%3A00Z&enddt=2026-12-20T03%3A30%3A00Z");
+		expect(payload.event("A", start, end, false, "", "", payload.EventForm.Icalendar, start, "u@softcalc"))
+			.toContain("\r\nDTSTART:20261220T020000Z\r\nDTEND:20261220T033000Z\r\n");
 	});
 });

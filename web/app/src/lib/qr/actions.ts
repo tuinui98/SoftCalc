@@ -15,6 +15,7 @@ export interface QrStart
 	line?: { input: string; result: string | null };
 	read?: "camera" | "picture" | "clipboard";
 	note?: string;
+	make?: "wifi";    // a form opened at the start: `:qr wifi` alone (round W2)
 }
 
 const DEFINITION_LINE = /^[A-Za-z_]\w*\s*(\([^()]*\))?\s*=(?!=)/;

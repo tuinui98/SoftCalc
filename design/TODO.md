@@ -841,9 +841,18 @@ ends 1:1, the drag insert line is visible enough on dark.
           text, To Input. zxing-wasm cannot write UTF-8 without an ECI
           mark: Thai codes carry one (the desktop's none); it may mix
           modes, so a code can be a version smaller than the desktop's.
-    - [ ] W2: Link, Wi-Fi (and `:qr wifi` alone), PromptPay, Make
-          (phone, SMS, e-mail, contact, event, place with Here and Map),
-          Convert to.
+    - [x] (built 2026-12-17) W2: Link, Wi-Fi (and `:qr wifi` alone),
+          PromptPay, Make (phone, SMS, e-mail, contact, event) as sheets
+          from the bottom; Convert to; History's Copy as... and QR code
+          as... (owner 2026-12-17). The texts checked against the
+          desktop's (data/qr-cases.json payloads).
+    - [ ] Edit a code (owner 2026-12-17, noted): a code made or read
+          whose text is a known kind (phone, SMS, link, Wi-Fi, PromptPay,
+          e-mail, contact, event) gets an Edit button that opens its form
+          filled with the code's fields.
+    - [ ] W2b (owner 2026-12-17: later): Place, with Here (GPS) and the
+          map buttons; a short map link cannot be looked up in a browser
+          (CORS): the APK's in W6.
     - [ ] W3: barcodes 1D/2D; Level, Version, Mask (penalty table),
           Height; Data Matrix rectangle cannot be forced in zxing-wasm.
     - [ ] W4: Style, icons, Saved.

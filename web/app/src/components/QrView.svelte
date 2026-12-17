@@ -11,13 +11,15 @@
 	import { onDestroy, onMount, tick } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
-	import { readClipboard, vibrate } from "../lib/handset";
+	import { openFile, readClipboard, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
-	import { pickFiles, saveFiles } from "../lib/files";
+	import { inApp, pickFiles, saveFiles } from "../lib/files";
 	import { tapOn } from "../lib/repeat";
 	import { AUTO, draw, make, read, type QrMade } from "../lib/qr/code";
 	import { brief, kind, type QrFound } from "../lib/qr/kind";
 	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
+	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, type Maker } from "../lib/qr/makers";
+	import QrMakeSheet from "./QrMakeSheet.svelte";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -48,10 +50,14 @@
 	let scanTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
+	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
+	let menu: "make" | "convert" | null = $state(null);
 
 	const what = $derived(chosen ?? (text ? kind(text) : null));
 	const open = $derived(what ? opener(what) : null);
 	const file = $derived(what ? fileOf(what) : null);
+	const canOpen = inApp();    // the APK opens Contacts or Calendar; a browser saves the file
+	const openLabel = $derived(!file ? "" : "Add " + (file.type === "text/calendar" ? "event" : "contact"));
 	// The visible part of the page: a phone browser's keyboard covers the page without making it
 	// shorter (the APK's page does get shorter), so the view keeps to it (owner 2026-12-17)
 	let room = $state({ top: 0, height: window.visualViewport?.height ?? window.innerHeight });
@@ -79,6 +85,8 @@
 			if (start.note)
 				say(start.note);
 		});
+		if (start.make === "wifi")
+			maker = WIFI;
 		if (start.read === "camera")
 			void camera();
 		else if (start.read === "picture")
@@ -348,6 +356,22 @@
 		say(`Saved ${file.name} to ${folder}: open it to add it`);
 	}
 
+	// The contact or event in Contacts or Calendar (the APK)
+	async function openSaved()
+	{
+		if (!file)
+			return;
+		try
+		{
+			if (!await openFile(file.name, file.type, file.text))
+				say("This browser cannot hand it to another app: Save it, then open the file", true);
+		}
+		catch (error)
+		{
+			say(error instanceof Error ? error.message : String(error), true);
+		}
+	}
+
 	async function addDefinitions()
 	{
 		if (!defs)
@@ -359,6 +383,43 @@
 	{
 		const done = secret ? await copySecret(value) : await copyText(value);
 		say(done ? (secret ? "Password copied (cleared from the clipboard in 30 s)" : "Copied") : "Could not copy", !done);
+	}
+
+	// A form's text: into the box, drawn at once
+	function madeText(value: string)
+	{
+		maker = null;
+		stopCamera();
+		text = value;
+		typed();
+		clearTimeout(drawTimer);
+		void redraw();
+	}
+
+	// The box's name or formula written for another program (the engine's export_forms.py), in place
+	async function convert(form: string, label: string)
+	{
+		menu = null;
+		if (!text.trim())
+			return;
+		try
+		{
+			const answer = await calc.engine.send("export_form", { form, text: text.trim() });
+			if (answer.error)
+			{
+				say(String(answer.error), true);
+				return;
+			}
+			text = String(answer.text);
+			typed();
+			clearTimeout(drawTimer);
+			await redraw();
+			say(`Written for ${label}: ${info}`, infoBad);
+		}
+		catch (error)
+		{
+			say(error instanceof Error ? error.message : String(error), true);
+		}
 	}
 </script>
 
@@ -372,6 +433,12 @@
 			<button use:tap={() => void clipboard()}>Clipboard</button>
 		</div>
 		<button class="bar" use:tap={onclose}>Done</button>
+	</div>
+	<div class="makes">
+		<button use:tap={() => { maker = LINK; }}>Link</button>
+		<button use:tap={() => { maker = WIFI; }}>Wi-Fi</button>
+		<button use:tap={() => { maker = PROMPTPAY; }}>PromptPay</button>
+		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
 	</div>
 	<div class="body">
 		<div class="side">
@@ -414,7 +481,8 @@
 
 		<div class="row">
 			{#if open}<a class="pill strong" href={open.href} target="_blank" rel="noopener noreferrer">{open.label}</a>{/if}
-			{#if file}<button class="pill strong" use:tap={() => void saveFile()}>{file.label}</button>{/if}
+			{#if file && canOpen}<button class="pill strong" use:tap={() => void openSaved()}>{openLabel}</button>{/if}
+			{#if file}<button class="pill" class:strong={!canOpen} use:tap={() => void saveFile()}>{file.label}</button>{/if}
 			{#if defs}<button class="pill strong" use:tap={() => void addDefinitions()}>Add to definitions</button>{/if}
 		</div>
 
@@ -433,10 +501,31 @@
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
 			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save picture</button>
+			<button class="pill" use:tap={() => { menu = "convert"; }} disabled={!text.trim()}>Convert to ▾</button>
 		</div>
 		</div>
 	</div>
 </div>
+
+{#if menu}
+	<div class="shade" role="presentation" onclick={() => { menu = null; }}></div>
+	<div class="menu" role="menu" aria-label={menu === "make" ? "Make" : "Convert to"}>
+		<div class="menu-title">{menu === "make" ? "Make" : "Convert to (a name or formula)"}</div>
+		{#if menu === "make"}
+			{#each MAKERS as item (item.key)}
+				<button role="menuitem" use:tap={() => { menu = null; maker = item; }}>{item.menu}</button>
+			{/each}
+		{:else}
+			{#each FORMS as [form, label] (form)}
+				<button role="menuitem" use:tap={() => void convert(form, label)}>{label}</button>
+			{/each}
+		{/if}
+	</div>
+{/if}
+
+{#if maker}
+	<QrMakeSheet {maker} onmake={madeText} onclose={() => { maker = null; }} />
+{/if}
 
 <style>
 	.qr
@@ -451,7 +540,22 @@
 	}
 	.name { margin: 0 10px; font-size: 20px; font-weight: 500; flex: none; }
 	.tools { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; }
-	.tools button, .pill, .switch button
+	.makes { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; border-bottom: 1px solid var(--line); flex: none; }
+	.shade { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.35); }
+	.menu
+	{
+		position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 75%; overflow-y: auto; max-width: 640px;
+		margin: 0 auto; background: var(--page); color: var(--ink); border-radius: 14px 14px 0 0;
+		padding: 6px 0 max(8px, env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+		display: flex; flex-direction: column;
+	}
+	.menu-title { padding: 8px 18px; font-size: 14px; opacity: 0.7; }
+	.menu button
+	{
+		text-align: left; padding: 12px 18px; border: none; background: none; color: var(--ink); font: inherit;
+		font-size: 16px; cursor: pointer; touch-action: manipulation;
+	}
+	.tools button, .makes button, .pill, .switch button
 	{
 		height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 17px; background: none; flex: none;
 		color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; touch-action: manipulation;

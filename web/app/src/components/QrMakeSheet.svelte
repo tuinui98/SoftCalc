@@ -1,0 +1,184 @@
+<!-- QrMakeSheet.svelte - A QR form (Link, Wi-Fi, PromptPay, the kinds under Make) as a sheet from the bottom
+     (owner 2026-12-17, web QR round W2: a sheet for the thumb). Make writes the text (lib/qr/makers.ts)
+     and gives it to the QR view; a wrong field is named under it and takes the focus. The first field
+     has the focus at the start, also after the tap that opened the sheet lands on it (its click
+     would focus the field under the finger, e.g. Notes); Tab goes through the fields, Make, then
+     Cancel, and stays in the sheet (owner 2026-12-17). -->
+<script lang="ts">
+	import { onMount, tick } from "svelte";
+	import { FieldError } from "../lib/qr/payload";
+	import { firstValues, keepPicked, type FieldValue, type Maker } from "../lib/qr/makers";
+	import { tapOn } from "../lib/repeat";
+
+	let { maker, onmake, onclose }: {
+		maker: Maker;
+		onmake: (text: string) => void;
+		onclose: () => void;
+	} = $props();
+
+	const tap = (button: HTMLElement, act: () => void) => ({ destroy: tapOn(button, () => act()) });
+
+	// svelte-ignore state_referenced_locally
+	let values: FieldValue[] = $state(firstValues(maker));
+	let wrongField = $state(-1);
+	let wrong = $state("");
+	let shown = $state(false);    // the password in plain text
+	let form: HTMLFormElement;
+
+	let settled = $state(false);    // taps reach the sheet: not before the opening tap's click is over
+
+	onMount(() =>
+	{
+		void focusField(0);
+		const timer = setTimeout(() =>
+		{
+			settled = true;
+			void focusField(0);
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+
+	// Tab and Shift+Tab: the fields in order, Make, Cancel, round again; the view behind is not reached
+	function keyed(event: KeyboardEvent)
+	{
+		if (event.key !== "Tab")
+			return;
+		const order = [...form.querySelectorAll<HTMLElement>("[data-field], [data-step]")]
+			.filter(item => !(item as HTMLInputElement).disabled)
+			.sort((a, b) => Number(a.dataset.step === "cancel") - Number(b.dataset.step === "cancel"));    // Cancel last
+		const at = order.indexOf(document.activeElement as HTMLElement);
+		const next = at < 0 ? 0 : (at + (event.shiftKey ? -1 : 1) + order.length) % order.length;
+		event.preventDefault();
+		order[next]?.focus();
+	}
+
+	async function focusField(i: number)
+	{
+		await tick();
+		const input = form?.querySelector<HTMLElement>(`[data-field="${i}"]`);
+		input?.focus();
+	}
+
+	function make()
+	{
+		try
+		{
+			const text = maker.make($state.snapshot(values) as FieldValue[]);
+			keepPicked(maker, values);
+			onmake(text);
+		}
+		catch (error)
+		{
+			wrongField = error instanceof FieldError ? error.field : -1;
+			wrong = error instanceof Error ? error.message : String(error);
+			if (wrongField >= 0)
+				void focusField(wrongField);
+		}
+	}
+
+	function changed(i: number)
+	{
+		if (i === wrongField)
+		{
+			wrongField = -1;
+			wrong = "";
+		}
+	}
+</script>
+
+<div class="shade" class:settled role="presentation" onclick={onclose}></div>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Tab kept in the sheet) -->
+<form class="sheet" class:settled onkeydown={keyed} novalidate bind:this={form} aria-label={maker.title} onsubmit={e => { e.preventDefault(); make(); }}>
+	<div class="top">
+		<span class="title">{maker.title}</span>
+		<button type="button" class="bar" data-step="cancel" use:tap={onclose}>Cancel</button>
+	</div>
+	<div class="fields">
+		{#each maker.fields as field, i (i)}
+			<div class="field" class:bad={i === wrongField}>
+				{#if field.kind === "check"}
+					<label class="check">
+						<input type="checkbox" data-field={i} bind:checked={values[i] as boolean} onchange={() => changed(i)} />
+						{field.label}
+					</label>
+				{:else}
+					<label for="qr-field-{i}">{field.label}</label>
+					{#if field.kind === "lines"}
+						<textarea id="qr-field-{i}" data-field={i} rows="3" bind:value={values[i]} oninput={() => changed(i)}></textarea>
+					{:else if field.kind === "choice"}
+						<select id="qr-field-{i}" data-field={i} bind:value={values[i]} onchange={() => changed(i)}>
+							{#each field.choices ?? [] as choice, c (c)}
+								<option value={c}>{choice}</option>
+							{/each}
+						</select>
+					{:else if field.kind === "when"}
+						<input id="qr-field-{i}" data-field={i} type="datetime-local" bind:value={values[i]} oninput={() => changed(i)} />
+					{:else if field.kind === "secret"}
+						<div class="secret">
+							<input id="qr-field-{i}" data-field={i} type={shown ? "text" : "password"} bind:value={values[i]}
+								oninput={() => changed(i)} autocomplete="off" autocapitalize="off" spellcheck="false" />
+							<button type="button" class="pill" tabindex="-1" use:tap={() => { shown = !shown; }}>{shown ? "Hide" : "Show"}</button>
+						</div>
+					{:else}
+						<input id="qr-field-{i}" data-field={i} bind:value={values[i]} oninput={() => changed(i)}
+							type={field.keys === "email" ? "email" : field.keys === "url" ? "url" : "text"}
+							inputmode={field.keys === "tel" ? "tel" : field.keys === "decimal" ? "decimal" : undefined}
+							autocomplete="off" autocapitalize="off" spellcheck="false" />
+					{/if}
+				{/if}
+				{#if i === wrongField}
+					<span class="wrong">{wrong}</span>
+				{:else if field.tip}
+					<span class="tip">{field.tip}</span>
+				{/if}
+			</div>
+		{/each}
+		{#if wrong && wrongField < 0}<p class="wrong">{wrong}</p>{/if}
+	</div>
+	<div class="bottom">
+		<button type="submit" class="pill strong" data-step="make">Make</button>
+	</div>
+</form>
+
+<style>
+	.shade { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.35); }
+	.shade:not(.settled), .sheet:not(.settled) { pointer-events: none; }
+	.sheet
+	{
+		position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 88%; display: flex; flex-direction: column;
+		background: var(--page); color: var(--ink); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+		padding-bottom: env(safe-area-inset-bottom); max-width: 640px; margin: 0 auto;
+	}
+	.top
+	{
+		display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 16px;
+		border-bottom: 1px solid var(--line);
+	}
+	.title { font-size: 18px; font-weight: 500; }
+	.fields { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 10px; }
+	.field { display: flex; flex-direction: column; gap: 3px; }
+	.field > label { font-size: 14px; opacity: 0.8; }
+	.field input:not([type="checkbox"]), .field textarea, .field select
+	{
+		font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+		background: var(--page); color: var(--ink); width: 100%; box-sizing: border-box;
+	}
+	.field.bad input:not([type="checkbox"]), .field.bad textarea, .field.bad select { border-color: #d33; }
+	.check { display: flex; align-items: center; gap: 8px; font-size: 16px; min-height: 36px; }
+	.check input { width: 20px; height: 20px; }
+	.secret { display: flex; gap: 8px; align-items: center; }
+	.tip { font-size: 12px; opacity: 0.65; }
+	.wrong { font-size: 13px; color: #d33; margin: 0; }
+	.bottom { display: flex; justify-content: flex-end; padding: 8px 16px; border-top: 1px solid var(--line); }
+	.pill
+	{
+		height: 38px; padding: 0 18px; border: 1px solid var(--line); border-radius: 19px; background: none; flex: none;
+		color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation;
+	}
+	.pill.strong { border-color: var(--select); color: var(--select); font-weight: 600; }
+	.bar
+	{
+		min-width: 44px; height: 40px; border: none; border-radius: 20px; background: none; color: var(--select);
+		font: inherit; font-size: 16px; padding: 0 12px; cursor: pointer; touch-action: manipulation;
+	}
+</style>
