@@ -12,6 +12,7 @@
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
 	import { readClipboard, vibrate } from "../lib/handset";
+	import { exportNames } from "../lib/transfer";
 	import { pickFiles, saveFiles } from "../lib/files";
 	import { tapOn } from "../lib/repeat";
 	import { AUTO, draw, make, read, type QrMade } from "../lib/qr/code";
@@ -51,6 +52,10 @@
 	const what = $derived(chosen ?? (text ? kind(text) : null));
 	const open = $derived(what ? opener(what) : null);
 	const file = $derived(what ? fileOf(what) : null);
+	// The visible part of the page: a phone browser's keyboard covers the page without making it
+	// shorter (the APK's page does get shorter), so the view keeps to it (owner 2026-12-17)
+	let room = $state({ top: 0, height: window.visualViewport?.height ?? window.innerHeight });
+	let box: HTMLTextAreaElement;
 	let flash = $state(false);    // a found code: the picture lit up a moment (a phone may not vibrate)
 	const defs = $derived(text ? definitions(text) : null);
 
@@ -82,8 +87,23 @@
 			void clipboard();
 	});
 
+	function fitView()
+	{
+		const view = window.visualViewport;
+		if (view)
+			room = { top: view.offsetTop, height: view.height };
+	}
+
+	onMount(() =>
+	{
+		window.visualViewport?.addEventListener("resize", fitView);
+		window.visualViewport?.addEventListener("scroll", fitView);
+	});
+
 	onDestroy(() =>
 	{
+		window.visualViewport?.removeEventListener("resize", fitView);
+		window.visualViewport?.removeEventListener("scroll", fitView);
 		stopCamera();
 		clearTimeout(drawTimer);
 	});
@@ -139,6 +159,7 @@
 
 	function typed()
 	{
+		found = [];    // a new text: the list of codes read before goes too
 		chosen = null;
 		readFrom = "";
 		showPassword = false;
@@ -282,7 +303,7 @@
 			if (codes.length > 0)
 			{
 				stopCamera();
-				vibrate(80);
+				vibrate(150);
 				flash = true;
 				setTimeout(() => { flash = false; }, 700);
 				await show(codes, "from the camera");
@@ -313,8 +334,9 @@
 		if (!blob)
 			return;
 		// one PNG: a phone's browser warns about a page saving several files at once (owner 2026-12-17)
-		const folder = await saveFiles([{ name: "qr-code.png", type: "image/png", bytes: new Uint8Array(await blob.arrayBuffer()) }]);
-		say(`Saved the picture qr-code.png to ${folder}`);
+		const name = exportNames().qr;
+		const folder = await saveFiles([{ name, type: "image/png", bytes: new Uint8Array(await blob.arrayBuffer()) }]);
+		say(`Saved the picture ${name} to ${folder}`);
 	}
 
 	// A contact or an event as a file the phone opens in its own app (Contacts, Calendar)
@@ -340,7 +362,8 @@
 	}
 </script>
 
-<div class="qr" role="dialog" aria-label="QR code">
+<div class="qr" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
+	style:--room="{room.height}px">
 	<div class="head">
 		<span class="name">QR code</span>
 		<div class="tools">
@@ -402,7 +425,8 @@
 				{#if line.result !== null}<button class:on={part === "both"} use:tap={() => choosePart("both")}>Line = result</button>{/if}
 			</div>
 		{/if}
-		<textarea bind:value={text} oninput={typed} rows="4" placeholder="Text for the QR code"
+		<textarea bind:this={box} bind:value={text} oninput={typed}
+			onfocus={() => setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300)} rows="4" placeholder="Text for the QR code"
 			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
 		<div class="row">
 			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
@@ -417,8 +441,8 @@
 <style>
 	.qr
 	{
-		position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column;
-		background: var(--page); color: var(--ink); height: 100dvh;
+		position: fixed; left: 0; right: 0; z-index: 40; display: flex; flex-direction: column;
+		background: var(--page); color: var(--ink);
 	}
 	.head
 	{
@@ -451,7 +475,7 @@
 	.code.hidden { display: none; }
 	.code canvas
 	{
-		width: min(100%, 340px, 45dvh); height: auto; image-rendering: pixelated; border-radius: 4px;
+		width: min(100%, 340px, calc(var(--room) * 0.45)); height: auto; image-rendering: pixelated; border-radius: 4px;
 	}
 	.camera { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 	.camera video { width: min(100%, 420px); max-height: 50dvh; border-radius: 8px; background: #000; }
@@ -477,8 +501,8 @@
 		.side { flex: none; position: sticky; top: 0; }
 		.side:not(:has(.camera, .code:not(.hidden))) { display: none; }
 		.main { flex: 1; }
-		.code canvas { width: min(340px, 72dvh, 45vw); }
-		.camera video { width: min(420px, 45vw); max-height: 72dvh; }
+		.code canvas { width: min(340px, calc(var(--room) * 0.72), 45vw); }
+		.camera video { width: min(420px, 45vw); max-height: calc(var(--room) * 0.72); }
 	}
 	textarea
 	{

@@ -15,6 +15,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -84,7 +85,7 @@ public class HandsetPlugin extends Plugin
 	@PluginMethod
 	public void vibrate(PluginCall call)
 	{
-		long millis = call.getInt("millis", 80);
+		long millis = call.getInt("millis", 150);
 		Vibrator vibrator;
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 		{
@@ -93,8 +94,18 @@ public class HandsetPlugin extends Plugin
 		}
 		else
 			vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
-		if (vibrator != null && vibrator.hasVibrator())
-			vibrator.vibrate(VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE));
+		if (vibrator == null || !vibrator.hasVibrator())
+		{
+			call.resolve();
+			return;
+		}
+		VibrationEffect effect = VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE);
+		// Android 13+: marked as feedback from the device (a scan), which the touch-feedback
+		// setting does not turn off; 80 ms with no usage did not vibrate on the owner's phone
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+			vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK));
+		else
+			vibrator.vibrate(effect);
 		call.resolve();
 	}
 }

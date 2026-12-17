@@ -123,7 +123,7 @@ describe("contact and event actions", () =>
 	it("saves an event as an .ics calendar", () =>
 	{
 		const file = fileOf(kindOf(event));
-		expect(file?.name).toBe("event.ics");
+		expect(file?.name).toMatch(/^SoftCalc-event-\d{4}-\d\d-\d\d-\d{6}\.ics$/);
 		expect(file?.text.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
 		expect(file?.text).toContain("SUMMARY:SoftCalc test");
 	});
@@ -133,7 +133,7 @@ describe("contact and event actions", () =>
 		const card = "BEGIN:VCARD\nVERSION:3.0\nFN:Soft Tester\nEND:VCARD";
 		expect(fileOf(kindOf(card))?.text).toBe("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Soft Tester\r\nEND:VCARD\r\n");
 		const me = fileOf(kindOf("MECARD:N:Tester,Soft;TEL:+66812345678;EMAIL:soft@example.com;ADR:1 Road\\, Bangkok;;"));
-		expect(me?.name).toBe("contact.vcf");
+		expect(me?.name).toMatch(/^SoftCalc-contact-\d{4}-\d\d-\d\d-\d{6}\.vcf$/);
 		expect(me?.text).toBe("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Tester;Soft;;;\r\nFN:Soft Tester\r\nTEL:+66812345678\r\n"
 			+ "EMAIL:soft@example.com\r\nADR:;;1 Road, Bangkok;;;;\r\nEND:VCARD\r\n");
 	});

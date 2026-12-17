@@ -11,12 +11,15 @@ import type { Entry } from "./calc";
 
 // Export names carry the local date and time, so files from several exports stay apart
 // (owner 2026-11-19); Import tells the two kinds apart by what is in them, not by name
-export function exportNames(time = new Date()): { history: string; definitions: string; graph: string; compound: string; compoundPicture: string; decks: string }
+export function exportNames(time = new Date()): { history: string; definitions: string; graph: string; compound: string; compoundPicture: string; decks: string; qr: string; contact: string; event: string }
 {
 	const two = (n: number) => String(n).padStart(2, "0");
 	const at = `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())}-${two(time.getHours())}${two(time.getMinutes())}`;
 	return { history: `SoftCalc-history-${at}.jsonl`, definitions: `SoftCalc-definitions-${at}.pcf`, graph: `SoftCalc-graph-${at}.png`,
-		compound: `SoftCalc-compound-${at}.csv`, compoundPicture: `SoftCalc-compound-${at}.png`, decks: `SoftCalc-decks-${at}.zip` };
+		compound: `SoftCalc-compound-${at}.csv`, compoundPicture: `SoftCalc-compound-${at}.png`, decks: `SoftCalc-decks-${at}.zip`,
+		// the QR view's files to the second: several codes are saved a minute (owner 2026-12-17)
+		qr: `SoftCalc-qr-${at}${two(time.getSeconds())}.png`, contact: `SoftCalc-contact-${at}${two(time.getSeconds())}.vcf`,
+		event: `SoftCalc-event-${at}${two(time.getSeconds())}.ics` };
 }
 
 //==================================================================

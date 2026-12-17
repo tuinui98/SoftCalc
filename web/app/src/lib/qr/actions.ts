@@ -5,7 +5,7 @@
 // added to the definitions; a link, phone number, text message, e-mail or
 // place opens in its own app, only when its button is pressed.
 
-import { splitGraph } from "../transfer";
+import { exportNames, splitGraph } from "../transfer";
 import type { QrFound } from "./kind";
 
 // How the QR view opens: a text, a History line (its input as typed and its result), a read to start, a note
@@ -87,13 +87,13 @@ export function fileOf(found: QrFound): { label: string; name: string; type: str
 	if (found.kind === "Contact")
 	{
 		const card = /^BEGIN:VCARD/i.test(text) ? text : meCard(text);
-		return card ? { label: "Save contact", name: "contact.vcf", type: "text/vcard", text: card + "\r\n" } : null;
+		return card ? { label: "Save contact", name: exportNames().contact, type: "text/vcard", text: card + "\r\n" } : null;
 	}
 	if (found.kind === "Event")
 	{
 		const calendar = /^BEGIN:VCALENDAR/i.test(text) ? text
 			: `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SoftCalc//QR//EN\r\n${text}\r\nEND:VCALENDAR`;
-		return { label: "Save event", name: "event.ics", type: "text/calendar", text: calendar + "\r\n" };
+		return { label: "Save event", name: exportNames().event, type: "text/calendar", text: calendar + "\r\n" };
 	}
 	return null;
 }
