@@ -97,6 +97,72 @@ public class QrCasesTests
 		("a much longer text that will not fit", null, null, 1),
 	];
 
+	// The texts the Link, Wi-Fi and Make forms write (web QR round W2): each the kind, its fields and
+	// the text, or the field that is wrong and what is said. Events in UTC forms hang on the time
+	// zone, so only whole days and local VEVENTs are shared; the web tests its UTC forms itself.
+	private static readonly (string Kind, object[] Args)[] Payloads =
+	[
+		("wifi", ["home", "pass1", 0, false]),
+		("wifi", ["my;net", "p:w\\d\"", 1, true]),
+		("wifi", ["open cafe", "ignored", 2, false]),
+		("url", ["example.com"]),
+		("url", ["https://a.example/c?d=1&e=two"]),
+		("url", ["mailto:x@example.com"]),
+		("url", [""]),
+		("url", ["not a link"]),
+		("url", ["http://"]),
+		("phone", ["081-234-5678"]),
+		("phone", ["+66 (81) 234.5678"]),
+		("phone", [""]),
+		("phone", ["12"]),
+		("phone", ["08x1234567"]),
+		("sms", ["0812345678", "สวัสดี & hi! (it's *ok*)", 0]),
+		("sms", ["0812345678", "สวัสดี & hi! (it's *ok*)", 1]),
+		("sms", ["0812345678", "Hello: there", 2]),
+		("sms", ["0812345678", "", 0]),
+		("sms", ["0812345678", "", 1]),
+		("sms", ["", "Hello", 0]),
+		("email", ["a@example.com", "Hi there", "line 1\nline 2\r\nline 3"]),
+		("email", ["a@example.com", "", ""]),
+		("email", ["  a@example.com ", "", "only body ~_.-"]),
+		("email", ["", "", ""]),
+		("email", ["not mail", "", ""]),
+		("contact", ["Jane", "Doe", "081-234-5678", "jane@example.com", "Acme; Ltd", "1 Road,\nBangkok", "example.com", "a\\b, c; d"]),
+		("contact", ["", "", "", "", "Acme Ltd", "", "", ""]),
+		("contact", ["สมชาย", "", "", "", "", "", "", ""]),
+		("contact", ["", "", "", "", "", "", "", ""]),
+		("contact", ["Jane", "", "", "not mail", "", "", "", ""]),
+		("contact", ["Jane", "", "12", "", "", "", "", ""]),
+		("contact", ["Jane", "", "", "", "", "", "not a link", ""]),
+		("event", ["Meeting", "2026-12-20T09:00:00", "2026-12-20T10:30:00", false, "Room 1, floor 2", "Bring; notes", 1, "", ""]),
+		("event", ["Trip", "2026-12-20T00:00:00", "2026-12-22T00:00:00", true, "", "", 1, "", ""]),
+		("event", ["Trip", "2026-12-20T00:00:00", "2026-12-22T00:00:00", true, "Chiang Mai", "Pack & go", 0, "", ""]),
+		("event", ["Trip", "2026-12-20T00:00:00", "2026-12-22T00:00:00", true, "Chiang Mai", "Pack & go", 3, "", ""]),
+		("event", ["Party", "2026-12-31T00:00:00", "2026-12-31T00:00:00", true, "Home", "Line 1\nLine 2", 2, "2026-12-17T03:04:05Z", "fixed@softcalc"]),
+		("event", ["", "2026-12-20T09:00:00", "2026-12-20T10:00:00", false, "", "", 0, "", ""]),
+		("event", ["Late", "2026-12-20T10:00:00", "2026-12-20T09:00:00", false, "", "", 0, "", ""]),
+		("event", ["Late", "2026-12-21T00:00:00", "2026-12-20T00:00:00", true, "", "", 0, "", ""]),
+	];
+
+	private static string Payload(string kind, object[] a)
+	{
+		static DateTime When(object value) =>
+			DateTime.Parse((string)value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind);
+		return kind switch
+		{
+			"wifi" => QrPayload.Wifi((string)a[0], (string)a[1], (WifiSecurity)(int)a[2], (bool)a[3]),
+			"url" => QrPayload.Url((string)a[0]),
+			"phone" => QrPayload.Phone((string)a[0]),
+			"sms" => QrPayload.Sms((string)a[0], (string)a[1], (SmsForm)(int)a[2]),
+			"email" => QrPayload.Email((string)a[0], (string)a[1], (string)a[2]),
+			"contact" => QrPayload.Contact((string)a[0], (string)a[1], (string)a[2], (string)a[3], (string)a[4], (string)a[5],
+				(string)a[6], (string)a[7]),
+			"event" => QrPayload.Event((string)a[0], When(a[1]), When(a[2]), (bool)a[3], (string)a[4], (string)a[5], (EventForm)(int)a[6],
+				(string)a[7] == "" ? null : When(a[7]), (string)a[8] == "" ? null : (string)a[8]),
+			_ => throw new ArgumentException(kind),
+		};
+	}
+
 	[Fact]
 	public void TheSharedFileHoldsTheDesktopsAnswers()
 	{
@@ -178,12 +244,28 @@ public class QrCasesTests
 			}
 			codes.Add(item);
 		}
+		var payloads = new JsonArray();
+		foreach (var (kind, args) in Payloads)
+		{
+			var item = new JsonObject { ["kind"] = kind, ["args"] = JsonSerializer.SerializeToNode(args) };
+			try
+			{
+				item["text"] = Payload(kind, args);
+			}
+			catch (QrFieldException wrong)
+			{
+				item["field"] = wrong.Field;
+				item["error"] = wrong.Message;
+			}
+			payloads.Add(item);
+		}
 		return new JsonObject
 		{
 			["about"] = "The desktop's QR answers (ui/SoftCalc.Tests/QrCasesTests.cs writes them); the web checks itself against them",
 			["kinds"] = kinds,
 			["promptpay"] = payments,
 			["codes"] = codes,
+			["payloads"] = payloads,
 		};
 	}
 
