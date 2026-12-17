@@ -9,6 +9,7 @@
 	import { FieldError } from "../lib/qr/payload";
 	import { firstValues, keepPicked, type FieldValue, type Maker } from "../lib/qr/makers";
 	import type { QrEdit } from "../lib/qr/fields";
+	import { SITES, findPlace, isShortLink, openAt } from "../lib/qr/maps";
 	import { tapOn } from "../lib/repeat";
 
 	let { maker, start = null, edit = null, onmake, onclose }: {
@@ -33,6 +34,36 @@
 	let wrong = $state("");
 	let shown = $state(false);    // the password in plain text
 	let form: HTMLFormElement;
+	// Place: what the text holds, the map sites' menu, Here at work
+	const where = $derived(maker.place ? String(values[0] ?? "").trim() : "");
+	const found = $derived(where ? findPlace(where) : null);
+	const short = $derived(where && !found ? isShortLink(where) : false);
+	let mapsOpen = $state(false);
+	let locating = $state(false);
+
+	// The phone's place (the browser asks once; https only)
+	function here()
+	{
+		if (!navigator.geolocation)
+		{
+			wrongField = 0;
+			wrong = "This browser cannot tell the place here";
+			return;
+		}
+		locating = true;
+		navigator.geolocation.getCurrentPosition(position =>
+		{
+			locating = false;
+			values[0] = `${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`;
+			changed(0);
+		}, error =>
+		{
+			locating = false;
+			wrongField = 0;
+			wrong = error.code === error.PERMISSION_DENIED ? "The place was not allowed: allow it for SoftCalc in the browser's or the phone's settings"
+				: "Could not find the place here: " + error.message;
+		}, { enableHighAccuracy: true, timeout: 20000 });
+	}
 
 	let settled = $state(false);    // taps reach the sheet: not before the opening tap's click is over
 
@@ -141,6 +172,25 @@
 							autocomplete="off" autocapitalize="off" spellcheck="false" />
 					{/if}
 				{/if}
+				{#if maker.place && i === 0}
+					<div class="row">
+						<button type="button" class="pill" use:tap={here} disabled={locating}>{locating ? "Finding..." : "Here"}</button>
+						<button type="button" class="pill" use:tap={() => { mapsOpen = !mapsOpen; }}>Map ▾</button>
+						{#if short}<a class="pill strong" href={where} target="_blank" rel="noopener noreferrer">Open link</a>{/if}
+					</div>
+					{#if mapsOpen}
+						<div class="sites">
+							{#each SITES as site (site.key)}
+								<a href={openAt(site, where)} target="_blank" rel="noopener noreferrer" onclick={() => { mapsOpen = false; }}>{site.name}</a>
+							{/each}
+						</div>
+					{/if}
+					{#if found && i !== wrongField}
+						<span class="good">Found: {found.lat}, {found.lon}</span>
+					{:else if short && i !== wrongField}
+						<span class="tip">A short link holds no place: Open link, then copy the full link from the address bar and paste it here</span>
+					{/if}
+				{/if}
 				{#if i === wrongField}
 					<span class="wrong">{wrong}</span>
 				{:else if field.tip}
@@ -193,6 +243,13 @@
 	.check input { width: 20px; height: 20px; }
 	.secret { display: flex; gap: 8px; align-items: center; }
 	.tip { font-size: 12px; opacity: 0.65; }
+	.good { font-size: 13px; color: var(--select); }
+	.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+	.row .pill { text-decoration: none; display: inline-flex; align-items: center; }
+	.pill.strong { border-color: var(--select); color: var(--select); font-weight: 600; }
+	.sites { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
+	.sites a { padding: 10px 12px; color: var(--ink); text-decoration: none; font-size: 15px; }
+	.sites a + a { border-top: 1px solid var(--line); }
 	.kept { display: flex; flex-direction: column; gap: 4px; font-size: 13px; opacity: 0.85; }
 	.wrong { font-size: 13px; color: #d33; margin: 0; }
 	.bottom { display: flex; justify-content: flex-end; padding: 8px 16px; border-top: 1px solid var(--line); }

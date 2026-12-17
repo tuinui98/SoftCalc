@@ -1712,6 +1712,59 @@
       "error": "Type the event's title"
     },
     {
+      "kind": "place",
+      "args": [
+        "13.7563, 100.5018"
+      ],
+      "text": "geo:13.7563,100.5018"
+    },
+    {
+      "kind": "place",
+      "args": [
+        "geo:13.7563,100.5018?q=Bangkok"
+      ],
+      "text": "geo:13.7563,100.5018"
+    },
+    {
+      "kind": "place",
+      "args": [
+        "https://www.google.com/maps/place/X/@13.7,100.5,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d13.7563!4d100.5018"
+      ],
+      "text": "geo:13.7563,100.5018"
+    },
+    {
+      "kind": "place",
+      "args": [
+        "https://maps.app.goo.gl/AbCdEf123"
+      ],
+      "field": 0,
+      "error": "A short link holds no place: press Look up"
+    },
+    {
+      "kind": "place",
+      "args": [
+        ""
+      ],
+      "field": 0,
+      "error": "Type the latitude and longitude, or paste a map link"
+    },
+    {
+      "kind": "place",
+      "args": [
+        "somewhere nice"
+      ],
+      "field": 0,
+      "error": "No place in it: type the latitude and longitude (-90 to 90, -180 to 180), as 13.7563, 100.5018, or paste a map link"
+    },
+    {
+      "kind": "place",
+      "args": [
+        "95, 100"
+      ],
+      "field": 0,
+      "error": "No place in it: type the latitude and longitude (-90 to 90, -180 to 180), as 13.7563, 100.5018, or paste a map link"
+    },
+    {
       "kind": "event",
       "args": [
         "Late",
@@ -2137,6 +2190,258 @@
     },
     {
       "text": "2+3 = 5"
+    }
+  ],
+  "places": [
+    {
+      "text": "13.7563, 100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "13.7563,100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "geo:-33.8688,151.2093",
+      "lat": "-33.8688",
+      "lon": "151.2093",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=-33.8688,151.2093",
+        "https://www.openstreetmap.org/?mlat=-33.8688&mlon=151.2093#map=17/-33.8688/151.2093",
+        "https://www.bing.com/maps?cp=-33.8688~151.2093&lvl=17&sp=point.-33.8688_151.2093",
+        "https://maps.apple.com/?ll=-33.8688,151.2093&q=-33.8688,151.2093",
+        "https://map.longdo.com/?lat=-33.8688&long=151.2093&zoom=17"
+      ]
+    },
+    {
+      "text": "geo:13.7563,100.5018?q=Bangkok",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "13.7563 100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.google.com/maps/place/X/@13.7,100.5,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d13.7563!4d100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.google.com/maps?q=13.76,+100.53",
+      "lat": "13.76",
+      "lon": "100.53",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.76,100.53",
+        "https://www.openstreetmap.org/?mlat=13.76&mlon=100.53#map=17/13.76/100.53",
+        "https://www.bing.com/maps?cp=13.76~100.53&lvl=17&sp=point.13.76_100.53",
+        "https://maps.apple.com/?ll=13.76,100.53&q=13.76,100.53",
+        "https://map.longdo.com/?lat=13.76&long=100.53&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.google.com/maps/search/13.7563,+100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.google.com/maps/@13.7563,100.5018,15z",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.openstreetmap.org/#map=17/13.7563/100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://www.bing.com/maps?cp=13.7563%7E100.5018",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://maps.apple.com/?ll=13.7563,100.5018&q=Here",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17",
+      "lat": "13.7563",
+      "lon": "100.5018",
+      "short": false,
+      "links": [
+        "https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+        "https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+        "https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17&sp=point.13.7563_100.5018",
+        "https://maps.apple.com/?ll=13.7563,100.5018&q=13.7563,100.5018",
+        "https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17"
+      ]
+    },
+    {
+      "text": "https://maps.app.goo.gl/AbCdEf123",
+      "lat": null,
+      "lon": null,
+      "short": true,
+      "links": null
+    },
+    {
+      "text": "https://goo.gl/maps/AbCdEf",
+      "lat": null,
+      "lon": null,
+      "short": true,
+      "links": null
+    },
+    {
+      "text": "https://goo.gl/other",
+      "lat": null,
+      "lon": null,
+      "short": false,
+      "links": null
+    },
+    {
+      "text": "95, 100",
+      "lat": null,
+      "lon": null,
+      "short": false,
+      "links": null
+    },
+    {
+      "text": "13.7, 190",
+      "lat": null,
+      "lon": null,
+      "short": false,
+      "links": null
+    },
+    {
+      "text": "no place here",
+      "lat": null,
+      "lon": null,
+      "short": false,
+      "links": null
     }
   ]
 }

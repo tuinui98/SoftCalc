@@ -12,6 +12,7 @@ import { load, make, read, STANDARD_WEIGHTS, QUIET } from "../src/lib/qr/code";
 import { fileOf, opener } from "../src/lib/qr/actions";
 import * as payload from "../src/lib/qr/payload";
 import { readFields } from "../src/lib/qr/fields";
+import { SITES, findPlace, isShortLink } from "../src/lib/qr/maps";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -159,6 +160,7 @@ describe("the texts the forms write (data/qr-cases.json payloads)", () =>
 		{
 			case "wifi": return payload.wifi(s(0), s(1), a[2] as number, a[3] as boolean);
 			case "url": return payload.url(s(0));
+			case "place": return payload.place(s(0));
 			case "phone": return payload.phone(s(0));
 			case "sms": return payload.sms(s(0), s(1), a[2] as number);
 			case "email": return payload.email(s(0), s(1), s(2));
@@ -239,4 +241,19 @@ describe("a code's text back in its form's fields (data/qr-cases.json edits)", (
 		expect((link?.values[1] as Date).getTime()).toBe(Date.UTC(2026, 11, 20, 2, 0, 0));
 		expect(link?.values[6]).toBe(3);
 	});
+});
+
+describe("places in what maps give (data/qr-cases.json places)", () =>
+{
+	for (const item of (cases as unknown as { places: { text: string; lat: string | null; lon: string | null; short: boolean; links: string[] | null }[] }).places)
+	{
+		it(item.text.slice(0, 60), () =>
+		{
+			const found = findPlace(item.text);
+			expect(found?.lat ?? null).toBe(item.lat);
+			expect(found?.lon ?? null).toBe(item.lon);
+			expect(isShortLink(item.text)).toBe(item.short);
+			expect(found ? SITES.map(site => site.link(found.lat, found.lon)) : null).toEqual(item.links);
+		});
+	}
 });

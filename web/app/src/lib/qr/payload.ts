@@ -7,6 +7,8 @@
 // a whole VCALENDAR. Each gives the text, or throws FieldError naming the
 // field that is wrong. data/qr-cases.json holds the desktop's answers.
 
+import { findPlace, isShortLink } from "./maps";
+
 export enum WifiSecurity { Wpa, Wep, None }
 export enum SmsForm { Android, Iphone, Smsto }
 export enum EventForm { Google, Vevent, Icalendar, Outlook }
@@ -221,6 +223,19 @@ function eventLink(title: string, start: Date, end: Date, allDay: boolean, place
 	add("location", place);
 	add("body", notes);
 	return "https://outlook.live.com/calendar/0/action/compose?" + query.join("&");
+}
+
+// A place, geo:latitude,longitude, from "13.7563, 100.5018" as a map copies it, geo:, or a map link;
+// short: what to say of a short link (the desktop looks it up; a browser opens it)
+export function place(where: string, short = "A short link holds no place: press Look up"): string
+{
+	where = where.trim();
+	const found = findPlace(where);
+	if (found)
+		return `geo:${found.lat},${found.lon}`;
+	throw new FieldError(0, where.length === 0 ? "Type the latitude and longitude, or paste a map link"
+		: isShortLink(where) ? short
+		: "No place in it: type the latitude and longitude (-90 to 90, -180 to 180), as 13.7563, 100.5018, or paste a map link");
 }
 
 //==================================================================

@@ -853,9 +853,12 @@ ends 1:1, the drag insert line is visible enough on dark.
           in data/qr-cases.json edits). What the form cannot hold is named;
           for a contact or an event, Keep them at the end of the note
           (ticked), else left out. UTC times in local time.
-    - [ ] W2b (owner 2026-12-17: later): Place, with Here (GPS) and the
-          map buttons; a short map link cannot be looked up in a browser
-          (CORS): the APK's in W6.
+    - [x] (built 2026-12-17) W2b: Place under Make, with Here (the
+          browser's or the APK's place; location permissions in the APK)
+          and Map ▾ (the 5 sites, new tab); Found: lat, lon under the
+          field. A short map link cannot be followed by a browser: Open
+          link opens it in a new tab to copy the full link (owner); the
+          APK's own look-up stays in W6. Cases in data/qr-cases.json.
     - [ ] W3: barcodes 1D/2D; Level, Version, Mask (penalty table),
           Height; Data Matrix rectangle cannot be forced in zxing-wasm.
     - [ ] W4: Style, icons, Saved.
