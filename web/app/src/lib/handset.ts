@@ -1,8 +1,8 @@
 // handset.ts - Reading the clipboard (a picture or text) and a short vibration, in a browser and in the APK
 //
 // A browser reads the clipboard through navigator.clipboard (it may ask once)
-// and vibrates through navigator.vibrate (Chrome may not, e.g. with the phone
-// on silent). The APK's web view refuses both, so there the app's own plugin
+// and vibrates through navigator.vibrate (Chrome may not: on a vivo phone the
+// system drops it). The APK's web view refuses both, so there the app's own plugin
 // (HandsetPlugin.java) does them (owner 2026-12-17, web QR W1).
 
 import { registerPlugin } from "@capacitor/core";
@@ -11,7 +11,7 @@ import { inApp } from "./files";
 interface HandsetPlugin
 {
 	readClipboard(): Promise<{ text?: string; image?: string; type?: string }>;
-	vibrate(options: { millis: number }): Promise<{ sdk?: number; vibrator?: boolean; oneShot?: string }>;
+	vibrate(options: { millis: number }): Promise<void>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -58,21 +58,11 @@ export async function readClipboard(): Promise<Clipped>
 	}
 }
 
-// A short vibration; in the APK it answers what the phone did, for the W1 test note
-export async function vibrate(millis: number): Promise<string>
+// A short vibration: in the APK the system's haptic feedback (see HandsetPlugin.java)
+export function vibrate(millis: number)
 {
-	if (!inApp())
-	{
+	if (inApp())
+		void Handset.vibrate({ millis }).catch(() => undefined);
+	else
 		navigator.vibrate?.(millis);
-		return "";
-	}
-	try
-	{
-		const got = await Handset.vibrate({ millis });
-		return `vibrate: API ${got.sdk}, vibrator ${got.vibrator ? "yes" : "no"}, one-shot ${got.oneShot ?? "-"}`;
-	}
-	catch (error)
-	{
-		return `vibrate failed: ${error instanceof Error ? error.message : String(error)}`;
-	}
 }

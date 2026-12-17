@@ -88,16 +88,24 @@ public class HandsetPlugin extends Plugin
 	public void vibrate(PluginCall call)
 	{
 		long millis = call.getInt("millis", 150);
-		JSObject answer = new JSObject();
-		answer.put("sdk", Build.VERSION.SDK_INT);
-		// The web view's haptic feedback first: the same path as a keyboard's key
-		// press, which vibrates on the owner's phone when the one-shot below did not
+		// The system's haptic feedback first: vivo (Android 16, owner's phone) drops
+		// an app's own vibrate() as "ignored_missing_permission" although VIBRATE is
+		// granted, but plays performHapticFeedback, which the system runs for the app
+		// (dumpsys vibrator_manager, 2026-12-17). The one-shot is the fallback only,
+		// so other phones do not buzz twice.
 		getActivity().runOnUiThread(() ->
 		{
 			View view = getBridge().getWebView();
 			int kind = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS;
-			view.performHapticFeedback(kind, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+			if (!view.performHapticFeedback(kind, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING))
+				oneShot(millis);
+			call.resolve();
 		});
+	}
+
+	// A plain vibration, for a phone whose view gives no haptic feedback
+	private void oneShot(long millis)
+	{
 		Vibrator vibrator;
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 		{
@@ -106,25 +114,19 @@ public class HandsetPlugin extends Plugin
 		}
 		else
 			vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
-		boolean has = vibrator != null && vibrator.hasVibrator();
-		answer.put("vibrator", has);
-		if (has)
+		if (vibrator == null || !vibrator.hasVibrator())
+			return;
+		try
 		{
-			try
-			{
-				VibrationEffect effect = VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE);
-				// Android 13+: marked as feedback from the device (a scan)
-				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-					vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK));
-				else
-					vibrator.vibrate(effect);
-				answer.put("oneShot", "sent");
-			}
-			catch (RuntimeException error)
-			{
-				answer.put("oneShot", error.getClass().getSimpleName());
-			}
+			VibrationEffect effect = VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE);
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+				vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK));
+			else
+				vibrator.vibrate(effect);
 		}
-		call.resolve(answer);
+		catch (RuntimeException ignored)
+		{
+			// no vibration is better than a failed scan
+		}
 	}
 }
