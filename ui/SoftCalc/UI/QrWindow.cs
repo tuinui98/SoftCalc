@@ -59,6 +59,8 @@ internal sealed partial class QrWindow : Form
 	private readonly Button _act = new() { AutoSize = true, Visible = false };    // Open link, Copy password
 	private readonly Button _toInput = new() { Text = "To &Input", AutoSize = true };
 	private readonly Button _addDefs = new() { Text = "&Add to definitions", AutoSize = true, Visible = false };
+	// owner 2026-12-17: the form a text came from, filled in (Logic/QrFields.cs); no letter left for a mnemonic
+	private readonly Button _edit = new() { Text = "Edit...", AutoSize = true, Visible = false };
 	private readonly ComboBox _found = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
 	private QrFound? _kind;    // what the text holds
 	private string? _readFrom;    // where the shown text was read from, or null when it was not read
@@ -202,6 +204,7 @@ internal sealed partial class QrWindow : Form
 		}
 		form.Click += (_, _) => formMenu.Show(form, new Point(0, form.Height));
 		_act.Click += (_, _) => Act();
+		_edit.Click += (_, _) => EditCode();
 		_toInput.Click += (_, _) =>
 		{
 			if (OneLine() is { } line)
@@ -232,7 +235,7 @@ internal sealed partial class QrWindow : Form
 				dialog.ShowDialog(this);
 			}
 		};
-		var output = Group("Output", Row(_toInput, _copy, _save, _print, _full), Row(form, _act, _addDefs));
+		var output = Group("Output", Row(_toInput, _copy, _save, _print, _full), Row(form, _act, _edit, _addDefs));
 		// end BLOCK 2
 
 		//==================================================================
@@ -330,6 +333,26 @@ internal sealed partial class QrWindow : Form
 		if (WifiDialog.Ask(this) is { } network)
 		{
 			ShowText(network);
+		}
+	}
+
+	// The text's own form, filled in from it; Make puts the new text in its place (owner 2026-12-17)
+	private void EditCode()
+	{
+		if (QrFields.Read(_text.Text) is not { } edit)
+		{
+			return;
+		}
+		string? text = edit.Form switch
+		{
+			"wifi" => WifiDialog.Ask(this, edit),
+			"promptpay" => PromptPayDialog.Ask(this, null, edit),
+			"link" => QrMakeDialog.Ask(this, QrMakeDialog.Link, edit),
+			_ => QrMakeDialog.Makers.FirstOrDefault(maker => maker.Key == edit.Form) is { } maker ? QrMakeDialog.Ask(this, maker, edit) : null,
+		};
+		if (text != null)
+		{
+			ShowText(text);
 		}
 	}
 
@@ -926,6 +949,7 @@ internal sealed partial class QrWindow : Form
 			_ => "",
 		};
 		_act.Visible = _act.Text.Length > 0;
+		_edit.Visible = code is not { IsQr: false } && QrFields.Read(text) != null;
 		_toInput.Enabled = OneLine() != null;
 		_addDefs.Visible = Definitions(text) != null;
 		ShowStyled();

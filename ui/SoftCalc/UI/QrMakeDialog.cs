@@ -30,7 +30,16 @@ internal sealed record QrExtra(string Label, string Tip, Func<string, Task<strin
 
 /// <summary>A kind of code: its menu text, the form's title and fields, and how the fields' values make the text.</summary>
 internal sealed record QrMaker(string Menu, string Title, QrField[] Fields, Func<object[], string> Make,
-	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null, bool Maps = false, Func<string, string?>? Status = null);
+	QrExtra? Extra = null, Func<string, bool>? FromClipboard = null, bool Maps = false, Func<string, string?>? Status = null)
+{
+	/// <summary>The form's name in QrEdit (Logic/QrFields.cs): the menu text's first word, lower case.</summary>
+	public string Key => Menu.Replace("&", "").Split(' ', '(')[0].ToLowerInvariant() switch
+	{
+		"text" => "sms",
+		"e-mail" => "email",
+		var word => word,
+	};
+}
 
 internal static class QrMakeDialog
 {
@@ -103,6 +112,29 @@ internal static class QrMakeDialog
 				: QrMaps.IsShortLink(text) ? "A short link: press Look up" : null),
 	};
 
+	// The values in the inputs: text, a time, a tick, a choice
+	private static void Fill(Control[] inputs, object[] values)
+	{
+		for (int i = 0; i < inputs.Length && i < values.Length; i++)
+		{
+			switch (inputs[i], values[i])
+			{
+				case (DateTimePicker picker, DateTime time):
+					picker.Value = time < picker.MinDate ? picker.MinDate : time > picker.MaxDate ? picker.MaxDate : time;
+					break;
+				case (CheckBox check, bool on):
+					check.Checked = on;
+					break;
+				case (ComboBox choice, int index):
+					choice.SelectedIndex = Math.Clamp(index, 0, choice.Items.Count - 1);
+					break;
+				case (TextBox box, string text):
+					box.Text = text.ReplaceLineEndings(box.Multiline ? "\r\n" : " ");
+					break;
+			}
+		}
+	}
+
 	// the Choice picked last in each form, until SoftCalc closes
 	private static readonly Dictionary<string, int> Picked = new();
 
@@ -114,8 +146,8 @@ internal static class QrMakeDialog
 		return box;
 	}
 
-	/// <summary>The code's text, or null when cancelled.</summary>
-	public static string? Ask(IWin32Window? owner, QrMaker maker)
+	/// <summary>The code's text, or null when cancelled. edit: the fields filled in from a code's text (Edit).</summary>
+	public static string? Ask(IWin32Window? owner, QrMaker maker, QrEdit? edit = null)
 	{
 		//==================================================================
 		//  BLOCK 1 — Form : a row for each field, the error, OK and Cancel
@@ -174,8 +206,36 @@ internal static class QrMakeDialog
 				}
 			};
 		}
+		// Edit: the fields from the code's text, and what the form cannot hold
+		CheckBox? keep = null;
+		if (edit != null)
+		{
+			Fill(inputs, edit.Values);
+			if (edit.KeptOut.Length > 0)
+			{
+				var kept = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
+				kept.Controls.Add(new Label
+				{
+					Text = "Not in the form: " + string.Join("; ", edit.KeptOut), AutoSize = true, MaximumSize = new Size(320, 0),
+					ForeColor = SystemColors.GrayText,
+				});
+				if (edit.NoteField >= 0)
+				{
+					// owner 2026-12-17: kept at the end of the note, or left out
+					keep = new CheckBox { Text = "&Keep them at the end of " + maker.Fields[edit.NoteField].Label.Replace("&", "").TrimEnd(':'),
+						AutoSize = true, Checked = true };
+					kept.Controls.Add(keep);
+				}
+				else
+				{
+					kept.Controls.Add(new Label { Text = "They are left out when the code is made", AutoSize = true, ForeColor = SystemColors.GrayText });
+				}
+				grid.Controls.Add(kept, 1, inputs.Length);
+			}
+		}
+		int below = inputs.Length + 1;
 		var error = new Label { AutoSize = true, ForeColor = Theme.Error, MaximumSize = new Size(320, 0) };
-		grid.Controls.Add(error, 1, inputs.Length);
+		grid.Controls.Add(error, 1, below);
 		// under the fields: what is wrong in red, what was found in green (owner 2026-12-15)
 		void Say(string text, bool bad)
 		{
@@ -242,7 +302,7 @@ internal static class QrMakeDialog
 		var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(80, 0) };
 		var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill };
 		buttons.Controls.AddRange(new Control[] { cancel, ok });
-		grid.Controls.Add(buttons, 0, inputs.Length + 1);
+		grid.Controls.Add(buttons, 0, below + 1);
 		grid.SetColumnSpan(buttons, 2);
 		form.Controls.Add(grid);
 		form.AcceptButton = ok;
@@ -262,6 +322,11 @@ internal static class QrMakeDialog
 				ComboBox choice => choice.SelectedIndex,
 				_ => input.Text,
 			}).ToArray();
+			if (keep is { Checked: true } && edit != null)
+			{
+				string note = ((string)values[edit.NoteField]).TrimEnd();
+				values[edit.NoteField] = note.Length > 0 ? note + "\n" + edit.Extra : edit.Extra;
+			}
 			try
 			{
 				result = maker.Make(values);

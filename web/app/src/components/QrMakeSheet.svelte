@@ -8,10 +8,13 @@
 	import { onMount, tick } from "svelte";
 	import { FieldError } from "../lib/qr/payload";
 	import { firstValues, keepPicked, type FieldValue, type Maker } from "../lib/qr/makers";
+	import type { QrEdit } from "../lib/qr/fields";
 	import { tapOn } from "../lib/repeat";
 
-	let { maker, onmake, onclose }: {
+	let { maker, start = null, edit = null, onmake, onclose }: {
 		maker: Maker;
+		start?: FieldValue[] | null;    // Edit: the fields from the code's text
+		edit?: QrEdit | null;    // Edit: what the form cannot hold
 		onmake: (text: string) => void;
 		onclose: () => void;
 	} = $props();
@@ -19,7 +22,13 @@
 	const tap = (button: HTMLElement, act: () => void) => ({ destroy: tapOn(button, () => act()) });
 
 	// svelte-ignore state_referenced_locally
-	let values: FieldValue[] = $state(firstValues(maker));
+	let values: FieldValue[] = $state(start ? [...start] : firstValues(maker));
+	// owner 2026-12-17: what the form cannot hold goes at the end of the note, or is left out
+	let keep = $state(true);
+	// svelte-ignore state_referenced_locally
+	const kept = edit?.keptOut ?? [];
+	// svelte-ignore state_referenced_locally
+	const noteName = edit && edit.noteField >= 0 ? maker.fields[edit.noteField].label : "";
 	let wrongField = $state(-1);
 	let wrong = $state("");
 	let shown = $state(false);    // the password in plain text
@@ -63,7 +72,13 @@
 	{
 		try
 		{
-			const text = maker.make($state.snapshot(values) as FieldValue[]);
+			const given = $state.snapshot(values) as FieldValue[];
+			if (edit && keep && edit.noteField >= 0 && edit.extra)
+			{
+				const note = String(given[edit.noteField]).trimEnd();
+				given[edit.noteField] = note.length > 0 ? note + "\n" + edit.extra : edit.extra;
+			}
+			const text = maker.make(given);
 			keepPicked(maker, values);
 			onmake(text);
 		}
@@ -133,6 +148,16 @@
 				{/if}
 			</div>
 		{/each}
+		{#if kept.length > 0}
+			<div class="kept">
+				<span>Not in the form: {kept.join("; ")}</span>
+				{#if noteName}
+					<label class="check"><input type="checkbox" bind:checked={keep} /> Keep them at the end of {noteName}</label>
+				{:else}
+					<span>They are left out when the code is made</span>
+				{/if}
+			</div>
+		{/if}
 		{#if wrong && wrongField < 0}<p class="wrong">{wrong}</p>{/if}
 	</div>
 	<div class="bottom">
@@ -168,6 +193,7 @@
 	.check input { width: 20px; height: 20px; }
 	.secret { display: flex; gap: 8px; align-items: center; }
 	.tip { font-size: 12px; opacity: 0.65; }
+	.kept { display: flex; flex-direction: column; gap: 4px; font-size: 13px; opacity: 0.85; }
 	.wrong { font-size: 13px; color: #d33; margin: 0; }
 	.bottom { display: flex; justify-content: flex-end; padding: 8px 16px; border-top: 1px solid var(--line); }
 	.pill

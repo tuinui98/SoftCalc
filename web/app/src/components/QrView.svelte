@@ -18,7 +18,8 @@
 	import { AUTO, draw, make, read, type QrMade } from "../lib/qr/code";
 	import { brief, kind, type QrFound } from "../lib/qr/kind";
 	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
-	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, type Maker } from "../lib/qr/makers";
+	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
+	import { readFields, type QrEdit } from "../lib/qr/fields";
 	import QrMakeSheet from "./QrMakeSheet.svelte";
 
 	let { calc, start, onclose, oninsert }: {
@@ -52,6 +53,7 @@
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
 	let menu: "make" | "convert" | null = $state(null);
+	let editing: { values: FieldValue[]; edit: QrEdit } | null = $state(null);    // Edit: the form filled in
 
 	const what = $derived(chosen ?? (text ? kind(text) : null));
 	const open = $derived(what ? opener(what) : null);
@@ -64,6 +66,9 @@
 	let box: HTMLTextAreaElement;
 	let flash = $state(false);    // a found code: the picture lit up a moment (a phone may not vibrate)
 	const defs = $derived(text ? definitions(text) : null);
+	// owner 2026-12-17: a text of a known kind (made, read or typed) opens its form filled in
+	const editable = $derived(text ? readFields(text) : null);
+	const editForm = $derived(editable ? makerFor(editable) : null);
 
 	function lineText(p: Part): string
 	{
@@ -385,6 +390,14 @@
 		say(done ? (secret ? "Password copied (cleared from the clipboard in 30 s)" : "Copied") : "Could not copy", !done);
 	}
 
+	function startEdit()
+	{
+		if (!editForm || !editable)
+			return;
+		editing = { values: editForm.values, edit: editable };
+		maker = editForm.maker;
+	}
+
 	// A form's text: into the box, drawn at once
 	function madeText(value: string)
 	{
@@ -483,6 +496,7 @@
 			{#if open}<a class="pill strong" href={open.href} target="_blank" rel="noopener noreferrer">{open.label}</a>{/if}
 			{#if file && canOpen}<button class="pill strong" use:tap={() => void openSaved()}>{openLabel}</button>{/if}
 			{#if file}<button class="pill" class:strong={!canOpen} use:tap={() => void saveFile()}>{file.label}</button>{/if}
+			{#if editForm}<button class="pill" use:tap={startEdit}>Edit</button>{/if}
 			{#if defs}<button class="pill strong" use:tap={() => void addDefinitions()}>Add to definitions</button>{/if}
 		</div>
 
@@ -524,7 +538,8 @@
 {/if}
 
 {#if maker}
-	<QrMakeSheet {maker} onmake={madeText} onclose={() => { maker = null; }} />
+	<QrMakeSheet {maker} start={editing?.values ?? null} edit={editing?.edit ?? null} onmake={value => { editing = null; madeText(value); }}
+		onclose={() => { maker = null; editing = null; }} />
 {/if}
 
 <style>
