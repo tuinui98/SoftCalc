@@ -59,7 +59,7 @@
 </script>
 
 <div class="shade" role="presentation" onclick={onclose}></div>
-<form class="sheet" bind:this={form} aria-label={maker.title} onsubmit={e => { e.preventDefault(); make(); }}>
+<form class="sheet" novalidate bind:this={form} aria-label={maker.title} onsubmit={e => { e.preventDefault(); make(); }}>
 	<div class="top">
 		<span class="title">{maker.title}</span>
 		<button type="button" class="bar" use:tap={onclose}>Cancel</button>
