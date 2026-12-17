@@ -9,6 +9,7 @@ import cases from "../../../data/qr-cases.json";
 import { brief, kindOf } from "../src/lib/qr/kind";
 import * as promptpay from "../src/lib/qr/promptpay";
 import { load, make, read, STANDARD_WEIGHTS, QUIET } from "../src/lib/qr/code";
+import { fileOf, opener } from "../src/lib/qr/actions";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -103,4 +104,43 @@ describe("codes read back", () =>
 			expect(found[0].formatName).toBe(null);
 		});
 	}
+});
+
+describe("contact and event actions", () =>
+{
+	const event = "BEGIN:VEVENT\r\nSUMMARY:SoftCalc test\\, one\r\nDTSTART:20261220T090000\r\nDTEND:20261220T100000\r\nLOCATION:Office\r\nEND:VEVENT";
+
+	it("opens an event in Google Calendar, filled in", () =>
+	{
+		const link = opener(kindOf(event));
+		expect(link?.label).toBe("Add to Google Calendar");
+		const query = new URL(link!.href).searchParams;
+		expect(query.get("text")).toBe("SoftCalc test, one");
+		expect(query.get("dates")).toBe("20261220T090000/20261220T100000");
+		expect(query.get("location")).toBe("Office");
+	});
+
+	it("saves an event as an .ics calendar", () =>
+	{
+		const file = fileOf(kindOf(event));
+		expect(file?.name).toBe("event.ics");
+		expect(file?.text.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
+		expect(file?.text).toContain("SUMMARY:SoftCalc test");
+	});
+
+	it("saves a vCard as it is and a MECARD as a vCard", () =>
+	{
+		const card = "BEGIN:VCARD\nVERSION:3.0\nFN:Soft Tester\nEND:VCARD";
+		expect(fileOf(kindOf(card))?.text).toBe("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Soft Tester\r\nEND:VCARD\r\n");
+		const me = fileOf(kindOf("MECARD:N:Tester,Soft;TEL:+66812345678;EMAIL:soft@example.com;ADR:1 Road\\, Bangkok;;"));
+		expect(me?.name).toBe("contact.vcf");
+		expect(me?.text).toBe("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Tester;Soft;;;\r\nFN:Soft Tester\r\nTEL:+66812345678\r\n"
+			+ "EMAIL:soft@example.com\r\nADR:;;1 Road, Bangkok;;;;\r\nEND:VCARD\r\n");
+	});
+
+	it("has no file for other kinds", () =>
+	{
+		expect(fileOf(kindOf("hello"))).toBeNull();
+		expect(fileOf(kindOf("tel:123"))).toBeNull();
+	});
 });

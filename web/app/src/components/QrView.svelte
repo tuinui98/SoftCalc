@@ -15,7 +15,7 @@
 	import { tapOn } from "../lib/repeat";
 	import { AUTO, draw, make, read, svg, type QrMade } from "../lib/qr/code";
 	import { brief, kind, type QrFound } from "../lib/qr/kind";
-	import { definitions, opener, type QrStart } from "../lib/qr/actions";
+	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -49,6 +49,8 @@
 
 	const what = $derived(chosen ?? (text ? kind(text) : null));
 	const open = $derived(what ? opener(what) : null);
+	const file = $derived(what ? fileOf(what) : null);
+	let flash = $state(false);    // a found code: the picture lit up a moment (a phone may not vibrate)
 	const defs = $derived(text ? definitions(text) : null);
 
 	function lineText(p: Part): string
@@ -65,9 +67,12 @@
 	onMount(() =>
 	{
 		text = start.text ?? lineText(part);
-		if (start.note)
-			say(start.note);
-		void redraw();
+		// the note after the first draw, which would put the "Type a text" hint over it
+		void redraw().then(() =>
+		{
+			if (start.note)
+				say(start.note);
+		});
 		if (start.read === "camera")
 			void camera();
 		else if (start.read === "picture")
@@ -278,7 +283,9 @@
 			if (codes.length > 0)
 			{
 				stopCamera();
-				navigator.vibrate?.(60);
+				navigator.vibrate?.(80);
+				flash = true;
+				setTimeout(() => { flash = false; }, 700);
 				await show(codes, "from the camera");
 				return;
 			}
@@ -313,6 +320,15 @@
 		say(`Saved qr-code.png and qr-code.svg to ${folder}`);
 	}
 
+	// A contact or an event as a file the phone opens in its own app (Contacts, Calendar)
+	async function saveFile()
+	{
+		if (!file)
+			return;
+		const folder = await saveFiles([{ name: file.name, type: file.type, bytes: new TextEncoder().encode(file.text) }]);
+		say(`Saved ${file.name} to ${folder}: open it to add it`);
+	}
+
 	async function addDefinitions()
 	{
 		if (!defs)
@@ -338,6 +354,7 @@
 		<button class="bar" use:tap={onclose}>Done</button>
 	</div>
 	<div class="body">
+		<div class="side">
 		{#if scanning}
 			<div class="camera">
 				<!-- svelte-ignore a11y_media_has_caption -->
@@ -345,9 +362,11 @@
 				<button class="pill" use:tap={stopCamera}>Stop camera</button>
 			</div>
 		{/if}
-		<div class="code" class:hidden={scanning || !made?.code}>
+		<div class="code" class:hidden={scanning || !made?.code} class:flash>
 			<canvas bind:this={canvas} aria-label="The QR code"></canvas>
 		</div>
+		</div>
+		<div class="main">
 		<p class="info" class:bad={infoBad}>{info}</p>
 
 		{#if found.length > 1}
@@ -375,6 +394,7 @@
 
 		<div class="row">
 			{#if open}<a class="pill strong" href={open.href} target="_blank" rel="noopener noreferrer">{open.label}</a>{/if}
+			{#if file}<button class="pill strong" use:tap={() => void saveFile()}>{file.label}</button>{/if}
 			{#if defs}<button class="pill strong" use:tap={() => void addDefinitions()}>Add to definitions</button>{/if}
 		</div>
 
@@ -392,6 +412,7 @@
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
 			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save</button>
+		</div>
 		</div>
 	</div>
 </div>
@@ -427,7 +448,9 @@
 		flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
 		padding: 10px 12px max(10px, env(safe-area-inset-bottom));
 	}
+	.side, .main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 	.code { display: flex; justify-content: center; }
+	.code.flash canvas { outline: 4px solid var(--select); }
 	.code.hidden { display: none; }
 	.code canvas
 	{
@@ -450,6 +473,16 @@
 	.row:empty { display: none; }
 	.switch { display: flex; gap: 6px; flex-wrap: wrap; }
 	.switch button.on { border-color: var(--select); color: var(--select); }
+	/* turned sideways: the code on the left, what it holds on the right (owner 2026-12-17) */
+	@media (orientation: landscape) and (min-width: 560px)
+	{
+		.body { flex-direction: row; align-items: flex-start; gap: 16px; }
+		.side { flex: none; position: sticky; top: 0; }
+		.side:not(:has(.camera, .code:not(.hidden))) { display: none; }
+		.main { flex: 1; }
+		.code canvas { width: min(340px, 72dvh, 45vw); }
+		.camera video { width: min(420px, 45vw); max-height: 72dvh; }
+	}
 	textarea
 	{
 		font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;

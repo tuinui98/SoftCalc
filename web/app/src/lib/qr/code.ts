@@ -258,12 +258,48 @@ function rule4(rows: boolean[][]): number
 export async function read(picture: Blob | ImageData): Promise<QrFound[]>
 {
 	const lib = await load();
-	const results = await lib.readBarcodes(picture, { tryHarder: true, tryInvert: true, tryRotate: true, maxNumberOfSymbols: 32 });
+	const options = { tryHarder: true, tryInvert: true, tryRotate: true, maxNumberOfSymbols: 32 };
+	let results = (await lib.readBarcodes(picture, options)).filter((r: ReadResult) => r.isValid && r.text !== "");
+	// tryInvert misses light-on-dark barcodes (an EAN-13, white on black: owner 2026-12-17);
+	// with nothing found, the pixels turned over once more
+	if (results.length === 0)
+	{
+		const turned = await inverted(picture);
+		if (turned)
+			results = (await lib.readBarcodes(turned, options)).filter((r: ReadResult) => r.isValid && r.text !== "");
+	}
 	return results
-		.filter((r: ReadResult) => r.isValid && r.text !== "")
 		.sort((a: ReadResult, b: ReadResult) => top(a) - top(b) || left(a) - left(b))
 		.map((r: ReadResult) => kindOf(r.text, r.format))
 		.filter((f: QrFound, i: number, all: QrFound[]) => all.findIndex(g => g.text === f.text && g.formatName === f.formatName) === i);
+}
+
+// The picture with light and dark swapped; null where pictures cannot be drawn (tests in node)
+async function inverted(picture: Blob | ImageData): Promise<ImageData | null>
+{
+	let pixels: ImageData;
+	if (picture instanceof Blob)
+	{
+		if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function")
+			return null;
+		const bitmap = await createImageBitmap(picture);
+		const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+		if (!g)
+			return null;
+		g.drawImage(bitmap, 0, 0);
+		bitmap.close();
+		pixels = g.getImageData(0, 0, bitmap.width, bitmap.height);
+	}
+	else
+		pixels = new ImageData(new Uint8ClampedArray(picture.data), picture.width, picture.height);
+	const d = pixels.data;
+	for (let i = 0; i < d.length; i += 4)
+	{
+		d[i] = 255 - d[i];
+		d[i + 1] = 255 - d[i + 1];
+		d[i + 2] = 255 - d[i + 2];
+	}
+	return pixels;
 }
 
 function top(r: ReadResult): number
