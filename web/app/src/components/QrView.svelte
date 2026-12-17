@@ -11,9 +11,10 @@
 	import { onDestroy, onMount, tick } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
+	import { readClipboard, vibrate } from "../lib/handset";
 	import { pickFiles, saveFiles } from "../lib/files";
 	import { tapOn } from "../lib/repeat";
-	import { AUTO, draw, make, read, svg, type QrMade } from "../lib/qr/code";
+	import { AUTO, draw, make, read, type QrMade } from "../lib/qr/code";
 	import { brief, kind, type QrFound } from "../lib/qr/kind";
 	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
 
@@ -195,44 +196,42 @@
 
 	async function clipboard()
 	{
-		try
+		const clipped = await readClipboard();
+		if ("refused" in clipped)
 		{
-			if (navigator.clipboard?.read)
-			{
-				for (const item of await navigator.clipboard.read())
-				{
-					const type = item.types.find(t => t.startsWith("image/"));
-					if (type)
-					{
-						const codes = await read(await item.getType(type));
-						if (codes.length === 0)
-						{
-							say("The clipboard's picture holds no QR code or barcode", true);
-							return;
-						}
-						await show(codes, "from the clipboard");
-						return;
-					}
-				}
-			}
-			const copied = await navigator.clipboard.readText();
-			if (copied)
-			{
-				found = [];
-				chosen = null;
-				readFrom = "";
-				text = copied;
-				await redraw();
-			}
-			else
-			{
-				say("The clipboard holds no text or picture", true);
-			}
+			say("SoftCalc may not read the clipboard here: paste the text in the box", true);
+			return;
 		}
-		catch
+		if ("nothing" in clipped)
 		{
-			say("The browser did not let SoftCalc read the clipboard: paste the text in the box", true);
+			say("The clipboard holds no text or picture", true);
+			return;
 		}
+		if ("picture" in clipped)
+		{
+			let codes: QrFound[];
+			try
+			{
+				codes = await read(clipped.picture);
+			}
+			catch (error)
+			{
+				say(`Could not read the clipboard's picture: ${String(error)}`, true);
+				return;
+			}
+			if (codes.length === 0)
+			{
+				say("The clipboard's picture holds no QR code or barcode", true);
+				return;
+			}
+			await show(codes, "from the clipboard");
+			return;
+		}
+		found = [];
+		chosen = null;
+		readFrom = "";
+		text = clipped.text;
+		await redraw();
 	}
 
 	async function camera()
@@ -283,7 +282,7 @@
 			if (codes.length > 0)
 			{
 				stopCamera();
-				navigator.vibrate?.(80);
+				vibrate(80);
 				flash = true;
 				setTimeout(() => { flash = false; }, 700);
 				await show(codes, "from the camera");
@@ -313,11 +312,9 @@
 		const blob = await new Promise<Blob | null>(resolve => big.toBlob(resolve, "image/png"));
 		if (!blob)
 			return;
-		const folder = await saveFiles([
-			{ name: "qr-code.png", type: "image/png", bytes: new Uint8Array(await blob.arrayBuffer()) },
-			{ name: "qr-code.svg", type: "image/svg+xml", bytes: new TextEncoder().encode(svg(made.code)) },
-		]);
-		say(`Saved qr-code.png and qr-code.svg to ${folder}`);
+		// one PNG: a phone's browser warns about a page saving several files at once (owner 2026-12-17)
+		const folder = await saveFiles([{ name: "qr-code.png", type: "image/png", bytes: new Uint8Array(await blob.arrayBuffer()) }]);
+		say(`Saved the picture qr-code.png to ${folder}`);
 	}
 
 	// A contact or an event as a file the phone opens in its own app (Contacts, Calendar)
@@ -411,7 +408,7 @@
 			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
-			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save</button>
+			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save picture</button>
 		</div>
 		</div>
 	</div>

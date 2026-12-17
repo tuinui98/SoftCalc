@@ -269,7 +269,7 @@ export async function read(picture: Blob | ImageData): Promise<QrFound[]>
 			results = (await lib.readBarcodes(turned, options)).filter((r: ReadResult) => r.isValid && r.text !== "");
 	}
 	return results
-		.sort((a: ReadResult, b: ReadResult) => top(a) - top(b) || left(a) - left(b))
+		.sort(readingOrder)
 		.map((r: ReadResult) => kindOf(r.text, r.format))
 		.filter((f: QrFound, i: number, all: QrFound[]) => all.findIndex(g => g.text === f.text && g.formatName === f.formatName) === i);
 }
@@ -283,12 +283,13 @@ async function inverted(picture: Blob | ImageData): Promise<ImageData | null>
 		if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function")
 			return null;
 		const bitmap = await createImageBitmap(picture);
-		const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+		const { width, height } = bitmap;    // a closed bitmap is 0 x 0
+		const g = new OffscreenCanvas(width, height).getContext("2d");
 		if (!g)
 			return null;
 		g.drawImage(bitmap, 0, 0);
 		bitmap.close();
-		pixels = g.getImageData(0, 0, bitmap.width, bitmap.height);
+		pixels = g.getImageData(0, 0, width, height);
 	}
 	else
 		pixels = new ImageData(new Uint8ClampedArray(picture.data), picture.width, picture.height);
@@ -300,6 +301,22 @@ async function inverted(picture: Blob | ImageData): Promise<ImageData | null>
 		d[i + 2] = 255 - d[i + 2];
 	}
 	return pixels;
+}
+
+// Top to bottom, left to right: codes whose tops are within half a code's height of each other
+// are one row (a reader puts the same row's tops a few pixels apart: owner 2026-12-17)
+function readingOrder(a: ReadResult, b: ReadResult): number
+{
+	const tall = Math.min(bottom(a) - top(a), bottom(b) - top(b));
+	if (Math.abs(top(a) - top(b)) > tall / 2)
+		return top(a) - top(b);
+	return left(a) - left(b);
+}
+
+function bottom(r: ReadResult): number
+{
+	const p = r.position;
+	return Math.max(p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y);
 }
 
 function top(r: ReadResult): number
