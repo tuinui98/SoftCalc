@@ -3,11 +3,12 @@
 // Each form is a title, its fields and how their values make the text, as
 // the desktop's QrMakeDialog.cs and Wi-Fi dialog; payload.ts writes the
 // texts. A form's choice (the SMS and event forms) is kept as picked last
-// until the app closes, as the desktop. Place (a map) comes in a later round.
+// until the app closes, as the desktop. Place (W2b) has Here, the map sites
+// and a short link's Open in its sheet (QrMakeSheet.svelte).
 // The forms for other programs (Convert to, History's Copy as and QR code
 // as) are the engine's (export_forms.py); FORMS lists them as the desktop.
 
-import { EventForm, FieldError, SmsForm, WifiSecurity, contact, email, event, phone, sms, url, wifi } from "./payload";
+import { EventForm, FieldError, SmsForm, WifiSecurity, contact, email, event, phone, place, sms, url, wifi } from "./payload";
 import * as promptpay from "./promptpay";
 import type { QrEdit } from "./fields";
 
@@ -30,7 +31,11 @@ export interface Maker
 	title: string;
 	fields: MakerField[];
 	make: (values: FieldValue[]) => string;
+	place?: boolean;    // the Place form: Here, Map, a short link's Open (W2b)
 }
+
+// A browser cannot follow a short link to the place (owner 2026-12-17: open it in a new tab)
+export const SHORT_LINK = "A short link holds no place: open it, then copy the full link from the address bar";
 
 const SCANNERS = "Scanners differ: try each with your phones";
 
@@ -131,6 +136,12 @@ export const MAKERS: Maker[] =
 			const end = whenOf(v[2] as string, 2);
 			return event(v[0] as string, start, end, v[3] as boolean, v[4] as string, v[5] as string, v[6] as EventForm);
 		},
+	},
+	{
+		key: "place", menu: "Place (map)", title: "Place QR code", place: true,
+		fields: [{ label: "Place", tip: "Latitude and longitude as a map copies them (13.7563, 100.5018), geo:, or a link"
+			+ " from Google Maps, OpenStreetMap, Bing, Apple or Longdo" }],
+		make: v => place(v[0] as string, SHORT_LINK),
 	},
 ];
 

@@ -56,4 +56,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- A code found by the camera vibrates the phone (navigator.vibrate needs it in a WebView) -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Place > Here in the QR view (web QR W2b): the web view asks for the place, Android asks the owner -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 </manifest>

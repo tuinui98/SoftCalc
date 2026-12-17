@@ -140,6 +140,13 @@ public class QrCasesTests
 		("event", ["Trip", "2026-12-20T00:00:00", "2026-12-22T00:00:00", true, "Chiang Mai", "Pack & go", 3, "", ""]),
 		("event", ["Party", "2026-12-31T00:00:00", "2026-12-31T00:00:00", true, "Home", "Line 1\nLine 2", 2, "2026-12-17T03:04:05Z", "fixed@softcalc"]),
 		("event", ["", "2026-12-20T09:00:00", "2026-12-20T10:00:00", false, "", "", 0, "", ""]),
+		("place", ["13.7563, 100.5018"]),
+		("place", ["geo:13.7563,100.5018?q=Bangkok"]),
+		("place", ["https://www.google.com/maps/place/X/@13.7,100.5,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d13.7563!4d100.5018"]),
+		("place", ["https://maps.app.goo.gl/AbCdEf123"]),
+		("place", [""]),
+		("place", ["somewhere nice"]),
+		("place", ["95, 100"]),
 		("event", ["Late", "2026-12-20T10:00:00", "2026-12-20T09:00:00", false, "", "", 0, "", ""]),
 		("event", ["Late", "2026-12-21T00:00:00", "2026-12-20T00:00:00", true, "", "", 0, "", ""]),
 	];
@@ -157,6 +164,7 @@ public class QrCasesTests
 			"email" => QrPayload.Email((string)a[0], (string)a[1], (string)a[2]),
 			"contact" => QrPayload.Contact((string)a[0], (string)a[1], (string)a[2], (string)a[3], (string)a[4], (string)a[5],
 				(string)a[6], (string)a[7]),
+			"place" => QrPayload.Place((string)a[0]),
 			"event" => QrPayload.Event((string)a[0], When(a[1]), When(a[2]), (bool)a[3], (string)a[4], (string)a[5], (EventForm)(int)a[6],
 				(string)a[7] == "" ? null : When(a[7]), (string)a[8] == "" ? null : (string)a[8]),
 			_ => throw new ArgumentException(kind),
@@ -165,6 +173,33 @@ public class QrCasesTests
 
 	// Texts back in their forms' fields (Edit, owner 2026-12-17): each made text above that is not in UTC,
 	// and texts from elsewhere with parts the forms cannot hold
+	// Latitude and longitude found in what maps give (QrMaps.Find), and short links (W2b, owner 2026-12-17)
+	private static readonly string[] Places =
+	[
+		"13.7563, 100.5018",
+		"13.7563,100.5018",
+		"geo:-33.8688,151.2093",
+		"geo:13.7563,100.5018?q=Bangkok",
+		"13.7563 100.5018",
+		"https://www.google.com/maps/place/X/@13.7,100.5,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d13.7563!4d100.5018",
+		"https://www.google.com/maps/search/?api=1&query=13.7563,100.5018",
+		"https://www.google.com/maps?q=13.76,+100.53",
+		"https://www.google.com/maps/search/13.7563,+100.5018",
+		"https://www.google.com/maps/@13.7563,100.5018,15z",
+		"https://www.openstreetmap.org/?mlat=13.7563&mlon=100.5018#map=17/13.7563/100.5018",
+		"https://www.openstreetmap.org/#map=17/13.7563/100.5018",
+		"https://www.bing.com/maps?cp=13.7563~100.5018&lvl=17",
+		"https://www.bing.com/maps?cp=13.7563%7E100.5018",
+		"https://maps.apple.com/?ll=13.7563,100.5018&q=Here",
+		"https://map.longdo.com/?lat=13.7563&long=100.5018&zoom=17",
+		"https://maps.app.goo.gl/AbCdEf123",
+		"https://goo.gl/maps/AbCdEf",
+		"https://goo.gl/other",
+		"95, 100",
+		"13.7, 190",
+		"no place here",
+	];
+
 	private static readonly string[] Edits =
 	[
 		"WIFI:T:WPA;S:my\\;net;P:p\\:w\\\\d\";H:true;;",
@@ -295,6 +330,19 @@ public class QrCasesTests
 			}
 			payloads.Add(item);
 		}
+		var places = new JsonArray();
+		foreach (string text in Places)
+		{
+			var found = QrMaps.Find(text);
+			places.Add(new JsonObject
+			{
+				["text"] = text,
+				["lat"] = found?.Lat,
+				["lon"] = found?.Lon,
+				["short"] = QrMaps.IsShortLink(text),
+				["links"] = found is { } at ? new JsonArray(QrMaps.Sites.Select(site => (JsonNode?)JsonValue.Create(site.Link(at.Lat, at.Lon))).ToArray()) : null,
+			});
+		}
 		var edits = new JsonArray();
 		foreach (string text in Edits)
 		{
@@ -328,6 +376,7 @@ public class QrCasesTests
 			["codes"] = codes,
 			["payloads"] = payloads,
 			["edits"] = edits,
+			["places"] = places,
 		};
 	}
 
