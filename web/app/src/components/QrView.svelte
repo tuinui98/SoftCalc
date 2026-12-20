@@ -54,6 +54,8 @@
 	let video: HTMLVideoElement | undefined = $state();
 	let stream: MediaStream | null = null;
 	let scanTimer: ReturnType<typeof setTimeout> | undefined;
+	let focusAt: { x: number; y: number } | null = $state(null);    // the ring where the camera was tapped
+	let focusTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
@@ -401,7 +403,7 @@
 			return;
 		}
 		scanning = true;
-		say("Point the camera at a code");
+		say("Point the camera at a code; tap the picture to focus");
 		await tick();
 		if (!video)
 			return;
@@ -442,9 +444,60 @@
 		}, 250);
 	}
 
+	// A tap on the camera's picture: focus there when the camera can (points of interest),
+	// else focus again as a whole (single-shot), else say it cannot (owner 2026-12-20)
+	async function focusTap(event: PointerEvent)
+	{
+		const track = stream?.getVideoTracks()[0];
+		if (!track || !video || video.videoWidth === 0)
+			return;
+		const box = video.getBoundingClientRect();
+		const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);    // object-fit: contain
+		const shownW = video.videoWidth * scale, shownH = video.videoHeight * scale;
+		const left = (box.width - shownW) / 2, top = (box.height - shownH) / 2;
+		const x = Math.min(1, Math.max(0, (event.clientX - box.left - left) / shownW));
+		const y = Math.min(1, Math.max(0, (event.clientY - box.top - top) / shownH));
+		const caps = (track.getCapabilities?.() ?? {}) as { focusMode?: string[] };
+		const modes = caps.focusMode ?? [];
+		const points = "pointsOfInterest" in (navigator.mediaDevices.getSupportedConstraints() as object);
+		const single = modes.includes("single-shot");
+		if (!points && !single)
+		{
+			say("This camera does not focus on a tap");
+			return;
+		}
+		const wanted: Record<string, unknown> = {};
+		if (points)
+			wanted.pointsOfInterest = [{ x, y }];
+		if (single)
+			wanted.focusMode = "single-shot";
+		try
+		{
+			await track.applyConstraints({ advanced: [wanted as MediaTrackConstraintSet] });
+		}
+		catch
+		{
+			say("This camera does not focus on a tap");
+			return;
+		}
+		focusAt = { x: event.clientX - box.left, y: event.clientY - box.top };
+		clearTimeout(focusTimer);
+		focusTimer = setTimeout(() =>
+		{
+			focusAt = null;
+			if (single && modes.includes("continuous") && stream)
+				void track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => {});
+		}, 2500);
+		say(points ? "Focusing where you tapped" : "Focusing again (this camera focuses the whole picture)");
+	}
+
 	function stopCamera()
 	{
+		if (scanning)
+			say("");    // the camera's hints and focus notes go with it
 		scanning = false;
+		focusAt = null;
+		clearTimeout(focusTimer);
 		clearTimeout(scanTimer);
 		stream?.getTracks().forEach(track => track.stop());
 		stream = null;
@@ -574,7 +627,12 @@
 		{#if scanning}
 			<div class="camera">
 				<!-- svelte-ignore a11y_media_has_caption -->
-				<video bind:this={video} playsinline muted></video>
+				<div class="lens">
+					<video bind:this={video} playsinline muted onpointerdown={focusTap}></video>
+					{#if focusAt}
+						<span class="ring" style:left="{focusAt.x}px" style:top="{focusAt.y}px"></span>
+					{/if}
+				</div>
 				<button class="pill" use:tap={stopCamera}>Stop camera</button>
 			</div>
 		{/if}
@@ -800,13 +858,21 @@
 	.side, .main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 	.code { display: flex; justify-content: center; }
 	.code.flash canvas { outline: 4px solid var(--select); }
+	/* dark page: a wider white margin round the code, on screen only, so a camera finds its edge (owner 2026-12-20) */
+	:global(.dark) .code canvas { background: #fff; padding: 16px; box-sizing: border-box; }
 	.code.hidden { display: none; }
 	.code canvas
 	{
 		width: min(100%, 340px, calc(var(--room) * 0.45)); height: auto; image-rendering: pixelated; border-radius: 4px;
 	}
 	.camera { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-	.camera video { width: min(100%, 420px); max-height: 50dvh; border-radius: 8px; background: #000; }
+	.camera video { display: block; width: min(100%, 420px); max-height: 50dvh; border-radius: 8px; background: #000; touch-action: manipulation; }
+	.lens { position: relative; max-width: 100%; }
+	.ring
+	{
+		position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 2px solid #fff;
+		border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none;
+	}
 	.info { margin: 0; font-size: 14px; color: var(--faint); overflow-wrap: anywhere; }
 	.info.bad { color: var(--error); }
 	.found { display: flex; flex-direction: column; gap: 4px; }
