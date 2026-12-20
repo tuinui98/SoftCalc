@@ -865,6 +865,23 @@ ends 1:1, the drag insert line is visible enough on dark.
           Turned; Data Matrix Square or Auto (no forced rectangle in
           zxing-wasm, owner OK). Kept between visits but version and
           mask. Cases in data/qr-cases.json barcodes.
+    - [x] (built 2026-12-20) W3 camera: tap to focus, pinch zoom, light
+          button, a square read box (70% of the width), 1920x1080, a
+          white margin round a code on a dark page, Time scans with a
+          scan log (copy, save .tsv) and the scan pages (test kit). The
+          APK's camera is native (CameraX + zxing-cpp, every ABI): the
+          WebView gives no zoom (owner 2026-12-20).
+    - [ ] A code read from a picture or the camera shown as read
+          (zxing's symbol), with its version, level, mask (extra) in the
+          Code fold and whether SoftCalc would draw it the same; a focus
+          on the text box makes it again with SoftCalc's engine, settings
+          back to Auto (owner 2026-12-20). The APK's native camera needs
+          the symbol and extra from zxing-cpp too.
+    - [ ] Desktop: the same read-back of a code's settings (ZXing.Net
+          gives no module matrix or mask: from the detector's bits and
+          the format information) (owner 2026-12-20: later).
+    - [ ] Release: THIRD-PARTY-NOTICES for the APK's CameraX, zxing-cpp
+          and the Kotlin standard library (Apache-2.0).
     - [ ] W4: Style, icons, Saved.
     - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
