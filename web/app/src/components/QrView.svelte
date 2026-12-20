@@ -1334,7 +1334,7 @@
 	}
 </script>
 
-<div class="qr" class:settling={!settled} class:pinned={prefs.open} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
+<div class="qr" class:settling={!settled} class:pinned={prefs.open || styleOpen} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
 	style:--room="{room.height}px">
 	<div class="head" bind:this={head}>
 		<span class="name">QR code</span>
@@ -1890,7 +1890,7 @@
 		.fold { flex-direction: row; align-items: flex-start; gap: 24px; }
 		.table { flex: 0 1 440px; }
 	}
-	/* upright with the Code fold open: the code at half the width and the text box pinned at the top */
+	/* upright with the Code or Style fold open: the code at half the width and the text box pinned at the top */
 	@media not ((orientation: landscape) and (min-width: 560px))
 	{
 		.pinned .body { padding-top: 0; }
