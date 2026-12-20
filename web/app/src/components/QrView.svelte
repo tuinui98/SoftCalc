@@ -56,6 +56,10 @@
 	let scanTimer: ReturnType<typeof setTimeout> | undefined;
 	let focusAt: { x: number; y: number } | null = $state(null);    // the ring where the camera was tapped
 	let focusTimer: ReturnType<typeof setTimeout> | undefined;
+	let zoom: number | null = $state(null);    // the camera's zoom when it has one, set by a pinch
+	const fingers = new Map<number, { x: number; y: number }>();
+	let pinch: { gap: number; zoom: number } | null = null;
+	let gestureMoved = false;    // two fingers or a drag: no focus when the fingers lift
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
@@ -395,7 +399,10 @@
 		}
 		try
 		{
-			stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+			// 1920x1080 if the camera has it: thin bars need the pixels (owner 2026-12-20); ideal never fails
+			stream = await navigator.mediaDevices.getUserMedia({
+				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+			});
 		}
 		catch (error)
 		{
@@ -403,7 +410,9 @@
 			return;
 		}
 		scanning = true;
-		say("Point the camera at a code; tap the picture to focus");
+		const caps = (stream.getVideoTracks()[0].getCapabilities?.() ?? {}) as { zoom?: { min: number } };
+		zoom = caps.zoom ? (stream.getVideoTracks()[0].getSettings() as { zoom?: number }).zoom ?? caps.zoom.min : null;
+		say(`Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
 		await tick();
 		if (!video)
 			return;
@@ -423,11 +432,13 @@
 					scan();
 				return;
 			}
+			// the middle 60% each way (the box drawn on the picture): a 1920x1080 frame read whole is slow
 			const frame = document.createElement("canvas");
-			frame.width = video.videoWidth;
-			frame.height = video.videoHeight;
+			const sx = Math.round(video.videoWidth * 0.2), sy = Math.round(video.videoHeight * 0.2);
+			frame.width = video.videoWidth - 2 * sx;
+			frame.height = video.videoHeight - 2 * sy;
 			const g = frame.getContext("2d", { willReadFrequently: true })!;
-			g.drawImage(video, 0, 0);
+			g.drawImage(video, sx, sy, frame.width, frame.height, 0, 0, frame.width, frame.height);
 			const codes = await read(g.getImageData(0, 0, frame.width, frame.height)).catch(() => []);
 			if (!scanning)
 				return;
@@ -442,6 +453,59 @@
 			}
 			scan();
 		}, 250);
+	}
+
+	// Fingers on the camera's picture: two pinch the camera's zoom, one lifted where it went down focuses
+	function fingerDown(event: PointerEvent)
+	{
+		(event.currentTarget as Element).setPointerCapture(event.pointerId);
+		fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		if (fingers.size === 1)
+			gestureMoved = false;
+		if (fingers.size === 2)
+		{
+			gestureMoved = true;
+			pinch = zoom !== null ? { gap: fingerGap(), zoom } : null;
+		}
+	}
+
+	function fingerMove(event: PointerEvent)
+	{
+		const at = fingers.get(event.pointerId);
+		if (!at)
+			return;
+		if (fingers.size === 1 && Math.hypot(event.clientX - at.x, event.clientY - at.y) > 12)
+			gestureMoved = true;
+		if (fingers.size === 1)
+			return;
+		fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		const track = stream?.getVideoTracks()[0];
+		const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number; step: number } };
+		if (!pinch || !track || !caps.zoom || zoom === null)
+			return;
+		const { min, max, step } = caps.zoom;
+		const wanted = Math.min(max, Math.max(min, pinch.zoom * fingerGap() / pinch.gap));
+		const rounded = Math.round(wanted / (step || 0.1)) * (step || 0.1);
+		if (Math.abs(rounded - zoom) < (step || 0.1) / 2)
+			return;
+		zoom = rounded;
+		void track.applyConstraints({ advanced: [{ zoom: rounded } as MediaTrackConstraintSet] }).catch(() => {});
+	}
+
+	function fingerUp(event: PointerEvent)
+	{
+		if (!fingers.delete(event.pointerId))
+			return;
+		if (fingers.size === 1)
+			pinch = null;
+		if (fingers.size === 0 && !gestureMoved && event.type === "pointerup")
+			void focusTap(event);
+	}
+
+	function fingerGap()
+	{
+		const [a, b] = [...fingers.values()];
+		return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 	}
 
 	// A tap on the camera's picture: focus there when the camera can (points of interest),
@@ -497,6 +561,9 @@
 			say("");    // the camera's hints and focus notes go with it
 		scanning = false;
 		focusAt = null;
+		zoom = null;
+		fingers.clear();
+		pinch = null;
 		clearTimeout(focusTimer);
 		clearTimeout(scanTimer);
 		stream?.getTracks().forEach(track => track.stop());
@@ -628,7 +695,12 @@
 			<div class="camera">
 				<!-- svelte-ignore a11y_media_has_caption -->
 				<div class="lens">
-					<video bind:this={video} playsinline muted onpointerdown={focusTap}></video>
+					<video bind:this={video} playsinline muted onpointerdown={fingerDown} onpointermove={fingerMove}
+						onpointerup={fingerUp} onpointercancel={fingerUp}></video>
+					<span class="box"></span>
+					{#if zoom !== null && zoom > 1.05}
+						<span class="zoom">{zoom.toFixed(1)}x</span>
+					{/if}
 					{#if focusAt}
 						<span class="ring" style:left="{focusAt.x}px" style:top="{focusAt.y}px"></span>
 					{/if}
@@ -866,8 +938,22 @@
 		width: min(100%, 340px, calc(var(--room) * 0.45)); height: auto; image-rendering: pixelated; border-radius: 4px;
 	}
 	.camera { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-	.camera video { display: block; width: min(100%, 420px); max-height: 50dvh; border-radius: 8px; background: #000; touch-action: manipulation; }
-	.lens { position: relative; max-width: 100%; }
+	.camera video
+	{
+		display: block; width: auto; height: auto; max-width: 100%; max-height: 50dvh; border-radius: 8px;
+		background: #000; touch-action: none;
+	}
+	.lens { position: relative; max-width: min(100%, 420px); }
+	.box
+	{
+		position: absolute; inset: 20%; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 6px;
+		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); pointer-events: none;
+	}
+	.zoom
+	{
+		position: absolute; right: 8px; top: 8px; padding: 2px 8px; border-radius: 10px; font-size: 13px;
+		background: rgba(0, 0, 0, 0.55); color: #fff; pointer-events: none;
+	}
 	.ring
 	{
 		position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 2px solid #fff;
@@ -897,7 +983,8 @@
 		.main { flex: 1; }
 		/* the room under the two bars at the top: a phone turned sideways is short (owner 2026-12-20) */
 		.code canvas { width: min(340px, calc(var(--room) - 150px), 45vw); }
-		.camera video { width: min(420px, 45vw); max-height: calc(var(--room) * 0.72); }
+		.lens { max-width: min(420px, 45vw); }
+		.camera video { max-height: calc(var(--room) * 0.72); }
 		.code canvas.tall { width: auto; height: min(520px, calc(var(--room) - 150px)); }
 		.code canvas.wide { width: min(520px, 45vw); }
 	}
