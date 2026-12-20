@@ -859,8 +859,12 @@ ends 1:1, the drag insert line is visible enough on dark.
           field. A short map link cannot be followed by a browser: Open
           link opens it in a new tab to copy the full link (owner); the
           APK's own look-up stays in W6. Cases in data/qr-cases.json.
-    - [ ] W3: barcodes 1D/2D; Level, Version, Mask (penalty table),
-          Height; Data Matrix rectangle cannot be forced in zxing-wasm.
+    - [x] (built 2026-12-20) W3: a Code fold under the text box (owner):
+          QR / 1D / 2D; Level, Version, Mask with the penalty table and
+          weights; barcode kinds (barcode.ts as Barcode.cs), height,
+          Turned; Data Matrix Square or Auto (no forced rectangle in
+          zxing-wasm, owner OK). Kept between visits but version and
+          mask. Cases in data/qr-cases.json barcodes.
     - [ ] W4: Style, icons, Saved.
     - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
@@ -892,8 +896,8 @@ ends 1:1, the drag insert line is visible enough on dark.
         Calendar link adds the event (now first); SMSTO and VEVENT only
         copy; iPhone sms:&body= garbles the number on Android (needs
         an iPhone); Outlook not tried (not signed in).
-  - [ ] Web and APK: Place from a Google Maps share (share target) and
-        a Here button (the phone's location); owner OK 2026-12-15.
+  - [ ] Web and APK: Place from a Google Maps share (share target), in
+        W6; Here built in W2b (2026-12-17). Owner OK 2026-12-15.
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
         the text box can be typed in (the code follows after 200 ms), a
         bytes bar (mark at 300, orange past it, red past 2953), Copy
