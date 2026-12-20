@@ -884,7 +884,8 @@ ends 1:1, the drag insert line is visible enough on dark.
           gives no module matrix or mask: from the detector's bits and
           the format information) (owner 2026-12-20: later).
     - [ ] Release: THIRD-PARTY-NOTICES for the APK's CameraX, zxing-cpp
-          and the Kotlin standard library (Apache-2.0).
+          and the Kotlin standard library (Apache-2.0), and the web's
+          Phosphor icons (MIT, web/app/src/lib/qr/icons/LICENSE.txt).
     - [ ] W4: Style, icons, Saved (owner 2026-12-21: three rounds;
           a colour by tapping a part then a swatch; Saved exported and
           imported as the desktop's qr-codes.json; a code read from
@@ -896,8 +897,13 @@ ends 1:1, the drag insert line is visible enough on dark.
             code, a logo (a picture, made at most 512 px, Auto level H);
             the styled code read back with a warning; Save picture
             styled. A code as read is styled as it is.
-      - [ ] W4b Texts above and below, font, size, the kind's icon;
-            100 Phosphor icons and pictures placed by touch.
+      - [x] (built 2026-12-21) W4b Texts above and below (two lines
+            each, typed or from the code), font (Auto, Sans, Serif,
+            Mono, Rounded), bold, italic, size (Auto or %), the kind's
+            icon below; Decorations: the desktop's 100 Phosphor icons
+            (fill and line, loaded when needed) and pictures (256 px),
+            dragged on the code and pinched to size, kept off the code;
+            a picked one's colour, Smaller, Bigger, Remove.
       - [ ] W4c Saved (IndexedDB), with Export/Import to the desktop.
     - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
