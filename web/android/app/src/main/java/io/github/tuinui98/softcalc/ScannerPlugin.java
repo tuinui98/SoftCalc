@@ -3,8 +3,8 @@
 // The web view's camera gives no zoom (pan-tilt-zoom is not offered to a
 // WebView), so the APK shows CameraX's picture in a square laid over the
 // page where the QR view keeps its camera box (owner 2026-12-20). The page
-// sends that square's place (start, place) and hides it under its menus
-// (show). Drawn and handled here, on the picture: the read box (a square
+// sends that square's place (start, place) and stops the camera before a
+// menu or form opens over it. Drawn and handled here, on the picture: the read box (a square
 // in the middle, 70% of the picture's side), a pinch for the camera's zoom,
 // a tap to focus there, the light button (crossed out when there is none)
 // and the zoom. Each frame's middle square is read by zxing-cpp, the C++
@@ -111,19 +111,6 @@ public class ScannerPlugin extends Plugin
 		getActivity().runOnUiThread(() ->
 		{
 			lay(call);
-			call.resolve();
-		});
-	}
-
-	// show({ visible }): hidden while a menu of the page lies over the square
-	@PluginMethod
-	public void show(PluginCall call)
-	{
-		boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", true));
-		getActivity().runOnUiThread(() ->
-		{
-			if (frame != null)
-				frame.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
 			call.resolve();
 		});
 	}

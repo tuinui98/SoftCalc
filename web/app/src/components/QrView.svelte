@@ -11,7 +11,7 @@
      penalty table and weights; 1D and 2D barcodes with kind, height, Data Matrix shape and Turned.
      A code read is drawn again as its kind. -->
 <script lang="ts">
-	import { onDestroy, onMount, tick } from "svelte";
+	import { onDestroy, onMount, tick, untrack } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
 	import { openFile, readClipboard, vibrate } from "../lib/handset";
@@ -188,12 +188,11 @@
 		window.visualViewport?.addEventListener("scroll", fitView);
 	});
 
-	// the APK's camera lies over the page: hidden under a menu, placed again when the page's layout moves
+	// a menu or a form ends the scan: the APK's camera lies over the page and would cover them
 	$effect(() =>
 	{
-		const covered = menu !== null;
-		if (nativeCamera && scanning)
-			void Scanner.show({ visible: !covered }).catch(() => {});
+		if ((menu !== null || maker !== null) && untrack(() => scanning))
+			untrack(stopCamera);
 	});
 
 	$effect(() =>

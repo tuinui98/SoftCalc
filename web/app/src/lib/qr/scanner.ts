@@ -36,7 +36,6 @@ interface ScannerPlugin
 {
 	start(place: Place): Promise<{ zoomMax: number; torch: boolean }>;
 	place(place: Place): Promise<void>;
-	show(options: { visible: boolean }): Promise<void>;
 	stop(): Promise<void>;
 	addListener(event: "codes", handler: (frame: NativeFrame) => void): Promise<PluginListenerHandle>;
 }
