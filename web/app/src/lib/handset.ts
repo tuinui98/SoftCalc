@@ -68,6 +68,25 @@ export function vibrate(millis: number)
 		navigator.vibrate?.(millis);
 }
 
+// A pattern (on, off, on, ...) in milliseconds. A browser plays it as given; in the APK each "on" is one
+// system haptic at its start (about 60-100 ms each, the system's own length), as vivo drops an app's own
+// vibration (owner 2026-12-20: the timer's alert did not vibrate in the APK)
+export function vibratePattern(pattern: number[])
+{
+	if (!inApp())
+	{
+		navigator.vibrate?.(pattern);
+		return;
+	}
+	let at = 0;
+	pattern.forEach((millis, i) =>
+	{
+		if (i % 2 === 0)
+			setTimeout(() => vibrate(millis), at);
+		at += millis;
+	});
+}
+
 // A contact or event opened in the app that takes it: in the APK, Contacts or Calendar at once.
 // A phone browser's share sheet was tried and refused: Chrome shares only some file kinds (pictures,
 // sound, video, PDF, text) and says "Permission denied" for .vcf (owner 2026-12-17), so a browser
