@@ -885,7 +885,20 @@ ends 1:1, the drag insert line is visible enough on dark.
           the format information) (owner 2026-12-20: later).
     - [ ] Release: THIRD-PARTY-NOTICES for the APK's CameraX, zxing-cpp
           and the Kotlin standard library (Apache-2.0).
-    - [ ] W4: Style, icons, Saved.
+    - [ ] W4: Style, icons, Saved (owner 2026-12-21: three rounds;
+          a colour by tapping a part then a swatch; Saved exported and
+          imported as the desktop's qr-codes.json; a code read from
+          elsewhere can be styled too).
+      - [x] (built 2026-12-21) W4a Style (art.ts, the desktop's
+            QrArt.cs): colour sets and six colours (tap a part on the
+            code or in the list, then a swatch or any colour), dot and
+            corner shapes, frame, space, a caption typed or from the
+            code, a logo (a picture, made at most 512 px, Auto level H);
+            the styled code read back with a warning; Save picture
+            styled. A code as read is styled as it is.
+      - [ ] W4b Texts above and below, font, size, the kind's icon;
+            100 Phosphor icons and pictures placed by touch.
+      - [ ] W4c Saved (IndexedDB), with Export/Import to the desktop.
     - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
           app, Look up of short map links, Share a picture.
