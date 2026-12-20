@@ -17,6 +17,8 @@
 	import { openFile, readClipboard, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
+	import { Scanner, type NativeFrame, type Place } from "../lib/qr/scanner";
+	import type { PluginListenerHandle } from "@capacitor/core";
 	import { loadLog, loadTiming, logText, saveLog, saveTiming, stamp, type ScanRead } from "../lib/qr/scanlog";
 	import { tapOn } from "../lib/repeat";
 	import { draw, frame, make, read, STANDARD_WEIGHTS, type QrMade } from "../lib/qr/code";
@@ -76,7 +78,13 @@
 	let timing = $state(loadTiming());    // keep reading after a find and log each new read
 	let scanLog: ScanRead[] = $state(loadLog());
 	let started = 0, lastRead = 0, framesSince = 0, msSince = 0, lastCodes = "";
-	let framesTried = 0;    // every other camera frame is also read turned over (light-on-dark codes)
+	let framesTried = 0;
+	// the APK's own camera (scanner.ts): CameraX laid over the page's square, read by zxing-cpp
+	const nativeCamera = inApp();
+	let lens: HTMLDivElement | undefined = $state();
+	let head: HTMLDivElement | undefined = $state();
+	let nativeCodes: PluginListenerHandle | null = null;
+	let placing = 0;    // every other camera frame is also read turned over (light-on-dark codes)
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
@@ -178,6 +186,24 @@
 		setTimeout(() => { settled = true; }, 400);
 		window.visualViewport?.addEventListener("resize", fitView);
 		window.visualViewport?.addEventListener("scroll", fitView);
+	});
+
+	// the APK's camera lies over the page: hidden under a menu, placed again when the page's layout moves
+	$effect(() =>
+	{
+		const covered = menu !== null;
+		if (nativeCamera && scanning)
+			void Scanner.show({ visible: !covered }).catch(() => {});
+	});
+
+	$effect(() =>
+	{
+		if (!nativeCamera || !scanning || !lens)
+			return;
+		const watch = new ResizeObserver(placeSoon);
+		watch.observe(document.body);
+		watch.observe(lens);
+		return () => watch.disconnect();
 	});
 
 	onDestroy(() =>
@@ -409,6 +435,11 @@
 
 	async function camera()
 	{
+		if (nativeCamera)
+		{
+			await startNative();
+			return;
+		}
 		if (!navigator.mediaDevices?.getUserMedia)
 		{
 			say("This browser has no camera for pages (it needs https)", true);
@@ -418,8 +449,7 @@
 		{
 			// 1920x1080 if the camera has it: thin bars need the pixels (owner 2026-12-20); ideal never fails
 			stream = await navigator.mediaDevices.getUserMedia({
-				// zoom: true asks for the camera's zoom too (pan-tilt-zoom); the APK's WebView gave none without it
-				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, zoom: true } as MediaTrackConstraints, audio: false,
+				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
 			});
 		}
 		catch (error)
@@ -490,6 +520,74 @@
 		}, 120);    // after each read; a read takes 100-350 ms on a phone (owner 2026-12-20)
 	}
 
+	//==================================================================
+	//  The APK's camera (ScannerPlugin.java)
+	//==================================================================
+	async function startNative()
+	{
+		scanning = true;
+		await tick();
+		started = lastRead = performance.now();
+		framesSince = msSince = 0;
+		lastCodes = "";
+		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
+		try
+		{
+			const got = await Scanner.start(nativePlace());
+			say(`Point the camera's box at a code; tap to focus${got.zoomMax > 1 ? `, pinch to zoom (up to ${Math.round(got.zoomMax)}x)` : ""}`);
+		}
+		catch (error)
+		{
+			stopCamera();
+			const name = (error as { code?: string }).code;
+			say(`The camera did not start: ${name === "NotAllowedError" ? "not allowed" : String((error as Error).message ?? error)}`, true);
+			return;
+		}
+		window.addEventListener("scroll", placeSoon, true);
+		window.addEventListener("resize", placeSoon);
+	}
+
+	// Where the square is in the page, and where the page's bar ends
+	function nativePlace(): Place
+	{
+		const box = lens?.getBoundingClientRect();
+		const bar = head?.getBoundingClientRect();
+		return { x: box?.left ?? 0, y: box?.top ?? 0, side: box?.width ?? 1, clipTop: bar?.bottom ?? 0 };
+	}
+
+	function placeSoon()
+	{
+		if (placing)
+			return;
+		placing = requestAnimationFrame(() =>
+		{
+			placing = 0;
+			if (scanning && nativeCamera)
+				void Scanner.place(nativePlace()).catch(() => {});
+		});
+	}
+
+	async function nativeFound(frame: NativeFrame)
+	{
+		if (!scanning)
+			return;
+		framesSince += frame.frames;    // the frames read natively since the codes before
+		msSince += frame.ms;
+		const codes = frame.codes.map(c => kindOf(c.text, c.format))
+			.filter((f, i, all) => all.findIndex(g => g.text === f.text && g.formatName === f.formatName) === i);
+		zoom = frame.zoom;
+		if (timing)
+		{
+			logRead(codes, frame.decodeMs, frame.size);
+			return;
+		}
+		stopCamera();
+		vibrate(150);
+		flash = true;
+		setTimeout(() => { flash = false; }, 700);
+		await show(codes, "from the camera");
+	}
+
 	// The side of the square read from a w x h frame: 70% of the width, no more than the height
 	function cropSide(w: number, h: number)
 	{
@@ -497,7 +595,7 @@
 	}
 
 	// Timing mode: a read whose codes differ from the last one logged
-	function logRead(codes: QrFound[], decodeMs: number, side: number)
+	function logRead(codes: QrFound[], decodeMs: number, size: number | string)
 	{
 		const key = codes.map(c => c.text).sort().join("\n");
 		if (key === lastCodes)
@@ -509,7 +607,7 @@
 		const now = performance.now();
 		const entry: ScanRead = {
 			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
-			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: `${side}x${side}`,
+			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: typeof size === "number" ? `${size}x${size}` : size,
 			zoom: zoom === null ? null : Math.round(zoom * 10) / 10,
 			codes: codes.map(c => `${c.formatName ?? `QR, ${c.label}`}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
 		};
@@ -671,6 +769,14 @@
 
 	function stopCamera()
 	{
+		if (nativeCamera && scanning)
+		{
+			void Scanner.stop().catch(() => {});
+			void nativeCodes?.remove();
+			nativeCodes = null;
+			window.removeEventListener("scroll", placeSoon, true);
+			window.removeEventListener("resize", placeSoon);
+		}
 		if (scanning)
 			say("");    // the camera's hints and focus notes go with it
 		scanning = false;
@@ -789,7 +895,7 @@
 
 <div class="qr" class:settling={!settled} class:pinned={prefs.open} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
 	style:--room="{room.height}px">
-	<div class="head">
+	<div class="head" bind:this={head}>
 		<span class="name">QR code</span>
 		<div class="tools">
 			<button use:tap={() => void camera()} disabled={scanning}>Camera</button>
@@ -809,6 +915,9 @@
 		{#if scanning}
 			<div class="camera">
 				<!-- svelte-ignore a11y_media_has_caption -->
+				{#if nativeCamera}
+				<div class="lens" bind:this={lens}></div>
+				{:else}
 				<div class="lens">
 					<video bind:this={video} playsinline muted onpointerdown={fingerDown} onpointermove={fingerMove}
 						onpointerup={fingerUp} onpointercancel={fingerUp}></video>
@@ -830,6 +939,7 @@
 						<span class="ring" style:left="{focusAt.x}px" style:top="{focusAt.y}px"></span>
 					{/if}
 				</div>
+				{/if}
 				<div class="camera-row">
 					<button class="pill" use:tap={stopCamera}>Stop camera</button>
 					<label class="timing"><input type="checkbox" checked={timing} onchange={e => setTiming(e.currentTarget.checked)} /> Time scans</label>
@@ -1084,7 +1194,7 @@
 	{
 		display: block; width: 100%; height: 100%; object-fit: cover; background: #000; touch-action: none;
 	}
-	.lens { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; }
+	.lens { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #000; }
 	.box
 	{
 		position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 6px;

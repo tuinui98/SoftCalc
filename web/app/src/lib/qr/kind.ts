@@ -35,6 +35,10 @@ const NAMES: Record<string, string> = {
 	DataBar: "GS1 DataBar", RSS_14: "GS1 DataBar", DataBarExpanded: "GS1 DataBar Expanded",
 	RSS_EXPANDED: "GS1 DataBar Expanded", DataMatrix: "Data Matrix", DATA_MATRIX: "Data Matrix",
 	PDF417: "PDF417", PDF_417: "PDF417", Aztec: "Aztec", AZTEC: "Aztec", MaxiCode: "MaxiCode", MAXICODE: "MaxiCode",
+	// zxing-cpp's own (the APK's camera, scanner.ts)
+	QR_CODE_MODEL_1: "QR", QR_CODE_MODEL_2: "QR", MICRO_QR_CODE: "Micro QR", RMQR_CODE: "rMQR",
+	CODE_39_STD: "Code 39", CODE_39_EXT: "Code 39", ITF_14: "ITF", DATA_BAR: "GS1 DataBar", DATA_BAR_OMNI: "GS1 DataBar",
+	DATA_BAR_EXP: "GS1 DataBar Expanded", AZTEC_CODE: "Aztec", MAXI_CODE: "MaxiCode", DX_FILM_EDGE: "DXFilmEdge",
 };
 
 // A barcode kind's name as people write it: "EAN-13", "Data Matrix"

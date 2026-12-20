@@ -4,7 +4,7 @@
 // the page's own (index.html: icon, name, version, dots), which stays while
 // the engine loads (owner 2026-11-19). installSplashScreen makes the hand-over
 // the same on Android 8 to 11 as on 12 and later. The app's own plugins
-// (DownloadsPlugin, ExactAlarmsPlugin, HandsetPlugin) are registered before super.onCreate
+// (DownloadsPlugin, ExactAlarmsPlugin, HandsetPlugin, ScannerPlugin) are registered before super.onCreate
 // starts the bridge. Capacitor 9 draws edge to edge (EdgeToEdge.enable after
 // super.onCreate); the page keeps clear of the bars itself.
 
@@ -27,6 +27,7 @@ public class MainActivity extends BridgeActivity
 		registerPlugin(DownloadsPlugin.class);
 		registerPlugin(ExactAlarmsPlugin.class);
 		registerPlugin(HandsetPlugin.class);
+		registerPlugin(ScannerPlugin.class);
 		super.onCreate(savedInstanceState);
 		EdgeToEdge.enable(this);
 	}
