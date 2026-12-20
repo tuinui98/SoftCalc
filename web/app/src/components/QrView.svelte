@@ -62,6 +62,9 @@
 	// the tap that opened the view (the menu's QR code) must not land on a field under the finger: with
 	// the Code fold open it focused N1 and raised the keyboard (owner 2026-12-20); taps wait 400 ms
 	let settled = $state(false);
+	// Code fold open on an upright screen: the code at half the width and the text box (1-2 lines) stay
+	// at the top while the settings scroll under them (owner 2026-12-20)
+	let sideHeight = $state(0);
 	// Code settings (W3): kept between visits but for version and mask (the mask goes back to Auto for a new text)
 	let prefs = $state(loadPrefs());
 	let version: number | null = $state(null);
@@ -549,7 +552,7 @@
 	}
 </script>
 
-<div class="qr" class:settling={!settled} role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
+<div class="qr" class:settling={!settled} class:pinned={prefs.open} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
 	style:--room="{room.height}px">
 	<div class="head">
 		<span class="name">QR code</span>
@@ -567,7 +570,7 @@
 		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
 	</div>
 	<div class="body">
-		<div class="side">
+		<div class="side" bind:offsetHeight={sideHeight}>
 		{#if scanning}
 			<div class="camera">
 				<!-- svelte-ignore a11y_media_has_caption -->
@@ -870,6 +873,19 @@
 	{
 		.fold { flex-direction: row; align-items: flex-start; gap: 24px; }
 		.table { flex: 0 1 440px; }
+	}
+	/* upright with the Code fold open: the code at half the width and the text box pinned at the top */
+	@media not ((orientation: landscape) and (min-width: 560px))
+	{
+		.pinned .body { padding-top: 0; }
+		.pinned .side { position: sticky; top: 0; z-index: 2; background: var(--page); padding-top: 8px; }
+		.pinned .code canvas, .pinned .code canvas.wide { width: 50vw; height: auto; }
+		.pinned .code canvas.tall { width: auto; height: 50vw; }
+		.pinned textarea
+		{
+			position: sticky; top: var(--side); z-index: 2; min-height: 0; resize: none; field-sizing: content;
+			box-sizing: border-box; max-height: calc(2lh + 18px); overflow-y: auto; box-shadow: 0 6px 6px -4px var(--page);
+		}
 	}
 	textarea
 	{
