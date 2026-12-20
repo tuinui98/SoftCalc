@@ -29,6 +29,8 @@
 	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
 	import { readFields, type QrEdit } from "../lib/qr/fields";
 	import QrMakeSheet from "./QrMakeSheet.svelte";
+	import { FRAMES, PALETTES, PARTS, SHAPES, applyPalette, canvas2d, captionOf, colourWarning, draw as drawArt, isPlain,
+		layout as artLayout, loadStyle, partAt, saveStyle, PLAIN, type Logo, type Part as StylePart, type QrStyle } from "../lib/qr/art";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -58,6 +60,16 @@
 	let showPassword = $state(false);
 	let scanning = $state(false);
 	let canvas: HTMLCanvasElement;
+	// Style (W4a, owner 2026-12-21): the desktop's colours, shapes, frame, caption and logo; kept between visits
+	let style: QrStyle = $state(loadStyle());
+	let styleOpen = $state(false);
+	let stylePart: StylePart = $state("dot");    // the part a colour goes to: tap it on the code or in the list
+	let logo: Logo | null = $state(null);
+	let styleWarn: string | null = $state(null);    // the styled code does not read, or its colours are hard to read
+	let styleTicket = 0;
+	let logoInput: HTMLInputElement;
+	const SWATCHES = ["#000000", "#FFFFFF", "#374151", "#9CA3AF", "#1E3A8A", "#1D4ED8", "#0E7490", "#14532D", "#15803D",
+		"#65A30D", "#CA8A04", "#C2410C", "#B91C1C", "#BE185D", "#701A75", "#6D28D9", "#3E2723", "#FFF8E1"];
 	let video: HTMLVideoElement | undefined = $state();
 	let stream: MediaStream | null = null;
 	let scanTimer: ReturnType<typeof setTimeout> | undefined;
@@ -190,6 +202,7 @@
 	onMount(() =>
 	{
 		setTimeout(() => { settled = true; }, 400);
+		void loadLogo().then(() => paint());
 		window.visualViewport?.addEventListener("resize", fitView);
 		window.visualViewport?.addEventListener("scroll", fitView);
 	});
@@ -250,7 +263,7 @@
 		{
 			if (prefs.group === "qr")
 			{
-				result = await make(now, { level: prefs.level === "auto" ? null : prefs.level, mask, version, weights: prefs.weights });
+				result = await make(now, { level: prefs.level === "auto" ? (style.logo ? "H" : null) : prefs.level, mask, version, weights: prefs.weights });
 				note = null;
 			}
 			else
@@ -285,7 +298,7 @@
 			say(result.error ?? "", true);
 			return;
 		}
-		draw(canvas, result.code, 8);
+		paint();
 		const c = result.code;
 		const holds = what ? what.label : "text";
 		const who = brief(now);
@@ -330,6 +343,153 @@
 			prefs.level = "auto";
 			void redraw();
 		}
+	}
+
+	//==================================================================
+	//  The code drawn with the style (W4a), read back to warn when it does not read
+	//==================================================================
+	function captionText(): string | null
+	{
+		const code = made?.code;
+		if (!code)
+			return null;
+		if (style.captionFromCode)
+			return what ? captionOf(text, what, code.reads ?? null) : null;
+		return style.caption.trim() ? style.caption.trim() : null;
+	}
+
+	// a picture of the code: the plain one, or styled at scale pixels a module
+	function drawPicture(target: HTMLCanvasElement, scale: number)
+	{
+		const code = made?.code;
+		if (!code)
+			return;
+		if (isPlain(style))
+		{
+			draw(target, code, scale);
+			return;
+		}
+		const caption = captionText();
+		const at = artLayout(code, style, caption, scale);
+		target.width = Math.ceil(at.whole.w);
+		target.height = Math.ceil(at.whole.h);
+		const g = target.getContext("2d")!;
+		drawArt(canvas2d(g), code, style, logo, caption, at);
+	}
+
+	function paint()
+	{
+		const code = made?.code;
+		if (!code || !canvas)
+			return;
+		const plain = isPlain(style);
+		drawPicture(canvas, plain ? 8 : Math.ceil(8 * Math.max(1, Math.min(3, window.devicePixelRatio || 1))));
+		void checkStyle();
+	}
+
+	// the styled code read back (as the desktop): a word when it does not read or its colours are hard to read
+	async function checkStyle()
+	{
+		const ticket = ++styleTicket;
+		const code = made?.code;
+		if (!code || isPlain(style))
+		{
+			styleWarn = null;
+			return;
+		}
+		const small = document.createElement("canvas");
+		drawPicture(small, 4);
+		const pixels = small.getContext("2d")!.getImageData(0, 0, small.width, small.height);
+		const expected = code.reads ?? text;
+		const reads = (await read(pixels)).some(f => f.text === expected || "0" + f.text === expected);
+		if (ticket !== styleTicket)
+			return;
+		styleWarn = !reads ? "the styled code does not read back: change the style" : colourWarning(style);
+	}
+
+	function restyle(change: Partial<QrStyle>)
+	{
+		const logoChanged = "logo" in change && change.logo !== style.logo;
+		style = { ...style, ...change };
+		if (!saveStyle(style))
+			say("This browser would not keep the style (storage full): it lasts until the view closes", true);
+		if (logoChanged)
+			void loadLogo().then(() => void redraw());    // Auto level: H with a logo
+		else
+			paint();
+	}
+
+	function colourOf(part: StylePart): string
+	{
+		const key = PARTS.find(([p]) => p === part)![1];
+		return style[key] as string;
+	}
+
+	function setColour(color: string)
+	{
+		const key = PARTS.find(([p]) => p === stylePart)![1];
+		restyle({ [key]: color.toUpperCase() } as Partial<QrStyle>);
+	}
+
+	// a tap on the code with Style open picks the part under the finger
+	function tapCode(e: MouseEvent)
+	{
+		const code = made?.code;
+		if (!styleOpen || !code || isPlain(style) && style.frame === "none")
+		{
+			if (styleOpen && code)
+				stylePart = "dot";
+			return;
+		}
+		const rect = canvas.getBoundingClientRect();
+		const at = artLayout(code, style, captionText(), 100);
+		const part = partAt(code, style, at, (e.clientX - rect.left) / rect.width * at.whole.w, (e.clientY - rect.top) / rect.height * at.whole.h);
+		if (part)
+			stylePart = part;
+	}
+
+	async function loadLogo()
+	{
+		if (!style.logo)
+		{
+			logo = null;
+			return;
+		}
+		const image = new Image();
+		image.src = style.logo;
+		try
+		{
+			await image.decode();
+			logo = { image, url: style.logo };
+		}
+		catch
+		{
+			logo = null;
+		}
+	}
+
+	// a picture for the logo: made at most 512 px a side, kept as PNG (its clear parts stay clear)
+	async function pickLogo(files: FileList | null)
+	{
+		const file = files?.[0];
+		if (!file)
+			return;
+		try
+		{
+			const bitmap = await createImageBitmap(file);
+			const ratio = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+			const small = document.createElement("canvas");
+			small.width = Math.max(1, Math.round(bitmap.width * ratio));
+			small.height = Math.max(1, Math.round(bitmap.height * ratio));
+			small.getContext("2d")!.drawImage(bitmap, 0, 0, small.width, small.height);
+			bitmap.close();
+			restyle({ logo: small.toDataURL("image/png") });
+		}
+		catch
+		{
+			say(`${file.name} is not a picture this browser can open`, true);
+		}
+		logoInput.value = "";
 	}
 
 	function typed()
@@ -873,7 +1033,7 @@
 		if (!made?.code)
 			return;
 		const big = document.createElement("canvas");
-		draw(big, made.code, 12);
+		drawPicture(big, 12);
 		const blob = await new Promise<Blob | null>(resolve => big.toBlob(resolve, "image/png"));
 		if (!blob)
 			return;
@@ -1021,7 +1181,7 @@
 			</div>
 		{/if}
 		<div class="code" class:hidden={scanning || !made?.code} class:flash>
-			<canvas bind:this={canvas} class:tall class:wide aria-label="The code"></canvas>
+			<canvas bind:this={canvas} class:tall class:wide aria-label="The code" class:styled={!isPlain(style)} onclick={tapCode}></canvas>
 		</div>
 		</div>
 		<div class="main">
@@ -1177,6 +1337,76 @@
 					</p>
 					</div>
 			{/if}
+			</div>
+		</details>
+
+		<details class="settings" bind:open={styleOpen}>
+			<summary>Style: {isPlain(style) ? "plain" : `${style.dots} dots, ${style.corners} corners${style.frame !== "none" ? `, ${style.frame} frame` : ""}${style.logo ? ", logo" : ""}`}</summary>
+			<div class="fold">
+			<div class="choices">
+				<span class="caption">Colour sets</span>
+				<div class="sets">
+					{#each PALETTES as set (set[0])}
+						<button class="set" use:tap={() => restyle(applyPalette(style, set))} title={set[0]}>
+							{#each [1, 2, 3, 4, 5] as i (i)}<i style:background={set[i]}></i>{/each}<span>{set[0]}</span>
+						</button>
+					{/each}
+				</div>
+				<span class="caption">Colour of (tap a part on the code, or here)</span>
+				<div class="parts" role="radiogroup" aria-label="Part">
+					{#each PARTS as [part, , label] (part)}
+						<button role="radio" aria-checked={stylePart === part} class:on={stylePart === part} use:tap={() => { stylePart = part; }}>
+							<i style:background={colourOf(part)}></i>{label}
+						</button>
+					{/each}
+				</div>
+				<div class="swatches">
+					{#each SWATCHES as color (color)}
+						<button class="swatch" class:on={colourOf(stylePart) === color} style:background={color} aria-label={color} use:tap={() => setColour(color)}></button>
+					{/each}
+					<label class="swatch other" title="Any colour">+<input type="color" value={colourOf(stylePart).toLowerCase()} oninput={e => setColour(e.currentTarget.value)} /></label>
+				</div>
+			</div>
+			<div class="choices">
+				<div class="grid">
+					<label for="qr-dots">Dots</label>
+					<select id="qr-dots" value={style.dots} onchange={e => restyle({ dots: e.currentTarget.value as QrStyle["dots"] })}>
+						{#each SHAPES as shape (shape)}<option value={shape}>{shape}</option>{/each}
+					</select>
+					<label for="qr-corners">Corners</label>
+					<select id="qr-corners" value={style.corners} onchange={e => restyle({ corners: e.currentTarget.value as QrStyle["corners"] })}>
+						{#each SHAPES as shape (shape)}<option value={shape}>{shape}</option>{/each}
+					</select>
+					<label for="qr-frame">Frame</label>
+					<select id="qr-frame" value={style.frame} onchange={e => restyle({ frame: e.currentTarget.value as QrStyle["frame"] })}>
+						{#each FRAMES as kind (kind)}<option value={kind}>{kind}</option>{/each}
+					</select>
+					<label for="qr-space">Space</label>
+					<select id="qr-space" value={style.space} onchange={e => restyle({ space: Number(e.currentTarget.value) })}
+						title="Modules round the frame (without a frame, 2 fewer of ground)">
+						{#each [2, 3, 4, 5, 6, 7, 8, 9, 10] as space (space)}<option value={space}>{space}</option>{/each}
+					</select>
+					<label for="qr-caption">Caption</label>
+					<input id="qr-caption" type="text" value={style.caption} disabled={style.captionFromCode} placeholder="A text under the code"
+						oninput={e => restyle({ caption: e.currentTarget.value })} />
+				</div>
+				<label class="check"><input type="checkbox" checked={style.captionFromCode} onchange={e => restyle({ captionFromCode: e.currentTarget.checked })} />Caption from the code</label>
+				<div class="row">
+					<button class="pill" use:tap={() => logoInput.click()}>{style.logo ? "Change logo" : "Logo..."}</button>
+					{#if style.logo}
+						<button class="pill" use:tap={() => restyle({ logo: "" })}>No logo</button>
+						<label class="check">Size
+							<select value={style.logoPercent} onchange={e => restyle({ logoPercent: Number(e.currentTarget.value) })}>
+								{#each [10, 15, 20, 25, 30] as size (size)}<option value={size}>{size}%</option>{/each}
+							</select>
+						</label>
+					{/if}
+					<input bind:this={logoInput} type="file" accept="image/*" hidden onchange={e => void pickLogo(e.currentTarget.files)} />
+					<button class="pill" use:tap={() => restyle({ ...PLAIN })} disabled={isPlain(style)}>Plain</button>
+				</div>
+				{#if style.logo && prefs.group === "qr"}<p class="hint">A logo hides part of the code: at level Auto the code is made at H (30% can be lost){asRead ? "; a code as read keeps its own level" : ""}.</p>{/if}
+				{#if styleWarn}<p class="hint warn">{styleWarn}</p>{/if}
+			</div>
 			</div>
 		</details>
 		</div>
@@ -1356,6 +1586,27 @@
 	.weights input { width: 3em; padding: 0 4px; }
 	.check { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 	.check input { width: 20px; height: 20px; }
+	.code canvas.styled { image-rendering: auto; }
+	:global(.dark) .code canvas.styled { background: none; padding: 0; }
+	.caption { font-size: 14px; color: var(--faint); }
+	.sets, .parts, .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+	.set, .parts button
+	{
+		display: inline-flex; align-items: center; gap: 2px; min-height: 34px; padding: 0 8px; border: 1px solid var(--line);
+		border-radius: 8px; background: var(--page); color: var(--ink); font: inherit; font-size: 14px;
+	}
+	.set i { width: 10px; height: 20px; border-radius: 2px; }
+	.set span { margin-left: 4px; }
+	.parts i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); margin-right: 4px; }
+	.parts button.on { border-color: var(--select); color: var(--select); font-weight: 600; }
+	.swatch
+	{
+		width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); padding: 0; position: relative;
+		display: inline-flex; align-items: center; justify-content: center; font-size: 18px; color: var(--ink); background: var(--page);
+	}
+	.swatch.on { outline: 3px solid var(--select); outline-offset: 1px; }
+	.swatch.other input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+	.warn { color: var(--bad, #b91c1c); }
 	/* a wide column: the choices beside the mask table */
 	.main { container-type: inline-size; }
 	@container (min-width: 760px)
