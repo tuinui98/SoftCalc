@@ -22,6 +22,7 @@ export interface NativeFrame
 	ms: number;    // their read time
 	size: string;    // the square read, w x h
 	zoom: number;
+	picture?: string;    // the square as a grey JPEG (base64), unless timing: read again for the code as read
 }
 
 export interface Place
@@ -34,7 +35,8 @@ export interface Place
 
 interface ScannerPlugin
 {
-	start(place: Place): Promise<{ zoomMax: number; torch: boolean }>;
+	start(place: Place & { picture: boolean }): Promise<{ zoomMax: number; torch: boolean }>;
+	picture(options: { on: boolean }): Promise<void>;
 	place(place: Place): Promise<void>;
 	stop(): Promise<void>;
 	addListener(event: "codes", handler: (frame: NativeFrame) => void): Promise<PluginListenerHandle>;

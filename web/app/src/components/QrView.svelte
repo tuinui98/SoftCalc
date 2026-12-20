@@ -24,7 +24,7 @@
 	import { draw, frame, make, read, STANDARD_WEIGHTS, type QrMade } from "../lib/qr/code";
 	import { KINDS, fromName, kindOf as barcodeKind, makeBarcode } from "../lib/qr/barcode";
 	import { loadPrefs, savePrefs, type CodeGroup } from "../lib/qr/prefs";
-	import { brief, kind, kindOf, type QrFound } from "../lib/qr/kind";
+	import { brief, kind, kindOf, type AsRead, type QrFound } from "../lib/qr/kind";
 	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
 	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
 	import { readFields, type QrEdit } from "../lib/qr/fields";
@@ -50,6 +50,10 @@
 	let infoBad = $state(false);
 	let found: QrFound[] = $state([]);
 	let chosen: QrFound | null = $state(null);
+	// a code read is drawn from its own modules with its own settings until the text box is touched
+	// or a setting changed (owner 2026-12-20); readDiff: SoftCalc's own at those settings against it
+	let asRead: AsRead | null = $state(null);
+	let readDiff: number | null = $state(null);    // modules that differ; -1 another size
 	let readFrom = $state("");
 	let showPassword = $state(false);
 	let scanning = $state(false);
@@ -117,9 +121,9 @@
 		const shown = (made as QrMade | null)?.code;    // a 1D code wider than a QR code's box
 		return shown ? frame(shown).width > 1.5 * frame(shown).height : false;
 	});
-	const summary = $derived(prefs.group === "qr"
+	const summary = $derived((asRead ? "as read, " : "") + (prefs.group === "qr"
 		? `QR, level ${prefs.level === "auto" ? "Auto" : prefs.level}${version !== null ? `, version ${version}` : ""}${mask !== null ? `, mask ${mask}` : ""}`
-		: `${barcodeKind(format)?.name ?? format}${prefs.turned ? ", turned" : ""}`);
+		: `${barcodeKind(format)?.name ?? format}${prefs.turned ? ", turned" : ""}`));
 
 	// a barcode made says what it holds as a reader would (a product number, a Code 128 code)
 	const what = $derived.by(() =>
@@ -263,6 +267,17 @@
 		}
 		if (ticket !== drawing)
 			return;    // the text changed meanwhile
+		readDiff = null;
+		if (asRead && now === chosen?.text)
+		{
+			const own = result.code;
+			readDiff = own ? differ(own.modules, asRead.modules) : -1;
+			result = { ...result, error: null, code: {
+				modules: asRead.modules, level: asRead.level ?? own?.level ?? "", version: asRead.version ?? own?.version ?? 0,
+				mask: asRead.mask ?? own?.mask ?? 0, bytes: new TextEncoder().encode(now).length,
+				format: own?.format, quietX: own?.quietX, quietY: own?.quietY, reads: own?.reads,
+			} };
+		}
 		made = result;
 		if (!result.code)
 		{
@@ -276,18 +291,50 @@
 		const who = brief(now);
 		const head = readFrom ? `Read ${readFrom}: ${holds}` : holds[0].toUpperCase() + holds.slice(1);
 		const bytes = `${c.bytes} byte${c.bytes === 1 ? "" : "s"}`;
+		const asIs = readDiff === null ? ""
+			: ". Drawn as read" + (readDiff === 0 ? "; SoftCalc makes the same, every module"
+				: readDiff < 0 ? "; SoftCalc makes another size at these settings"
+				: `; SoftCalc's own differs in ${readDiff} module${readDiff === 1 ? "" : "s"} (the text split another way)`)
+				+ ". Tap the text to make SoftCalc's (Auto)";
 		if (c.format)
 		{
 			const name = barcodeKind(c.format)?.name ?? c.format;
-			say(`${head}${who ? ` (${who})` : ""}. ${name}${note ? `, ${note}` : ""}, ${bytes}`);
+			say(`${head}${who ? ` (${who})` : ""}. ${name}${note ? `, ${note}` : ""}, ${bytes}${asIs}`);
 			return;
 		}
-		say(`${head}${who ? ` (${who})` : ""}. Version ${c.version}, level ${c.level}, mask ${c.mask}, ${bytes}`
-			+ (c.version > 10 ? ". A large code: an older phone may not read it; a shorter text helps" : ""));
+		say(`${head}${who ? ` (${who})` : ""}. Version ${c.version}, level ${c.level}, mask ${c.mask}, ${bytes}${asIs}`
+			+ (c.version > 10 && !asIs ? ". A large code: an older phone may not read it; a shorter text helps" : ""));
+	}
+
+	// modules that differ between two codes; -1 when their sizes differ
+	function differ(a: boolean[][], b: boolean[][]): number
+	{
+		if (a.length !== b.length || a[0]?.length !== b[0]?.length)
+			return -1;
+		let count = 0;
+		a.forEach((row, y) => row.forEach((dark, x) => { if (dark !== b[y][x]) count++; }));
+		return count;
+	}
+
+	// the code as read is left for SoftCalc's own: the text box touched (settings back to Auto) or a setting changed
+	function leaveRead(toAuto: boolean)
+	{
+		if (!asRead)
+			return;
+		asRead = null;
+		readDiff = null;
+		if (toAuto)
+		{
+			version = null;
+			mask = null;
+			prefs.level = "auto";
+			void redraw();
+		}
 	}
 
 	function typed()
 	{
+		leaveRead(false);
 		found = [];    // a new text: the list of codes read before goes too
 		chosen = null;
 		readFrom = "";
@@ -301,6 +348,7 @@
 	//==================================================================
 	function setting()
 	{
+		leaveRead(false);
 		savePrefs(prefs);
 		void redraw();
 	}
@@ -313,6 +361,7 @@
 
 	function chooseMask(value: number | null)
 	{
+		leaveRead(false);
 		mask = value;
 		void redraw();
 	}
@@ -371,6 +420,15 @@
 		else if (read)
 			prefs.kind1D = read.format;
 		savePrefs(prefs);
+		asRead = code.asRead ?? null;
+		if (asRead && prefs.group === "qr")
+		{
+			version = asRead.version;    // shown in the Code fold; not kept (level not saved)
+			mask = asRead.mask;
+			if (asRead.level)
+				prefs.level = asRead.level as typeof prefs.level;
+			drawnText = code.text;    // so redraw keeps the mask
+		}
 		chosen = code;
 		readFrom = from;
 		showPassword = false;
@@ -534,7 +592,7 @@
 		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
 		try
 		{
-			const got = await Scanner.start(nativePlace());
+			const got = await Scanner.start({ ...nativePlace(), picture: !timing });
 			say(`Point the camera's box at a code; tap to focus${got.zoomMax > 1 ? `, pinch to zoom (up to ${Math.round(got.zoomMax)}x)` : ""}`);
 		}
 		catch (error)
@@ -586,7 +644,23 @@
 		vibrate(150);
 		flash = true;
 		setTimeout(() => { flash = false; }, 700);
-		await show(codes, "from the camera");
+		await show(frame.picture ? await withRead(codes, frame.picture) : codes, "from the camera");
+	}
+
+	// the APK's codes with their modules and settings: its square read again by zxing-wasm (zxing-cpp's
+	// Android wrapper gives no module matrix); a code not found again stays as the APK read it
+	async function withRead(codes: QrFound[], picture: string): Promise<QrFound[]>
+	{
+		try
+		{
+			const bytes = Uint8Array.from(atob(picture), c => c.charCodeAt(0));
+			const again = await read(new Blob([bytes], { type: "image/jpeg" }));
+			return codes.map(c => ({ ...c, asRead: again.find(g => g.text === c.text && g.formatName === c.formatName)?.asRead }));
+		}
+		catch
+		{
+			return codes;
+		}
 	}
 
 	// The side of the square read from a w x h frame: 70% of the width, no more than the height
@@ -613,7 +687,7 @@
 		};
 		lastRead = now;
 		framesSince = msSince = 0;
-		scanLog = [...scanLog, entry];
+		scanLog = [...scanLog, entry].slice(-1000);    // scanlog.ts keeps the newest 1000
 		saveLog(scanLog);
 		flash = true;    // no vibration while timing: it shakes the picture of the next read
 		setTimeout(() => { flash = false; }, 400);
@@ -626,6 +700,8 @@
 		timing = on;
 		saveTiming(on);
 		seenAt.clear();
+		if (nativeCamera && scanning)
+			void Scanner.picture({ on: !on }).catch(() => {});
 		framesSince = msSince = 0;
 		lastRead = performance.now();
 	}
@@ -1002,7 +1078,7 @@
 			</div>
 		{/if}
 		<textarea bind:this={box} bind:value={text} oninput={typed}
-			onfocus={() => setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300)} rows="4" placeholder="Text for the QR code"
+			onfocus={() => { leaveRead(true); setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300); }} rows="4" placeholder="Text for the QR code"
 			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
 		<div class="row">
 			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
@@ -1029,7 +1105,7 @@
 						{#each LEVELS as [value, label] (value)}<option {value}>{label}</option>{/each}
 					</select>
 					<label for="qr-version">Version</label>
-					<select id="qr-version" value={version ?? 0} onchange={e => { const v = Number(e.currentTarget.value); version = v === 0 ? null : v; void redraw(); }}
+					<select id="qr-version" value={version ?? 0} onchange={e => { const v = Number(e.currentTarget.value); leaveRead(false); version = v === 0 ? null : v; void redraw(); }}
 						title="The size in modules; a larger version holds more and leaves the rest as padding. It stays for the next text">
 						<option value={0}>Auto (the smallest)</option>
 						{#each Array.from({ length: 40 }, (_, i) => i + 1) as v (v)}<option value={v}>{v}  ({17 + 4 * v} x {17 + 4 * v})</option>{/each}

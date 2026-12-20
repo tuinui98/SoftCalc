@@ -108,6 +108,14 @@ describe("codes read back", () =>
 			expect(found[0].formatName).toBe(null);
 		});
 	}
+
+	it("gives the code as read: its modules, version, level and mask", async () =>
+	{
+		const made = await make("SoftCalc 2026", { level: "Q", mask: 6, version: 4, weights: STANDARD_WEIGHTS });
+		const [found] = await read(picture(made.code!.modules));
+		expect(found.asRead?.modules).toEqual(made.code!.modules);
+		expect([found.asRead?.version, found.asRead?.level, found.asRead?.mask]).toEqual([4, "Q", 6]);
+	});
 });
 
 describe("contact and event actions", () =>

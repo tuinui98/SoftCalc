@@ -17,7 +17,7 @@
 
 import type { ReadResult } from "zxing-wasm/full";
 import wasmUrl from "zxing-wasm/full/zxing_full.wasm?url";
-import { kindOf, type QrFound } from "./kind";
+import { kindOf, type AsRead, type QrFound } from "./kind";
 
 export const QUIET = 4;    // white modules around a QR code
 export const MAX_BYTES = 2953;    // version 40, level L, byte mode
@@ -283,8 +283,41 @@ export async function read(picture: Blob | ImageData, invert = true): Promise<Qr
 	}
 	return results
 		.sort(readingOrder)
-		.map((r: ReadResult) => kindOf(r.text, r.format))
+		.map((r: ReadResult) => ({ ...kindOf(r.text, r.format), ...asRead(r) }))
 		.filter((f: QrFound, i: number, all: QrFound[]) => all.findIndex(g => g.text === f.text && g.formatName === f.formatName) === i);
+}
+
+// The code's own modules and settings as zxing read them (its symbol, 0 dark, and extra:
+// {"DataMask":2,"Version":"3","ECLevel":"Q"}); nothing where it gives no symbol (PDF417, 1D)
+function asRead(r: ReadResult): { asRead?: AsRead }
+{
+	const symbol = r.symbol;
+	if (!symbol || symbol.width === 0 || symbol.height === 0)
+		return {};
+	const modules: boolean[][] = [];
+	for (let y = 0; y < symbol.height; y++)
+	{
+		const row: boolean[] = [];
+		for (let x = 0; x < symbol.width; x++)
+			row.push(symbol.data[y * symbol.width + x] === 0);
+		modules.push(row);
+	}
+	let extra: { DataMask?: number; Version?: string; ECLevel?: string } = {};
+	try
+	{
+		extra = r.extra ? JSON.parse(r.extra) : {};
+	}
+	catch
+	{
+		extra = {};
+	}
+	const version = Number(extra.Version);
+	return { asRead: {
+		modules,
+		version: Number.isInteger(version) && version > 0 ? version : null,
+		level: extra.ECLevel && /^[LMQH]$/.test(extra.ECLevel) ? extra.ECLevel : null,
+		mask: typeof extra.DataMask === "number" ? extra.DataMask : null,
+	} };
 }
 
 // The picture with light and dark swapped; null where pictures cannot be drawn (tests in node)

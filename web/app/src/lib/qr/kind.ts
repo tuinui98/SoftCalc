@@ -23,6 +23,17 @@ export interface QrFound
 	network: string | null;
 	password: string | null;
 	formatName: string | null;
+	asRead?: AsRead;    // read from a picture: the code's own modules and settings (code.ts)
+}
+
+// A code as read (owner 2026-12-20): its modules (rows of dark, no quiet zone) and, for QR, the
+// version, level and mask it was made with; a reader gives no modules for PDF417 or a 1D barcode
+export interface AsRead
+{
+	modules: boolean[][];
+	version: number | null;
+	level: string | null;
+	mask: number | null;
 }
 
 // zxing-wasm's format names and the desktop's (ZXing.Net's) to the names people write

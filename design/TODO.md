@@ -871,12 +871,15 @@ ends 1:1, the drag insert line is visible enough on dark.
           scan log (copy, save .tsv) and the scan pages (test kit). The
           APK's camera is native (CameraX + zxing-cpp, every ABI): the
           WebView gives no zoom (owner 2026-12-20).
-    - [ ] A code read from a picture or the camera shown as read
-          (zxing's symbol), with its version, level, mask (extra) in the
-          Code fold and whether SoftCalc would draw it the same; a focus
-          on the text box makes it again with SoftCalc's engine, settings
-          back to Auto (owner 2026-12-20). The APK's native camera needs
-          the symbol and extra from zxing-cpp too.
+    - [x] (built 2026-12-21) A code read from a picture or the camera
+          shown as read (zxing's symbol), with its version, level, mask
+          (extra) in the Code fold and whether SoftCalc makes the same
+          (every module, or how many differ); a tap on the text box makes
+          SoftCalc's own, settings back to Auto (owner 2026-12-20). QR,
+          Data Matrix, Aztec; PDF417 and 1D give no modules (drawn by
+          SoftCalc). The APK sends the found square as a grey JPEG, read
+          again by zxing-wasm (zxing-cpp's Android wrapper has no module
+          matrix; owner 2026-12-21: OK if every module matches).
     - [ ] Desktop: the same read-back of a code's settings (ZXing.Net
           gives no module matrix or mask: from the detector's bits and
           the format information) (owner 2026-12-20: later).
