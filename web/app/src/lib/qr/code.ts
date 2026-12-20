@@ -267,14 +267,15 @@ function rule4(rows: boolean[][]): number
 //  Reading codes
 //==================================================================
 // The codes in a picture (a file, a camera frame), top to bottom, left to right; light-on-dark ones too
-export async function read(picture: Blob | ImageData): Promise<QrFound[]>
+// unless invert is false (the camera turns every other frame over: a frame with nothing costs half)
+export async function read(picture: Blob | ImageData, invert = true): Promise<QrFound[]>
 {
 	const lib = await load();
 	const options = { tryHarder: true, tryInvert: true, tryRotate: true, maxNumberOfSymbols: 32 };
 	let results = (await lib.readBarcodes(picture, options)).filter((r: ReadResult) => r.isValid && r.text !== "");
 	// tryInvert misses light-on-dark barcodes (an EAN-13, white on black: owner 2026-12-17);
 	// with nothing found, the pixels turned over once more
-	if (results.length === 0)
+	if (results.length === 0 && invert)
 	{
 		const turned = await inverted(picture);
 		if (turned)

@@ -74,6 +74,7 @@
 	let timing = $state(loadTiming());    // keep reading after a find and log each new read
 	let scanLog: ScanRead[] = $state(loadLog());
 	let started = 0, lastRead = 0, framesSince = 0, msSince = 0, lastCodes = "";
+	let framesTried = 0;    // every other camera frame is also read turned over (light-on-dark codes)
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
@@ -440,7 +441,7 @@
 		scan();
 	}
 
-	// A frame every quarter second until a code is found
+	// A frame 120 ms after the last read until a code is found
 	function scan()
 	{
 		scanTimer = setTimeout(async () =>
@@ -461,7 +462,7 @@
 			const g = frame.getContext("2d", { willReadFrequently: true })!;
 			const began = performance.now();
 			g.drawImage(video, sx, sy, side, side, 0, 0, side, side);
-			const codes = await read(g.getImageData(0, 0, side, side)).catch(() => []);
+			const codes = await read(g.getImageData(0, 0, side, side), framesTried++ % 2 === 1).catch(() => []);
 			const decodeMs = Math.round(performance.now() - began);
 			framesSince++;
 			msSince += decodeMs;
@@ -483,7 +484,7 @@
 				return;
 			}
 			scan();
-		}, 250);
+		}, 120);    // after each read; a read takes 100-350 ms on a phone (owner 2026-12-20)
 	}
 
 	// The side of the square read from a w x h frame: 70% of the width, no more than the height
@@ -506,7 +507,7 @@
 		const entry: ScanRead = {
 			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
 			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: `${side}x${side}`, zoom,
-			codes: codes.map(c => `${c.formatName ?? c.label}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
+			codes: codes.map(c => `${c.formatName ?? `QR, ${c.label}`}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
 		};
 		lastCodes = key;
 		lastRead = now;
