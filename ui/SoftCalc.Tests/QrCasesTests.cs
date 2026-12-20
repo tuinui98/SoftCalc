@@ -200,6 +200,43 @@ public class QrCasesTests
 		"no place here",
 	];
 
+	// Barcodes (web QR W3, owner 2026-12-20): text, kind, bar height %, PDF417 row height, rectangle, turned
+	private static readonly (string Text, string Format, int Bar, int Row, bool Rect, bool Turned)[] Barcodes =
+	[
+		("590123412345", "EAN_13", 40, 3, false, false),
+		("5901234123457", "EAN_13", 40, 3, false, false),
+		("5901234123458", "EAN_13", 40, 3, false, false),
+		("59012341234", "EAN_13", 40, 3, false, false),
+		("59012341234A", "EAN_13", 40, 3, false, false),
+		("9638507", "EAN_8", 25, 3, false, false),
+		("96385074", "EAN_8", 40, 3, false, true),
+		("03600029145", "UPC_A", 40, 3, false, false),
+		("0123456", "UPC_E", 40, 3, false, false),
+		("01234565", "UPC_E", 40, 3, false, false),
+		("01234567", "UPC_E", 40, 3, false, false),
+		("2123456", "UPC_E", 40, 3, false, false),
+		("CODE128 test 1", "CODE_128", 40, 3, false, false),
+		("Hello, World!", "CODE_128", 60, 3, false, true),
+		("CODE 39-$/+%.", "CODE_39", 40, 3, false, false),
+		("code39", "CODE_39", 40, 3, false, false),
+		("TEST93", "CODE_93", 40, 3, false, false),
+		("test93", "CODE_93", 40, 3, false, false),
+		("12345678", "ITF", 40, 3, false, false),
+		("1234567", "ITF", 40, 3, false, false),
+		("12a4", "ITF", 40, 3, false, false),
+		("A40156B", "CODABAR", 40, 3, false, false),
+		("31117013206375", "CODABAR", 40, 3, false, false),
+		("12X4", "CODABAR", 40, 3, false, false),
+		("สวัสดี", "CODE_128", 40, 3, false, false),
+		("", "EAN_13", 40, 3, false, false),
+		("Data Matrix 123", "DATA_MATRIX", 40, 3, false, false),
+		("สวัสดี ครับ", "DATA_MATRIX", 40, 3, false, true),
+		("PDF417 sample text", "PDF_417", 40, 3, false, false),
+		("PDF417 rows 5", "PDF_417", 40, 5, false, false),
+		("Aztec 2026", "AZTEC", 40, 3, false, false),
+		("https://example.com/aztec", "AZTEC", 40, 3, false, true),
+	];
+
 	private static readonly string[] Edits =
 	[
 		"WIFI:T:WPA;S:my\\;net;P:p\\:w\\\\d\";H:true;;",
@@ -315,6 +352,39 @@ public class QrCasesTests
 			}
 			codes.Add(item);
 		}
+		var barcodes = new JsonArray();
+		foreach (var (text, format, bar, row, rect, turned) in Barcodes)
+		{
+			var made = Barcode.Make(text, QrOptions.Auto with { Format = format, BarHeight = bar, RowHeight = row, Rectangle = rect, Turned = turned });
+			var item = new JsonObject
+			{
+				["text"] = text,
+				["format"] = format,
+				["bar"] = bar,
+				["row"] = row,
+				["turned"] = turned,
+				["error"] = made.Error,
+				["note"] = made.Note,
+			};
+			if (made.Code is { } code)
+			{
+				item["reads"] = code.Content ?? text;
+				item["quietX"] = code.QuietX;
+				item["quietY"] = code.QuietY;
+				var rows = new JsonArray();
+				for (int y = 0; y < code.Height; y++)
+				{
+					var line = new char[code.Width];
+					for (int x = 0; x < code.Width; x++)
+					{
+						line[x] = code.Modules[y, x] ? '#' : '.';
+					}
+					rows.Add(new string(line));
+				}
+				item["rows"] = rows;
+			}
+			barcodes.Add(item);
+		}
 		var payloads = new JsonArray();
 		foreach (var (kind, args) in Payloads)
 		{
@@ -377,6 +447,7 @@ public class QrCasesTests
 			["payloads"] = payloads,
 			["edits"] = edits,
 			["places"] = places,
+			["barcodes"] = barcodes,
 		};
 	}
 

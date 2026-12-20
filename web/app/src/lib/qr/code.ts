@@ -44,7 +44,8 @@ export interface MaskScore
 	total: number;
 }
 
-// A code made: its modules without the quiet zone (true dark), level, version, mask and bytes
+// A code made: its modules without the quiet zone (true dark, rows of columns), level, version, mask
+// and bytes; a barcode (barcode.ts) also its kind, its quiet zone each way and what a reader gives back
 export interface QrCode
 {
 	modules: boolean[][];
@@ -52,6 +53,17 @@ export interface QrCode
 	version: number;
 	mask: number;
 	bytes: number;
+	format?: string;    // a barcode's kind (EAN_13); none for QR
+	quietX?: number;    // white modules left and right; QUIET when none
+	quietY?: number;    // above and below
+	reads?: string;    // what a reader gives back (a check digit added)
+}
+
+// The picture's size in modules, quiet zone included, and where the code starts
+export function frame(code: QrCode): { width: number; height: number; qx: number; qy: number }
+{
+	const qx = code.quietX ?? QUIET, qy = code.quietY ?? QUIET;
+	return { width: (code.modules[0]?.length ?? 0) + 2 * qx, height: code.modules.length + 2 * qy, qx, qy };
 }
 
 export interface QrMade
@@ -255,14 +267,15 @@ function rule4(rows: boolean[][]): number
 //  Reading codes
 //==================================================================
 // The codes in a picture (a file, a camera frame), top to bottom, left to right; light-on-dark ones too
-export async function read(picture: Blob | ImageData): Promise<QrFound[]>
+// unless invert is false (the camera turns every other frame over: a frame with nothing costs half)
+export async function read(picture: Blob | ImageData, invert = true): Promise<QrFound[]>
 {
 	const lib = await load();
 	const options = { tryHarder: true, tryInvert: true, tryRotate: true, maxNumberOfSymbols: 32 };
 	let results = (await lib.readBarcodes(picture, options)).filter((r: ReadResult) => r.isValid && r.text !== "");
 	// tryInvert misses light-on-dark barcodes (an EAN-13, white on black: owner 2026-12-17);
 	// with nothing found, the pixels turned over once more
-	if (results.length === 0)
+	if (results.length === 0 && invert)
 	{
 		const turned = await inverted(picture);
 		if (turned)
@@ -337,8 +350,9 @@ function left(r: ReadResult): number
 // The code drawn on a canvas, scale pixels a module, dark on white with the quiet zone (every theme)
 export function draw(canvas: HTMLCanvasElement, code: QrCode, scale: number)
 {
-	const size = code.modules.length + 2 * QUIET;
-	canvas.width = canvas.height = size * scale;
+	const { width, height, qx, qy } = frame(code);
+	canvas.width = width * scale;
+	canvas.height = height * scale;
 	const g = canvas.getContext("2d")!;
 	g.fillStyle = "#fff";
 	g.fillRect(0, 0, canvas.width, canvas.height);
@@ -346,20 +360,20 @@ export function draw(canvas: HTMLCanvasElement, code: QrCode, scale: number)
 	code.modules.forEach((row, y) => row.forEach((dark, x) =>
 	{
 		if (dark)
-			g.fillRect((x + QUIET) * scale, (y + QUIET) * scale, scale, scale);
+			g.fillRect((x + qx) * scale, (y + qy) * scale, scale, scale);
 	}));
 }
 
 // The code as SVG, one module a unit, quiet zone included: sharp at any size
 export function svg(code: QrCode): string
 {
-	const size = code.modules.length + 2 * QUIET;
+	const { width, height, qx, qy } = frame(code);
 	let path = "";
 	code.modules.forEach((row, y) => row.forEach((dark, x) =>
 	{
 		if (dark)
-			path += `M${x + QUIET},${y + QUIET}h1v1h-1z`;
+			path += `M${x + qx},${y + qy}h1v1h-1z`;
 	}));
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">`
-		+ `<rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">`
+		+ `<rect width="${width}" height="${height}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }

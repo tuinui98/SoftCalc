@@ -30,6 +30,7 @@
 	import { swipeOn } from "./lib/swipe";
 	import { keyTaps } from "./lib/keytap";
 	import { inApp, pickFiles, saveFiles, type OutFile } from "./lib/files";
+	import { vibratePattern } from "./lib/handset";
 	import { EXIT_MS, exitGuard } from "./lib/exitguard";
 	import { exportNames, historyText, pcfBytes, withGraph } from "./lib/transfer";
 
@@ -76,7 +77,7 @@
 			soundUntil = Date.now() + 60_000;
 			sounding = true;
 		}
-		navigator.vibrate?.([300, 150, 300]);
+		vibratePattern([300, 150, 300, 150, 300]);
 	};
 	let audio: AudioContext | null = null;
 	let nextBeep = 0;

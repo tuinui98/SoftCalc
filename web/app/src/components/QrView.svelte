@@ -6,17 +6,25 @@
      clipboard's text or picture where the browser lets it. A code read shows what it holds, with
      its own button (Open link, Call, Message, E-mail, Map), the Wi-Fi password to copy, or Add to
      definitions for a `:qr defs` text; several codes in a picture are listed to choose from.
-     Nothing is opened or joined by reading. Save keeps PNG and SVG; Copy the text. -->
+     Nothing is opened or joined by reading. Save keeps PNG and SVG; Copy the text.
+     Code (a fold under the text, web QR W3, owner 2026-12-20): QR with level, version, mask and its
+     penalty table and weights; 1D and 2D barcodes with kind, height, Data Matrix shape and Turned.
+     A code read is drawn again as its kind. -->
 <script lang="ts">
-	import { onDestroy, onMount, tick } from "svelte";
+	import { onDestroy, onMount, tick, untrack } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
 	import { openFile, readClipboard, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
+	import { Scanner, type NativeFrame, type Place } from "../lib/qr/scanner";
+	import type { PluginListenerHandle } from "@capacitor/core";
+	import { loadLog, loadTiming, logText, saveLog, saveTiming, stamp, type ScanRead } from "../lib/qr/scanlog";
 	import { tapOn } from "../lib/repeat";
-	import { AUTO, draw, make, read, type QrMade } from "../lib/qr/code";
-	import { brief, kind, type QrFound } from "../lib/qr/kind";
+	import { draw, frame, make, read, STANDARD_WEIGHTS, type QrMade } from "../lib/qr/code";
+	import { KINDS, fromName, kindOf as barcodeKind, makeBarcode } from "../lib/qr/barcode";
+	import { loadPrefs, savePrefs, type CodeGroup } from "../lib/qr/prefs";
+	import { brief, kind, kindOf, type QrFound } from "../lib/qr/kind";
 	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
 	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
 	import { readFields, type QrEdit } from "../lib/qr/fields";
@@ -49,13 +57,80 @@
 	let video: HTMLVideoElement | undefined = $state();
 	let stream: MediaStream | null = null;
 	let scanTimer: ReturnType<typeof setTimeout> | undefined;
+	let focusAt: { x: number; y: number } | null = $state(null);    // the ring where the camera was tapped
+	let focusTimer: ReturnType<typeof setTimeout> | undefined;
+	let zoom: number | null = $state(null);    // the camera's zoom when it has one, set by a pinch
+	const fingers = new Map<number, { x: number; y: number }>();
+	let pinch: { gap: number; zoom: number } | null = null;
+	let gestureMoved = false;    // two fingers or a drag: no focus when the fingers lift
+	let torch: boolean | null = $state(null);    // the camera's light on or off; null when it has none
+	let frameSize = $state({ w: 0, h: 0 });    // the camera's picture, for the box drawn on it
+	const readBox = $derived.by(() =>
+	{
+		const { w, h } = frameSize;
+		if (!w || !h)
+			return null;
+		const side = cropSide(w, h);
+		// the picture is shown as a square cut from its middle (the whole width when upright)
+		const shown = Math.min(w, h);
+		return { width: side / shown * 100, height: side / shown * 100 };
+	});
+	let timing = $state(loadTiming());    // keep reading after a find and log each new read
+	let scanLog: ScanRead[] = $state(loadLog());
+	let started = 0, lastRead = 0, framesSince = 0, msSince = 0;
+	const seenAt = new Map<string, number>();    // timing: each code's text, last seen (performance.now)
+	const SEEN_FOR = 3000;    // ms: a code seen again within this is not a new read
+	let framesTried = 0;
+	// the APK's own camera (scanner.ts): CameraX laid over the page's square, read by zxing-cpp
+	const nativeCamera = inApp();
+	let lens: HTMLDivElement | undefined = $state();
+	let head: HTMLDivElement | undefined = $state();
+	let nativeCodes: PluginListenerHandle | null = null;
+	let placing = 0;    // every other camera frame is also read turned over (light-on-dark codes)
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
 	let menu: "make" | "convert" | null = $state(null);
 	let editing: { values: FieldValue[]; edit: QrEdit } | null = $state(null);    // Edit: the form filled in
+	// the tap that opened the view (the menu's QR code) must not land on a field under the finger: with
+	// the Code fold open it focused N1 and raised the keyboard (owner 2026-12-20); taps wait 400 ms
+	let settled = $state(false);
+	// Code fold open on an upright screen: the code at half the width and the text box (1-2 lines) stay
+	// at the top while the settings scroll under them (owner 2026-12-20)
+	let sideHeight = $state(0);
+	// Code settings (W3): kept between visits but for version and mask (the mask goes back to Auto for a new text)
+	let prefs = $state(loadPrefs());
+	let version: number | null = $state(null);
+	let mask: number | null = $state(null);
+	let note: string | null = $state(null);    // a barcode's word on its text: "check digit 7 added"
+	let drawnText = "";
+	const LEVELS: [string, string][] = [["auto", "Auto (M, else L)"], ["L", "L  7%"], ["M", "M 15%"], ["Q", "Q 25%"], ["H", "H 30%"]];
+	const groupKinds = $derived(KINDS.filter(k => k.is2D === (prefs.group === "2d")));
+	const format = $derived(prefs.group === "1d" ? prefs.kind1D : prefs.group === "2d" ? prefs.kind2D : "QR_CODE");
+	const tall = $derived.by(() =>
+	{
+		const shown = (made as QrMade | null)?.code;    // a wide barcode by its width, a turned one by its height
+		return shown ? frame(shown).height > frame(shown).width : false;
+	});
+	const wide = $derived.by(() =>
+	{
+		const shown = (made as QrMade | null)?.code;    // a 1D code wider than a QR code's box
+		return shown ? frame(shown).width > 1.5 * frame(shown).height : false;
+	});
+	const summary = $derived(prefs.group === "qr"
+		? `QR, level ${prefs.level === "auto" ? "Auto" : prefs.level}${version !== null ? `, version ${version}` : ""}${mask !== null ? `, mask ${mask}` : ""}`
+		: `${barcodeKind(format)?.name ?? format}${prefs.turned ? ", turned" : ""}`);
 
-	const what = $derived(chosen ?? (text ? kind(text) : null));
+	// a barcode made says what it holds as a reader would (a product number, a Code 128 code)
+	const what = $derived.by(() =>
+	{
+		if (chosen)
+			return chosen;
+		if (!text)
+			return null;
+		const shown = (made as QrMade | null)?.code;
+		return shown?.format ? kindOf(shown.reads ?? text, shown.format) : kind(text);
+	});
 	const open = $derived(what ? opener(what) : null);
 	const file = $derived(what ? fileOf(what) : null);
 	const canOpen = inApp();    // the APK opens Contacts or Calendar; a browser saves the file
@@ -68,7 +143,8 @@
 	const defs = $derived(text ? definitions(text) : null);
 	// owner 2026-12-17: a text of a known kind (made, read or typed) opens its form filled in
 	const editable = $derived(text ? readFields(text) : null);
-	const editForm = $derived(editable ? makerFor(editable) : null);
+	// a barcode shown has no form (as the desktop); QR again for Edit
+	const editForm = $derived(editable && !(made as QrMade | null)?.code?.format ? makerFor(editable) : null);
 
 	function lineText(p: Part): string
 	{
@@ -109,8 +185,26 @@
 
 	onMount(() =>
 	{
+		setTimeout(() => { settled = true; }, 400);
 		window.visualViewport?.addEventListener("resize", fitView);
 		window.visualViewport?.addEventListener("scroll", fitView);
+	});
+
+	// a menu or a form ends the scan: the APK's camera lies over the page and would cover them
+	$effect(() =>
+	{
+		if ((menu !== null || maker !== null) && untrack(() => scanning))
+			untrack(stopCamera);
+	});
+
+	$effect(() =>
+	{
+		if (!nativeCamera || !scanning || !lens)
+			return;
+		const watch = new ResizeObserver(placeSoon);
+		watch.observe(document.body);
+		watch.observe(lens);
+		return () => watch.disconnect();
 	});
 
 	onDestroy(() =>
@@ -142,10 +236,25 @@
 				say("Type a text, or read a code with Camera, Picture or Clipboard");
 			return;
 		}
+		if (now !== drawnText)
+		{
+			drawnText = now;
+			mask = null;    // a new text: the mask back to Auto, as the desktop
+		}
 		let result: QrMade;
 		try
 		{
-			result = await make(now, AUTO);
+			if (prefs.group === "qr")
+			{
+				result = await make(now, { level: prefs.level === "auto" ? null : prefs.level, mask, version, weights: prefs.weights });
+				note = null;
+			}
+			else
+			{
+				const bar = await makeBarcode(now, { format, barHeight: prefs.barHeight, rowHeight: prefs.rowHeight, square: prefs.square, turned: prefs.turned });
+				result = { code: bar.code, error: bar.error, scores: [], auto: -1 };
+				note = bar.note;
+			}
 		}
 		catch (error)
 		{
@@ -166,7 +275,14 @@
 		const holds = what ? what.label : "text";
 		const who = brief(now);
 		const head = readFrom ? `Read ${readFrom}: ${holds}` : holds[0].toUpperCase() + holds.slice(1);
-		say(`${head}${who ? ` (${who})` : ""}. Version ${c.version}, level ${c.level}, mask ${c.mask}, ${c.bytes} byte${c.bytes === 1 ? "" : "s"}`
+		const bytes = `${c.bytes} byte${c.bytes === 1 ? "" : "s"}`;
+		if (c.format)
+		{
+			const name = barcodeKind(c.format)?.name ?? c.format;
+			say(`${head}${who ? ` (${who})` : ""}. ${name}${note ? `, ${note}` : ""}, ${bytes}`);
+			return;
+		}
+		say(`${head}${who ? ` (${who})` : ""}. Version ${c.version}, level ${c.level}, mask ${c.mask}, ${bytes}`
 			+ (c.version > 10 ? ". A large code: an older phone may not read it; a shorter text helps" : ""));
 	}
 
@@ -178,6 +294,48 @@
 		showPassword = false;
 		clearTimeout(drawTimer);
 		drawTimer = setTimeout(() => void redraw(), 250);
+	}
+
+	//==================================================================
+	//  Code settings (W3)
+	//==================================================================
+	function setting()
+	{
+		savePrefs(prefs);
+		void redraw();
+	}
+
+	function chooseGroup(group: CodeGroup)
+	{
+		prefs.group = group;
+		setting();
+	}
+
+	function chooseMask(value: number | null)
+	{
+		mask = value;
+		void redraw();
+	}
+
+	function weight(i: number, value: string)
+	{
+		const number = Math.round(Number(value));
+		if (!Number.isFinite(number))
+			return;
+		prefs.weights[i] = Math.min(999, Math.max(0, number));
+		setting();
+	}
+
+	function height(value: string)
+	{
+		const number = Math.round(Number(value));
+		if (!Number.isFinite(number) || value.trim() === "")
+			return;
+		if (format === "PDF_417")
+			prefs.rowHeight = Math.min(10, Math.max(1, number));
+		else
+			prefs.barHeight = Math.min(300, Math.max(5, number));
+		setting();
 	}
 
 	function choosePart(p: Part)
@@ -205,6 +363,14 @@
 
 	function pickFound(code: QrFound, from = readFrom)
 	{
+		// drawn again as the kind it was read as; QR for a kind not made here (as the desktop)
+		const read = fromName(code.formatName);
+		prefs.group = !read ? "qr" : read.is2D ? "2d" : "1d";
+		if (read && read.is2D)
+			prefs.kind2D = read.format;
+		else if (read)
+			prefs.kind1D = read.format;
+		savePrefs(prefs);
 		chosen = code;
 		readFrom = from;
 		showPassword = false;
@@ -270,6 +436,11 @@
 
 	async function camera()
 	{
+		if (nativeCamera)
+		{
+			await startNative();
+			return;
+		}
 		if (!navigator.mediaDevices?.getUserMedia)
 		{
 			say("This browser has no camera for pages (it needs https)", true);
@@ -277,7 +448,10 @@
 		}
 		try
 		{
-			stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+			// 1920x1080 if the camera has it: thin bars need the pixels (owner 2026-12-20); ideal never fails
+			stream = await navigator.mediaDevices.getUserMedia({
+				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+			});
 		}
 		catch (error)
 		{
@@ -285,16 +459,23 @@
 			return;
 		}
 		scanning = true;
-		say("Point the camera at a code");
+		const caps = (stream.getVideoTracks()[0].getCapabilities?.() ?? {}) as { zoom?: { min: number }; torch?: boolean };
+		zoom = caps.zoom ? (stream.getVideoTracks()[0].getSettings() as { zoom?: number }).zoom ?? caps.zoom.min : null;
+		torch = caps.torch ? false : null;
+		started = lastRead = performance.now();
+		framesSince = msSince = 0;
+		seenAt.clear();
+		say(`Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
 		await tick();
 		if (!video)
 			return;
 		video.srcObject = stream;
 		await video.play().catch(() => {});
+		frameSize = { w: video.videoWidth, h: video.videoHeight };
 		scan();
 	}
 
-	// A frame every quarter second until a code is found
+	// A frame 120 ms after the last read until a code is found
 	function scan()
 	{
 		scanTimer = setTimeout(async () =>
@@ -305,14 +486,28 @@
 					scan();
 				return;
 			}
+			// a square in the middle, 70% of the width (the box drawn on the picture): a whole 1920x1080 frame is slow
+			if (frameSize.w !== video.videoWidth || frameSize.h !== video.videoHeight)
+				frameSize = { w: video.videoWidth, h: video.videoHeight };
+			const side = cropSide(video.videoWidth, video.videoHeight);
+			const sx = Math.round((video.videoWidth - side) / 2), sy = Math.round((video.videoHeight - side) / 2);
 			const frame = document.createElement("canvas");
-			frame.width = video.videoWidth;
-			frame.height = video.videoHeight;
+			frame.width = frame.height = side;
 			const g = frame.getContext("2d", { willReadFrequently: true })!;
-			g.drawImage(video, 0, 0);
-			const codes = await read(g.getImageData(0, 0, frame.width, frame.height)).catch(() => []);
+			const began = performance.now();
+			g.drawImage(video, sx, sy, side, side, 0, 0, side, side);
+			const codes = await read(g.getImageData(0, 0, side, side), framesTried++ % 2 === 1).catch(() => []);
+			const decodeMs = Math.round(performance.now() - began);
+			framesSince++;
+			msSince += decodeMs;
 			if (!scanning)
 				return;
+			if (codes.length > 0 && timing)
+			{
+				logRead(codes, decodeMs, side);
+				scan();
+				return;
+			}
 			if (codes.length > 0)
 			{
 				stopCamera();
@@ -323,12 +518,272 @@
 				return;
 			}
 			scan();
-		}, 250);
+		}, 120);    // after each read; a read takes 100-350 ms on a phone (owner 2026-12-20)
+	}
+
+	//==================================================================
+	//  The APK's camera (ScannerPlugin.java)
+	//==================================================================
+	async function startNative()
+	{
+		scanning = true;
+		await tick();
+		started = lastRead = performance.now();
+		framesSince = msSince = 0;
+		seenAt.clear();
+		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
+		try
+		{
+			const got = await Scanner.start(nativePlace());
+			say(`Point the camera's box at a code; tap to focus${got.zoomMax > 1 ? `, pinch to zoom (up to ${Math.round(got.zoomMax)}x)` : ""}`);
+		}
+		catch (error)
+		{
+			stopCamera();
+			const name = (error as { code?: string }).code;
+			say(`The camera did not start: ${name === "NotAllowedError" ? "not allowed" : String((error as Error).message ?? error)}`, true);
+			return;
+		}
+		window.addEventListener("scroll", placeSoon, true);
+		window.addEventListener("resize", placeSoon);
+	}
+
+	// Where the square is in the page, and where the page's bar ends
+	function nativePlace(): Place
+	{
+		const box = lens?.getBoundingClientRect();
+		const bar = head?.getBoundingClientRect();
+		return { x: box?.left ?? 0, y: box?.top ?? 0, side: box?.width ?? 1, clipTop: bar?.bottom ?? 0 };
+	}
+
+	function placeSoon()
+	{
+		if (placing)
+			return;
+		placing = requestAnimationFrame(() =>
+		{
+			placing = 0;
+			if (scanning && nativeCamera)
+				void Scanner.place(nativePlace()).catch(() => {});
+		});
+	}
+
+	async function nativeFound(frame: NativeFrame)
+	{
+		if (!scanning)
+			return;
+		framesSince += frame.frames;    // the frames read natively since the codes before
+		msSince += frame.ms;
+		const codes = frame.codes.map(c => kindOf(c.text, c.format))
+			.filter((f, i, all) => all.findIndex(g => g.text === f.text && g.formatName === f.formatName) === i);
+		zoom = frame.zoom;
+		if (timing)
+		{
+			logRead(codes, frame.decodeMs, frame.size);
+			return;
+		}
+		stopCamera();
+		vibrate(150);
+		flash = true;
+		setTimeout(() => { flash = false; }, 700);
+		await show(codes, "from the camera");
+	}
+
+	// The side of the square read from a w x h frame: 70% of the width, no more than the height
+	function cropSide(w: number, h: number)
+	{
+		return Math.round(Math.min(w * 0.7, h));
+	}
+
+	// Timing mode: a read with a code not seen in the last SEEN_FOR ms, logged with only those codes
+	function logRead(codes: QrFound[], decodeMs: number, size: number | string)
+	{
+		const now = performance.now();
+		const fresh = codes.filter(c => now - (seenAt.get(c.text) ?? -Infinity) > SEEN_FOR);
+		for (const c of codes)
+			seenAt.set(c.text, now);
+		if (fresh.length === 0)
+			return;
+		codes = fresh;
+		const entry: ScanRead = {
+			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
+			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: typeof size === "number" ? `${size}x${size}` : size,
+			zoom: zoom === null ? null : Math.round(zoom * 10) / 10,
+			codes: codes.map(c => `${c.formatName ?? `QR, ${c.label}`}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
+		};
+		lastRead = now;
+		framesSince = msSince = 0;
+		scanLog = [...scanLog, entry];
+		saveLog(scanLog);
+		flash = true;    // no vibration while timing: it shakes the picture of the next read
+		setTimeout(() => { flash = false; }, 400);
+		say(`Read ${scanLog.length}: ${codes.length} code${codes.length === 1 ? "" : "s"} after ${entry.frames} frame${entry.frames === 1 ? "" : "s"}, ` +
+			`${entry.decodeMs} ms this frame (mean ${entry.avgMs}), ${entry.sincePrev} ms since the last. ${entry.codes[0]}`);
+	}
+
+	function setTiming(on: boolean)
+	{
+		timing = on;
+		saveTiming(on);
+		seenAt.clear();
+		framesSince = msSince = 0;
+		lastRead = performance.now();
+	}
+
+	async function copyLog()
+	{
+		await copy(logText(scanLog));
+	}
+
+	async function saveLogFile()
+	{
+		const name = exportNames().qr.replace("-qr-", "-scanlog-").replace(/\.png$/, ".tsv");
+		const folder = await saveFiles([{ name, type: "text/tab-separated-values", bytes: new TextEncoder().encode(logText(scanLog)) }]);
+		say(`Saved the scan log ${name} to ${folder}`);
+	}
+
+	function clearLog()
+	{
+		scanLog = [];
+		saveLog(scanLog);
+		seenAt.clear();
+	}
+
+	async function toggleTorch()
+	{
+		const track = stream?.getVideoTracks()[0];
+		if (!track || torch === null)
+			return;
+		try
+		{
+			await track.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] });
+			torch = !torch;
+		}
+		catch
+		{
+			say("The camera's light did not switch", true);
+		}
+	}
+
+	// Fingers on the camera's picture: two pinch the camera's zoom, one lifted where it went down focuses
+	function fingerDown(event: PointerEvent)
+	{
+		(event.currentTarget as Element).setPointerCapture(event.pointerId);
+		fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		if (fingers.size === 1)
+			gestureMoved = false;
+		if (fingers.size === 2)
+		{
+			gestureMoved = true;
+			pinch = zoom !== null ? { gap: fingerGap(), zoom } : null;
+		}
+	}
+
+	function fingerMove(event: PointerEvent)
+	{
+		const at = fingers.get(event.pointerId);
+		if (!at)
+			return;
+		if (fingers.size === 1 && Math.hypot(event.clientX - at.x, event.clientY - at.y) > 12)
+			gestureMoved = true;
+		if (fingers.size === 1)
+			return;
+		fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		const track = stream?.getVideoTracks()[0];
+		const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number; step: number } };
+		if (!pinch || !track || !caps.zoom || zoom === null)
+			return;
+		const { min, max, step } = caps.zoom;
+		const wanted = Math.min(max, Math.max(min, pinch.zoom * fingerGap() / pinch.gap));
+		const rounded = Math.round(wanted / (step || 0.1)) * (step || 0.1);
+		if (Math.abs(rounded - zoom) < (step || 0.1) / 2)
+			return;
+		zoom = rounded;
+		void track.applyConstraints({ advanced: [{ zoom: rounded } as MediaTrackConstraintSet] }).catch(() => {});
+	}
+
+	function fingerUp(event: PointerEvent)
+	{
+		if (!fingers.delete(event.pointerId))
+			return;
+		if (fingers.size === 1)
+			pinch = null;
+		if (fingers.size === 0 && !gestureMoved && event.type === "pointerup")
+			void focusTap(event);
+	}
+
+	function fingerGap()
+	{
+		const [a, b] = [...fingers.values()];
+		return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+	}
+
+	// A tap on the camera's picture: focus there when the camera can (points of interest),
+	// else focus again as a whole (single-shot), else say it cannot (owner 2026-12-20)
+	async function focusTap(event: PointerEvent)
+	{
+		const track = stream?.getVideoTracks()[0];
+		if (!track || !video || video.videoWidth === 0)
+			return;
+		const box = video.getBoundingClientRect();
+		const scale = Math.max(box.width / video.videoWidth, box.height / video.videoHeight);    // object-fit: cover
+		const shownW = video.videoWidth * scale, shownH = video.videoHeight * scale;
+		const left = (box.width - shownW) / 2, top = (box.height - shownH) / 2;
+		const x = Math.min(1, Math.max(0, (event.clientX - box.left - left) / shownW));
+		const y = Math.min(1, Math.max(0, (event.clientY - box.top - top) / shownH));
+		const caps = (track.getCapabilities?.() ?? {}) as { focusMode?: string[] };
+		const modes = caps.focusMode ?? [];
+		const points = "pointsOfInterest" in (navigator.mediaDevices.getSupportedConstraints() as object);
+		const single = modes.includes("single-shot");
+		if (!points && !single)
+		{
+			say("This camera does not focus on a tap");
+			return;
+		}
+		const wanted: Record<string, unknown> = {};
+		if (points)
+			wanted.pointsOfInterest = [{ x, y }];
+		if (single)
+			wanted.focusMode = "single-shot";
+		try
+		{
+			await track.applyConstraints({ advanced: [wanted as MediaTrackConstraintSet] });
+		}
+		catch
+		{
+			say("This camera does not focus on a tap");
+			return;
+		}
+		focusAt = { x: event.clientX - box.left, y: event.clientY - box.top };
+		clearTimeout(focusTimer);
+		focusTimer = setTimeout(() =>
+		{
+			focusAt = null;
+			if (single && modes.includes("continuous") && stream)
+				void track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => {});
+		}, 2500);
+		say(points ? "Focusing where you tapped" : "Focusing again (this camera focuses the whole picture)");
 	}
 
 	function stopCamera()
 	{
+		if (nativeCamera && scanning)
+		{
+			void Scanner.stop().catch(() => {});
+			void nativeCodes?.remove();
+			nativeCodes = null;
+			window.removeEventListener("scroll", placeSoon, true);
+			window.removeEventListener("resize", placeSoon);
+		}
+		if (scanning)
+			say("");    // the camera's hints and focus notes go with it
 		scanning = false;
+		focusAt = null;
+		zoom = null;
+		torch = null;
+		fingers.clear();
+		pinch = null;
+		clearTimeout(focusTimer);
 		clearTimeout(scanTimer);
 		stream?.getTracks().forEach(track => track.stop());
 		stream = null;
@@ -436,9 +891,9 @@
 	}
 </script>
 
-<div class="qr" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
+<div class="qr" class:settling={!settled} class:pinned={prefs.open} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
 	style:--room="{room.height}px">
-	<div class="head">
+	<div class="head" bind:this={head}>
 		<span class="name">QR code</span>
 		<div class="tools">
 			<button use:tap={() => void camera()} disabled={scanning}>Camera</button>
@@ -454,20 +909,59 @@
 		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
 	</div>
 	<div class="body">
-		<div class="side">
+		<div class="side" bind:offsetHeight={sideHeight}>
 		{#if scanning}
 			<div class="camera">
 				<!-- svelte-ignore a11y_media_has_caption -->
-				<video bind:this={video} playsinline muted></video>
-				<button class="pill" use:tap={stopCamera}>Stop camera</button>
+				{#if nativeCamera}
+				<div class="lens" bind:this={lens}></div>
+				{:else}
+				<div class="lens">
+					<video bind:this={video} playsinline muted onpointerdown={fingerDown} onpointermove={fingerMove}
+						onpointerup={fingerUp} onpointercancel={fingerUp}></video>
+					{#if readBox}
+						<span class="box" style:width="{readBox.width}%" style:height="{readBox.height}%"></span>
+					{/if}
+					<button class="torch" class:on={torch} disabled={torch === null} use:tap={() => void toggleTorch()}
+						aria-label={torch === null ? "This camera has no light" : torch ? "Light off" : "Light on"}>
+						<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+							stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M7 3h10l-2 6H9z" fill={torch ? "currentColor" : "none"} /><path d="M9 9h6v12H9z" /><path d="M12 13v2" />
+							{#if torch === null}<path d="M4 4l16 16" />{/if}
+						</svg>
+					</button>
+					{#if zoom !== null && zoom > 1.05}
+						<span class="zoom">{zoom.toFixed(1)}x</span>
+					{/if}
+					{#if focusAt}
+						<span class="ring" style:left="{focusAt.x}px" style:top="{focusAt.y}px"></span>
+					{/if}
+				</div>
+				{/if}
+				<div class="camera-row">
+					<button class="pill" use:tap={stopCamera}>Stop camera</button>
+					<label class="timing"><input type="checkbox" checked={timing} onchange={e => setTiming(e.currentTarget.checked)} /> Time scans</label>
+				</div>
 			</div>
 		{/if}
 		<div class="code" class:hidden={scanning || !made?.code} class:flash>
-			<canvas bind:this={canvas} aria-label="The QR code"></canvas>
+			<canvas bind:this={canvas} class:tall class:wide aria-label="The code"></canvas>
 		</div>
 		</div>
 		<div class="main">
 		<p class="info" class:bad={infoBad}>{info}</p>
+
+		{#if timing || scanLog.length > 0}
+			<details class="scanlog">
+				<summary>Scan log ({scanLog.length})</summary>
+				<div class="row">
+					<button class="pill" use:tap={() => void copyLog()} disabled={scanLog.length === 0}>Copy log</button>
+					<button class="pill" use:tap={() => void saveLogFile()} disabled={scanLog.length === 0}>Save log</button>
+					<button class="pill" use:tap={clearLog} disabled={scanLog.length === 0}>Clear log</button>
+				</div>
+				<pre>{logText(scanLog.slice(-20))}</pre>
+			</details>
+		{/if}
 
 		{#if found.length > 1}
 			<div class="found">
@@ -517,6 +1011,98 @@
 			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save picture</button>
 			<button class="pill" use:tap={() => { menu = "convert"; }} disabled={!text.trim()}>Convert to ▾</button>
 		</div>
+
+		<details class="settings" open={prefs.open} ontoggle={e => { prefs.open = e.currentTarget.open; savePrefs(prefs); }}>
+			<summary>Code: {summary}</summary>
+			<div class="fold">
+			<div class="choices">
+			<div class="switch" role="radiogroup" aria-label="Type">
+				<button role="radio" aria-checked={prefs.group === "qr"} class:on={prefs.group === "qr"} use:tap={() => chooseGroup("qr")}>QR</button>
+				<button role="radio" aria-checked={prefs.group === "1d"} class:on={prefs.group === "1d"} use:tap={() => chooseGroup("1d")}>1D barcode</button>
+				<button role="radio" aria-checked={prefs.group === "2d"} class:on={prefs.group === "2d"} use:tap={() => chooseGroup("2d")}>2D</button>
+			</div>
+			{#if prefs.group === "qr"}
+				<div class="grid">
+					<label for="qr-level">Level</label>
+					<select id="qr-level" bind:value={prefs.level} onchange={setting}
+						title="How much of the code can be lost and still read; a higher level makes a larger code">
+						{#each LEVELS as [value, label] (value)}<option {value}>{label}</option>{/each}
+					</select>
+					<label for="qr-version">Version</label>
+					<select id="qr-version" value={version ?? 0} onchange={e => { const v = Number(e.currentTarget.value); version = v === 0 ? null : v; void redraw(); }}
+						title="The size in modules; a larger version holds more and leaves the rest as padding. It stays for the next text">
+						<option value={0}>Auto (the smallest)</option>
+						{#each Array.from({ length: 40 }, (_, i) => i + 1) as v (v)}<option value={v}>{v}  ({17 + 4 * v} x {17 + 4 * v})</option>{/each}
+					</select>
+					<label for="qr-mask">Mask</label>
+					<select id="qr-mask" value={mask ?? -1} onchange={e => { const v = Number(e.currentTarget.value); chooseMask(v < 0 ? null : v); }}
+						title="The pattern laid over the data; every mask reads, the size stays. Auto: the lowest penalty">
+						<option value={-1}>Auto</option>
+						{#each [0, 1, 2, 3, 4, 5, 6, 7] as m (m)}<option value={m}>{m}</option>{/each}
+					</select>
+				</div>
+				<div class="weights">
+					<span class="caption">Penalty weights</span>
+					{#each [0, 1, 2, 3] as i (i)}
+						<label>N{i + 1} <input type="number" inputmode="numeric" min="0" max="999" value={prefs.weights[i]}
+							onchange={e => weight(i, e.currentTarget.value)} title={`How much this rule counts in the total (standard ${STANDARD_WEIGHTS[i]}); Auto picks by the total`} /></label>
+					{/each}
+					<button class="pill" use:tap={() => { prefs.weights = [...STANDARD_WEIGHTS]; setting(); }} title="The standard's weights: 3, 3, 40, 10">Standard</button>
+				</div>
+			{:else}
+				<div class="grid">
+					<label for="qr-kind">Kind</label>
+					<select id="qr-kind" value={format} title="The barcode's kind; the text is checked for it"
+						onchange={e => { if (prefs.group === "2d") prefs.kind2D = e.currentTarget.value; else prefs.kind1D = e.currentTarget.value; setting(); }}>
+						{#each groupKinds as k (k.format)}<option value={k.format}>{k.name}</option>{/each}
+					</select>
+					{#if prefs.group === "1d" || format === "PDF_417"}
+						<label for="qr-height">Height</label>
+						<span class="unit">
+							<input id="qr-height" type="number" inputmode="numeric" min={format === "PDF_417" ? 1 : 5} max={format === "PDF_417" ? 10 : 300}
+								value={format === "PDF_417" ? prefs.rowHeight : prefs.barHeight} onchange={e => height(e.currentTarget.value)}
+								title="A 1D code: the bars' height, a share of the code's width. PDF417: each row's height in modules" />
+							{format === "PDF_417" ? "modules a row" : "% of the width"}
+						</span>
+					{/if}
+					{#if format === "DATA_MATRIX"}
+						<label for="qr-shape">Shape</label>
+						<select id="qr-shape" value={prefs.square ? "square" : "auto"} onchange={e => { prefs.square = e.currentTarget.value === "square"; setting(); }}
+							title="Square, or Auto: the smallest, which may be a rectangle for a short text">
+							<option value="square">Square</option>
+							<option value="auto">Auto (may be a rectangle)</option>
+						</select>
+					{/if}
+				</div>
+				<label class="check"><input type="checkbox" bind:checked={prefs.turned} onchange={setting} /> Turned a quarter (90°)</label>
+			{/if}
+			</div>
+			{#if prefs.group === "qr" && made?.code && !made.code.format && made.scores.length === 8}
+					<div class="table">
+					<table class="scores" aria-label="Mask penalties: tap a row to use that mask">
+						<thead><tr><th>Mask</th><th>Dark %</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th><th>Total</th></tr></thead>
+						<tbody>
+							{#each made.scores as score (score.mask)}
+								<tr class:on={score.mask === made.code.mask} use:tap={() => chooseMask(score.mask)}>
+									<td>{score.mask}{score.mask === made.auto ? " auto" : ""}</td><td>{score.dark.toFixed(1)}</td>
+									<td>{score.n1}</td><td>{score.n2}</td><td>{score.n3}</td><td>{score.n4}</td><td>{Math.round(score.total * 100) / 100}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+					<p class="hint">
+						{#if made.code.mask === made.auto}
+							Mask {made.code.mask}: the lowest penalty.
+						{:else}
+							Mask {made.code.mask}: worse than auto (mask {made.auto}) by {Math.round((made.scores[made.code.mask].total - made.scores[made.auto].total) * 100) / 100}.
+							It reads all the same; a high penalty can make it slower to scan.
+						{/if}
+						N1 runs of 5 or more, N2 2x2 blocks, N3 finder-like runs, N4 dark away from 50%.
+					</p>
+					</div>
+			{/if}
+			</div>
+		</details>
 		</div>
 	</div>
 </div>
@@ -548,6 +1134,7 @@
 		position: fixed; left: 0; right: 0; z-index: 40; display: flex; flex-direction: column;
 		background: var(--page); color: var(--ink);
 	}
+	.qr.settling { pointer-events: none; }
 	.head
 	{
 		display: flex; align-items: center; justify-content: space-between; padding: 4px 6px;
@@ -591,13 +1178,48 @@
 	.side, .main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 	.code { display: flex; justify-content: center; }
 	.code.flash canvas { outline: 4px solid var(--select); }
+	/* dark page: a wider white margin round the code, on screen only, so a camera finds its edge (owner 2026-12-20) */
+	:global(.dark) .code canvas { background: #fff; padding: 16px; box-sizing: border-box; }
 	.code.hidden { display: none; }
 	.code canvas
 	{
 		width: min(100%, 340px, calc(var(--room) * 0.45)); height: auto; image-rendering: pixelated; border-radius: 4px;
 	}
 	.camera { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-	.camera video { width: min(100%, 420px); max-height: 50dvh; border-radius: 8px; background: #000; }
+	/* the camera as a square the page's width, cut from the picture's middle: big enough to see a blur (owner 2026-12-20) */
+	.camera { align-self: stretch; }
+	.camera video
+	{
+		display: block; width: 100%; height: 100%; object-fit: cover; background: #000; touch-action: none;
+	}
+	.lens { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #000; }
+	.box
+	{
+		position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 6px;
+		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); pointer-events: none;
+	}
+	.torch
+	{
+		position: absolute; left: 8px; top: 8px; width: 40px; height: 40px; border: none; border-radius: 20px;
+		background: rgba(0, 0, 0, 0.55); color: #fff; display: grid; place-items: center; padding: 0;
+	}
+	.torch.on { color: #ffd54a; }
+	.torch:disabled { opacity: 0.6; }
+	.camera-row { display: flex; align-items: center; gap: 12px; }
+	.timing { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+	.scanlog summary { cursor: pointer; font-size: 14px; }
+	.scanlog .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+	.scanlog pre { margin: 0; font-size: 11px; max-height: 40vh; overflow: auto; white-space: pre; }
+	.zoom
+	{
+		position: absolute; right: 8px; top: 8px; padding: 2px 8px; border-radius: 10px; font-size: 13px;
+		background: rgba(0, 0, 0, 0.55); color: #fff; pointer-events: none;
+	}
+	.ring
+	{
+		position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 2px solid #fff;
+		border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none;
+	}
 	.info { margin: 0; font-size: 14px; color: var(--faint); overflow-wrap: anywhere; }
 	.info.bad { color: var(--error); }
 	.found { display: flex; flex-direction: column; gap: 4px; }
@@ -620,8 +1242,63 @@
 		.side { flex: none; position: sticky; top: 0; }
 		.side:not(:has(.camera, .code:not(.hidden))) { display: none; }
 		.main { flex: 1; }
-		.code canvas { width: min(340px, calc(var(--room) * 0.72), 45vw); }
-		.camera video { width: min(420px, 45vw); max-height: calc(var(--room) * 0.72); }
+		/* the room under the two bars at the top: a phone turned sideways is short (owner 2026-12-20) */
+		.code canvas { width: min(340px, calc(var(--room) - 150px), 45vw); }
+		.lens { width: min(45vw, calc(var(--room) - 110px)); }
+		.code canvas.tall { width: auto; height: min(520px, calc(var(--room) - 150px)); }
+		.code canvas.wide { width: min(520px, 45vw); }
+	}
+	.code canvas.tall { width: auto; height: min(340px, calc(var(--room) * 0.45)); max-width: 100%; }
+	.code canvas.wide { width: min(100%, 520px); }
+	.settings { border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+	.settings[open] { padding-bottom: 10px; }
+	.settings summary { padding: 10px 0; font-size: 15px; cursor: pointer; overflow-wrap: anywhere; }
+	.settings[open] summary { margin-bottom: 4px; }
+	.fold, .choices, .table { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+	.grid
+	{
+		display: grid; grid-template-columns: auto minmax(0, 300px); justify-content: start; gap: 8px 10px; align-items: center;
+		font-size: 15px;
+	}
+	.grid select, .grid input, .weights input
+	{
+		font: inherit; font-size: 15px; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+		background: var(--page); color: var(--ink); min-width: 0;
+	}
+	.unit { display: flex; align-items: center; gap: 8px; }
+	.unit input { width: 80px; }
+	.scores { width: 100%; max-width: 440px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+	.scores th, .scores td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+	.scores th:first-child, .scores td:first-child { text-align: left; white-space: nowrap; }
+	.scores th { font-weight: 500; color: var(--faint); }
+	.scores tbody tr { cursor: pointer; }
+	.scores tr.on td { color: var(--select); font-weight: 600; }
+	.hint { margin: 0; font-size: 13px; color: var(--faint); }
+	.weights { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 15px; }
+	.weights .caption { flex-basis: 100%; }
+	.weights label { display: inline-flex; align-items: center; gap: 4px; }
+	.weights input { width: 3em; padding: 0 4px; }
+	.check { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+	.check input { width: 20px; height: 20px; }
+	/* a wide column: the choices beside the mask table */
+	.main { container-type: inline-size; }
+	@container (min-width: 760px)
+	{
+		.fold { flex-direction: row; align-items: flex-start; gap: 24px; }
+		.table { flex: 0 1 440px; }
+	}
+	/* upright with the Code fold open: the code at half the width and the text box pinned at the top */
+	@media not ((orientation: landscape) and (min-width: 560px))
+	{
+		.pinned .body { padding-top: 0; }
+		.pinned .side { position: sticky; top: 0; z-index: 2; background: var(--page); padding-top: 8px; }
+		.pinned .code canvas, .pinned .code canvas.wide { width: 50vw; height: auto; }
+		.pinned .code canvas.tall { width: auto; height: 50vw; }
+		.pinned textarea
+		{
+			position: sticky; top: var(--side); z-index: 2; min-height: 0; resize: none; field-sizing: content;
+			box-sizing: border-box; max-height: calc(2lh + 18px); overflow-y: auto; box-shadow: 0 6px 6px -4px var(--page);
+		}
 	}
 	textarea
 	{

@@ -1,0 +1,472 @@
+// ScannerPlugin.java - The APK's own camera for the QR view: CameraX with the hardware's zoom, read by zxing-cpp
+//
+// The web view's camera gives no zoom (pan-tilt-zoom is not offered to a
+// WebView), so the APK shows CameraX's picture in a square laid over the
+// page where the QR view keeps its camera box (owner 2026-12-20). The page
+// sends that square's place (start, place) and stops the camera before a
+// menu or form opens over it. Drawn and handled here, on the picture: the read box (a square
+// in the middle, 70% of the picture's side), a pinch for the camera's zoom,
+// a tap to focus there, the light button (crossed out when there is none)
+// and the zoom. Each frame's middle square is read by zxing-cpp, the C++
+// engine zxing-wasm is built from, turned over (light on dark) every other
+// frame as on the web; a frame with codes goes to the page as "codes" with
+// its read time and the frames since the last codes sent.
+
+package io.github.tuinui98.softcalc;
+
+import android.Manifest;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.util.Size;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import androidx.camera.core.Camera;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.ImageAnalysis;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.core.MeteringPoint;
+import androidx.camera.core.Preview;
+import androidx.camera.core.ZoomState;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.view.PreviewView;
+import androidx.core.content.ContextCompat;
+import androidx.lifecycle.LifecycleOwner;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import zxingcpp.BarcodeReader;
+
+@CapacitorPlugin(name = "Scanner", permissions = { @Permission(strings = { Manifest.permission.CAMERA }, alias = "camera") })
+public class ScannerPlugin extends Plugin
+{
+	private static final float BOX = 0.7f;    // the read box: 70% of the picture's shorter side
+
+	private FrameLayout frame;    // the square laid over the page: the picture and what is drawn on it
+	private PreviewView preview;
+	private ScanOverlay overlay;
+	private ProcessCameraProvider provider;
+	private Camera camera;
+	private ExecutorService reading;
+	private BarcodeReader reader;
+	private volatile boolean running;
+	private int framesTried;    // every other frame is also read turned over
+	private int framesSince;    // frames read since the last codes sent
+	private long msSince;    // their read time, ms
+
+	//==================================================================
+	//  The page's calls
+	//==================================================================
+	// start({ x, y, side, clipTop }): CSS px of the square on the page; answers { zoom, torch } or rejects
+	@PluginMethod
+	public void start(PluginCall call)
+	{
+		if (getPermissionState("camera") != PermissionState.GRANTED)
+		{
+			requestPermissionForAlias("camera", call, "cameraAnswered");
+			return;
+		}
+		open(call);
+	}
+
+	@PermissionCallback
+	private void cameraAnswered(PluginCall call)
+	{
+		if (getPermissionState("camera") == PermissionState.GRANTED)
+			open(call);
+		else
+			call.reject("not allowed", "NotAllowedError");
+	}
+
+	// place({ x, y, side, clipTop }): the square moved (the page scrolled or turned)
+	@PluginMethod
+	public void place(PluginCall call)
+	{
+		getActivity().runOnUiThread(() ->
+		{
+			lay(call);
+			call.resolve();
+		});
+	}
+
+	@PluginMethod
+	public void stop(PluginCall call)
+	{
+		getActivity().runOnUiThread(() ->
+		{
+			close();
+			call.resolve();
+		});
+	}
+
+	@Override
+	protected void handleOnDestroy()
+	{
+		close();
+	}
+
+	//==================================================================
+	//  The camera
+	//==================================================================
+	private void open(PluginCall call)
+	{
+		getActivity().runOnUiThread(() ->
+		{
+			close();
+			Context context = getContext();
+			frame = new FrameLayout(context);
+			frame.setBackgroundColor(Color.BLACK);
+			preview = new PreviewView(context);
+			preview.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);    // a TextureView: clips with the square
+			preview.setScaleType(PreviewView.ScaleType.FILL_CENTER);
+			overlay = new ScanOverlay(context);
+			frame.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			frame.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			ViewGroup content = getActivity().findViewById(android.R.id.content);
+			content.addView(frame, new FrameLayout.LayoutParams(1, 1));
+			lay(call);
+
+			reader = new BarcodeReader();
+			reader.getOptions().setTryHarder(true);
+			reader.getOptions().setTryRotate(true);
+			reader.getOptions().setMaxNumberOfSymbols(32);
+			reading = Executors.newSingleThreadExecutor();
+			framesTried = framesSince = 0;
+			msSince = 0;
+			running = true;
+
+			ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(context);
+			future.addListener(() ->
+			{
+				try
+				{
+					bind(future.get(), call);
+				}
+				catch (Exception error)
+				{
+					close();
+					call.reject("The camera did not start: " + error.getMessage(), "NotReadableError");
+				}
+			}, ContextCompat.getMainExecutor(context));
+		});
+	}
+
+	private void bind(ProcessCameraProvider found, PluginCall call)
+	{
+		if (!running)
+		{
+			call.reject("stopped");
+			return;
+		}
+		provider = found;
+		// 1920x1080 if the camera has it, as on the web: thin bars need the pixels
+		ResolutionSelector size = new ResolutionSelector.Builder()
+			.setResolutionStrategy(new ResolutionStrategy(new Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+			.build();
+		Preview shown = new Preview.Builder().setResolutionSelector(size).build();
+		shown.setSurfaceProvider(preview.getSurfaceProvider());
+		ImageAnalysis analysis = new ImageAnalysis.Builder()
+			.setResolutionSelector(size)
+			.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+			.build();
+		analysis.setAnalyzer(reading, this::analyze);
+		provider.unbindAll();
+		camera = provider.bindToLifecycle((LifecycleOwner) getActivity(), CameraSelector.DEFAULT_BACK_CAMERA, shown, analysis);
+		ZoomState zoom = camera.getCameraInfo().getZoomState().getValue();
+		overlay.torchable = camera.getCameraInfo().hasFlashUnit();
+		overlay.zoom = zoom == null ? 1f : zoom.getZoomRatio();
+		overlay.invalidate();
+		JSObject answer = new JSObject();
+		answer.put("zoomMax", zoom == null ? 1 : zoom.getMaxZoomRatio());
+		answer.put("torch", overlay.torchable);
+		call.resolve(answer);
+	}
+
+	private void close()
+	{
+		running = false;
+		if (provider != null)
+			provider.unbindAll();
+		provider = null;
+		camera = null;
+		if (reading != null)
+			reading.shutdown();
+		reading = null;
+		if (frame != null && frame.getParent() != null)
+			((ViewGroup) frame.getParent()).removeView(frame);
+		frame = null;
+		preview = null;
+		overlay = null;
+	}
+
+	// The square where the page has it: CSS px to the screen's, the part above clipTop hidden (under the page's bar)
+	private void lay(PluginCall call)
+	{
+		if (frame == null)
+			return;
+		float density = getContext().getResources().getDisplayMetrics().density;
+		int[] web = new int[2], root = new int[2];
+		getBridge().getWebView().getLocationOnScreen(web);
+		((View) frame.getParent()).getLocationOnScreen(root);
+		double x = call.getDouble("x", 0.0), y = call.getDouble("y", 0.0), side = call.getDouble("side", 1.0);
+		double clipTop = call.getDouble("clipTop", 0.0);
+		int px = (int) Math.round(side * density);
+		FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
+		params.width = params.height = px;
+		frame.setLayoutParams(params);
+		frame.setX(web[0] - root[0] + (float) (x * density));
+		frame.setY(web[1] - root[1] + (float) (y * density));
+		int hidden = (int) Math.round(Math.max(0, clipTop - y) * density);
+		frame.setClipBounds(hidden > 0 ? new Rect(0, Math.min(hidden, px), px, px) : null);
+		if (overlay != null)
+			overlay.hiddenTop = hidden;
+	}
+
+	//==================================================================
+	//  Reading the frames (the reading thread)
+	//==================================================================
+	private void analyze(ImageProxy image)
+	{
+		try
+		{
+			if (!running)
+				return;
+			int w = image.getWidth(), h = image.getHeight();
+			int side = Math.round(Math.min(w, h) * BOX);
+			image.setCropRect(new Rect((w - side) / 2, (h - side) / 2, (w - side) / 2 + side, (h - side) / 2 + side));
+			reader.getOptions().setTryInvert(framesTried++ % 2 == 1);
+			long began = System.nanoTime();
+			List<BarcodeReader.Result> results = reader.read(image);
+			long ms = Math.round((System.nanoTime() - began) / 1e6);
+			framesSince++;
+			msSince += ms;
+			List<BarcodeReader.Result> good = new ArrayList<>();
+			for (BarcodeReader.Result result : results)
+				if (result.getError() == null && result.getText() != null && !result.getText().isEmpty())
+					good.add(result);
+			if (good.isEmpty() || !running)
+				return;
+			// top to bottom, then left to right, as the web reads a picture
+			good.sort((a, b) ->
+			{
+				int ay = a.getPosition().getTopLeft().y, by = b.getPosition().getTopLeft().y;
+				return Math.abs(ay - by) > side / 20 ? Integer.compare(ay, by) : Integer.compare(a.getPosition().getTopLeft().x, b.getPosition().getTopLeft().x);
+			});
+			JSArray codes = new JSArray();
+			for (BarcodeReader.Result result : good)
+			{
+				JSObject code = new JSObject();
+				code.put("text", result.getText());
+				code.put("format", result.getFormat().name());
+				code.put("ecLevel", result.getEcLevel());
+				codes.put(code);
+			}
+			JSObject found = new JSObject();
+			found.put("codes", codes);
+			found.put("decodeMs", ms);
+			found.put("frames", framesSince);
+			found.put("ms", msSince);
+			found.put("size", side + "x" + side);
+			ScanOverlay shown = overlay;
+			found.put("zoom", shown == null ? 1 : Math.round(shown.zoom * 10) / 10.0);
+			framesSince = 0;
+			msSince = 0;
+			notifyListeners("codes", found);
+		}
+		catch (Exception error)
+		{
+			// a frame that cannot be read is skipped
+		}
+		finally
+		{
+			image.close();
+		}
+	}
+
+	//==================================================================
+	//  What is drawn on the picture, and the fingers on it
+	//==================================================================
+	private class ScanOverlay extends View
+	{
+		float zoom = 1f;
+		boolean torchable, torchOn;
+		int hiddenTop;    // px under the page's bar
+		private float ringX = -1, ringY;
+		private long ringUntil;
+		private final float dp;
+		private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+		private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+		private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+		private final ScaleGestureDetector pinch;
+		private float downX, downY;
+		private boolean gestureMoved;
+
+		ScanOverlay(Context context)
+		{
+			super(context);
+			dp = context.getResources().getDisplayMetrics().density;
+			line.setStyle(Paint.Style.STROKE);
+			line.setStrokeWidth(2 * dp);
+			line.setStrokeCap(Paint.Cap.ROUND);
+			line.setStrokeJoin(Paint.Join.ROUND);
+			text.setColor(Color.WHITE);
+			text.setTextSize(13 * dp);
+			text.setTextAlign(Paint.Align.CENTER);
+			pinch = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener()
+			{
+				@Override
+				public boolean onScale(ScaleGestureDetector detector)
+				{
+					Camera now = camera;
+					ZoomState state = now == null ? null : now.getCameraInfo().getZoomState().getValue();
+					if (state == null)
+						return true;
+					float wanted = Math.max(state.getMinZoomRatio(), Math.min(state.getMaxZoomRatio(), zoom * detector.getScaleFactor()));
+					zoom = wanted;
+					now.getCameraControl().setZoomRatio(wanted);
+					invalidate();
+					return true;
+				}
+			});
+		}
+
+		private RectF torchButton()
+		{
+			return new RectF(8 * dp, hiddenTop + 8 * dp, 48 * dp, hiddenTop + 48 * dp);
+		}
+
+		@Override
+		public boolean onTouchEvent(MotionEvent event)
+		{
+			pinch.onTouchEvent(event);
+			switch (event.getActionMasked())
+			{
+				case MotionEvent.ACTION_DOWN:
+					downX = event.getX();
+					downY = event.getY();
+					gestureMoved = false;
+					break;
+				case MotionEvent.ACTION_POINTER_DOWN:
+					gestureMoved = true;
+					break;
+				case MotionEvent.ACTION_MOVE:
+					if (Math.hypot(event.getX() - downX, event.getY() - downY) > 12 * dp)
+						gestureMoved = true;
+					break;
+				case MotionEvent.ACTION_UP:
+					if (!gestureMoved)
+						tapped(event.getX(), event.getY());
+					break;
+				default:
+					break;
+			}
+			return true;
+		}
+
+		private void tapped(float x, float y)
+		{
+			Camera now = camera;
+			if (now == null)
+				return;
+			if (torchButton().contains(x, y))
+			{
+				if (torchable)
+				{
+					torchOn = !torchOn;
+					now.getCameraControl().enableTorch(torchOn);
+					invalidate();
+				}
+				return;
+			}
+			PreviewView view = preview;
+			if (view == null)
+				return;
+			MeteringPoint point = view.getMeteringPointFactory().createPoint(x, y);
+			now.getCameraControl().startFocusAndMetering(
+				new FocusMeteringAction.Builder(point).setAutoCancelDuration(3, TimeUnit.SECONDS).build());
+			ringX = x;
+			ringY = y;
+			ringUntil = System.currentTimeMillis() + 2500;
+			invalidate();
+			postInvalidateDelayed(2550);
+		}
+
+		@Override
+		protected void onDraw(Canvas canvas)
+		{
+			float w = getWidth(), h = getHeight();
+			// the read box: 70% of the square, in its middle
+			float side = Math.min(w, h) * BOX;
+			line.setColor(Color.argb(204, 255, 255, 255));
+			canvas.drawRoundRect(new RectF((w - side) / 2, (h - side) / 2, (w + side) / 2, (h + side) / 2), 6 * dp, 6 * dp, line);
+			if (ringX >= 0 && System.currentTimeMillis() < ringUntil)
+			{
+				line.setColor(Color.WHITE);
+				canvas.drawCircle(ringX, ringY, 28 * dp, line);
+			}
+			if (zoom > 1.05f)
+			{
+				String label = String.format(java.util.Locale.ROOT, "%.1fx", zoom);
+				float tw = text.measureText(label) + 16 * dp;
+				fill.setColor(Color.argb(140, 0, 0, 0));
+				RectF pill = new RectF(w - 8 * dp - tw, hiddenTop + 8 * dp, w - 8 * dp, hiddenTop + 30 * dp);
+				canvas.drawRoundRect(pill, 10 * dp, 10 * dp, fill);
+				canvas.drawText(label, pill.centerX(), pill.centerY() + 4.5f * dp, text);
+			}
+			drawTorch(canvas);
+		}
+
+		// The light button: a torch (its head lit when on), crossed out and pale when the camera has none
+		private void drawTorch(Canvas canvas)
+		{
+			RectF button = torchButton();
+			fill.setColor(Color.argb(140, 0, 0, 0));
+			canvas.drawOval(button, fill);
+			float unit = 22 * dp / 24, left = button.centerX() - 11 * dp, top = button.centerY() - 11 * dp;
+			int color = !torchable ? Color.argb(153, 255, 255, 255) : torchOn ? Color.rgb(255, 213, 74) : Color.WHITE;
+			line.setColor(color);
+			Path head = new Path();
+			head.moveTo(left + 7 * unit, top + 3 * unit);
+			head.lineTo(left + 17 * unit, top + 3 * unit);
+			head.lineTo(left + 15 * unit, top + 9 * unit);
+			head.lineTo(left + 9 * unit, top + 9 * unit);
+			head.close();
+			if (torchOn)
+			{
+				fill.setColor(color);
+				canvas.drawPath(head, fill);
+			}
+			canvas.drawPath(head, line);
+			canvas.drawRect(left + 9 * unit, top + 9 * unit, left + 15 * unit, top + 21 * unit, line);
+			canvas.drawLine(left + 12 * unit, top + 13 * unit, left + 12 * unit, top + 15 * unit, line);
+			if (!torchable)
+				canvas.drawLine(left + 4 * unit, top + 4 * unit, left + 20 * unit, top + 20 * unit, line);
+		}
+	}
+}

@@ -13,6 +13,7 @@ import { fileOf, opener } from "../src/lib/qr/actions";
 import * as payload from "../src/lib/qr/payload";
 import { readFields } from "../src/lib/qr/fields";
 import { SITES, findPlace, isShortLink } from "../src/lib/qr/maps";
+import { KINDS, makeBarcode } from "../src/lib/qr/barcode";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -256,4 +257,74 @@ describe("places in what maps give (data/qr-cases.json places)", () =>
 			expect(found ? SITES.map(site => site.link(found.lat, found.lon)) : null).toEqual(item.links);
 		});
 	}
+});
+
+describe("barcodes as the desktop makes them (data/qr-cases.json barcodes)", () =>
+{
+	type Case = { text: string; format: string; bar: number; row: number; turned: boolean; error: string | null; note: string | null;
+		reads?: string; quietX?: number; quietY?: number; rows?: string[] };
+	// each library packs these its own way: the same text read back, not the same modules
+	const ownWay = ["CODE_128", "CODABAR", "DATA_MATRIX", "PDF_417", "AZTEC"];
+	for (const item of (cases as unknown as { barcodes: Case[] }).barcodes)
+	{
+		it(`${item.format} ${JSON.stringify(item.text)}${item.turned ? " turned" : ""}`, async () =>
+		{
+			const made = await makeBarcode(item.text, { format: item.format, barHeight: item.bar, rowHeight: item.row, square: true, turned: item.turned });
+			expect(made.error).toBe(item.error);
+			expect(made.note).toBe(item.note);
+			if (!item.rows)
+				return;
+			const code = made.code!;
+			expect(code.reads).toBe(item.reads);
+			expect([code.quietX, code.quietY]).toEqual([item.quietX, item.quietY]);
+			const full = (code.quietX ?? 0) * 2 + code.modules[0].length;
+			const rows = [
+				...Array.from({ length: code.quietY! }, () => ".".repeat(full)),
+				...code.modules.map(row => ".".repeat(code.quietX!) + row.map(dark => dark ? "#" : ".").join("") + ".".repeat(code.quietX!)),
+				...Array.from({ length: code.quietY! }, () => ".".repeat(full)),
+			];
+			if (!ownWay.includes(item.format))
+			{
+				expect(rows).toEqual(item.rows);
+				return;
+			}
+			// drawn 4 pixels a module and read back
+			const scale = 4;
+			const width = full * scale, height = rows.length * scale;
+			const data = new Uint8ClampedArray(width * height * 4).fill(255);
+			rows.forEach((row, y) => [...row].forEach((c, x) =>
+			{
+				if (c !== "#")
+					return;
+				for (let dy = 0; dy < scale; dy++)
+				{
+					for (let dx = 0; dx < scale; dx++)
+					{
+						const at = ((y * scale + dy) * width + x * scale + dx) * 4;
+						data[at] = data[at + 1] = data[at + 2] = 0;
+					}
+				}
+			}));
+			const lib = await load();
+			const kind = KINDS.find(k => k.format === item.format)!;
+			const got = await lib.readBarcodes({ data, width, height, colorSpace: "srgb" } as ImageData, { formats: [kind.writes as "QRCode"], tryRotate: true });
+			expect(got.map(r => r.text.replace(/^[ABCD](.*)[ABCD]$/, item.format === "CODABAR" ? "$1" : "$&"))).toContain(item.reads);
+		});
+	}
+});
+
+describe("a code read is drawn again as its kind (fromName)", () =>
+{
+	it("names zxing-wasm gives map to the kinds made here", async () =>
+	{
+		const { fromName } = await import("../src/lib/qr/barcode");
+		const { formatName } = await import("../src/lib/qr/kind");
+		for (const [read, format] of [["EAN13", "EAN_13"], ["EAN8", "EAN_8"], ["UPCA", "UPC_A"], ["UPCE", "UPC_E"], ["Code128", "CODE_128"],
+			["Code39", "CODE_39"], ["Code93", "CODE_93"], ["ITF", "ITF"], ["Codabar", "CODABAR"], ["DataMatrix", "DATA_MATRIX"],
+			["PDF417", "PDF_417"], ["Aztec", "AZTEC"]])
+			expect(fromName(formatName(read))?.format).toBe(format);
+		expect(fromName(formatName("QRCode"))).toBeUndefined();
+		expect(fromName(formatName("MaxiCode"))).toBeUndefined();
+		expect(fromName(null)).toBeUndefined();
+	});
 });
