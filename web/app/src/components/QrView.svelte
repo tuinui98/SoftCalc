@@ -69,7 +69,9 @@
 		if (!w || !h)
 			return null;
 		const side = cropSide(w, h);
-		return { width: side / w * 100, height: side / h * 100 };
+		// the picture is shown as a square cut from its middle (the whole width when upright)
+		const shown = Math.min(w, h);
+		return { width: side / shown * 100, height: side / shown * 100 };
 	});
 	let timing = $state(loadTiming());    // keep reading after a find and log each new read
 	let scanLog: ScanRead[] = $state(loadLog());
@@ -416,7 +418,8 @@
 		{
 			// 1920x1080 if the camera has it: thin bars need the pixels (owner 2026-12-20); ideal never fails
 			stream = await navigator.mediaDevices.getUserMedia({
-				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+				// zoom: true asks for the camera's zoom too (pan-tilt-zoom); the APK's WebView gave none without it
+				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, zoom: true } as MediaTrackConstraints, audio: false,
 			});
 		}
 		catch (error)
@@ -506,7 +509,8 @@
 		const now = performance.now();
 		const entry: ScanRead = {
 			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
-			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: `${side}x${side}`, zoom,
+			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: `${side}x${side}`,
+			zoom: zoom === null ? null : Math.round(zoom * 10) / 10,
 			codes: codes.map(c => `${c.formatName ?? `QR, ${c.label}`}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
 		};
 		lastCodes = key;
@@ -626,7 +630,7 @@
 		if (!track || !video || video.videoWidth === 0)
 			return;
 		const box = video.getBoundingClientRect();
-		const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);    // object-fit: contain
+		const scale = Math.max(box.width / video.videoWidth, box.height / video.videoHeight);    // object-fit: cover
 		const shownW = video.videoWidth * scale, shownH = video.videoHeight * scale;
 		const left = (box.width - shownW) / 2, top = (box.height - shownH) / 2;
 		const x = Math.min(1, Math.max(0, (event.clientX - box.left - left) / shownW));
@@ -1074,12 +1078,13 @@
 		width: min(100%, 340px, calc(var(--room) * 0.45)); height: auto; image-rendering: pixelated; border-radius: 4px;
 	}
 	.camera { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+	/* the camera as a square the page's width, cut from the picture's middle: big enough to see a blur (owner 2026-12-20) */
+	.camera { align-self: stretch; }
 	.camera video
 	{
-		display: block; width: auto; height: auto; max-width: 100%; max-height: 50dvh; border-radius: 8px;
-		background: #000; touch-action: none;
+		display: block; width: 100%; height: 100%; object-fit: cover; background: #000; touch-action: none;
 	}
-	.lens { position: relative; max-width: min(100%, 420px); }
+	.lens { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; }
 	.box
 	{
 		position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 6px;
@@ -1131,8 +1136,7 @@
 		.main { flex: 1; }
 		/* the room under the two bars at the top: a phone turned sideways is short (owner 2026-12-20) */
 		.code canvas { width: min(340px, calc(var(--room) - 150px), 45vw); }
-		.lens { max-width: min(420px, 45vw); }
-		.camera video { max-height: calc(var(--room) * 0.72); }
+		.lens { width: min(45vw, calc(var(--room) - 110px)); }
 		.code canvas.tall { width: auto; height: min(520px, calc(var(--room) - 150px)); }
 		.code canvas.wide { width: min(520px, 45vw); }
 	}
