@@ -29,8 +29,9 @@
 	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
 	import { readFields, type QrEdit } from "../lib/qr/fields";
 	import QrMakeSheet from "./QrMakeSheet.svelte";
-	import { FRAMES, PALETTES, PARTS, SHAPES, applyPalette, canvas2d, captionOf, colourWarning, draw as drawArt, isPlain,
-		layout as artLayout, loadStyle, partAt, saveStyle, PLAIN, type Logo, type Part as StylePart, type QrStyle } from "../lib/qr/art";
+	import { FONTS, FRAMES, MAX_STICKERS, PALETTES, PARTS, SHAPES, applyPalette, canvas2d, captionOf, colourWarning, draw as drawArt,
+		isPlain, kindIcon, layout as artLayout, loadStyle, partAt, pictures, place as placeSticker, saveStyle, stickerAt, stickerBox, tinted,
+		PLAIN, type Logo, type Part as StylePart, type Pictures, type QrStyle, type Sticker, type Words } from "../lib/qr/art";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -66,7 +67,15 @@
 	let stylePart: StylePart = $state("dot");    // the part a colour goes to: tap it on the code or in the list
 	let logo: Logo | null = $state(null);
 	let styleWarn: string | null = $state(null);    // the styled code does not read, or its colours are hard to read
-	let styleTicket = 0;
+	let styleTicket = 0, paintTicket = 0;
+	let ready: Pictures = new Map();    // icons and pictures decoded for the canvas
+	let icons: typeof import("../lib/qr/icons") | null = $state(null);
+	let iconWeight: "fill" | "regular" = $state("fill");
+	let iconsOpen = $state(false);
+	let chosenSticker = $state(-1);    // the decoration picked on the code
+	const touches = new Map<number, [number, number]>();
+	let grip: { gap: number; size: number; dx: number; dy: number; moved: boolean } | null = null;
+	let stickerInput: HTMLInputElement;
 	let logoInput: HTMLInputElement;
 	const SWATCHES = ["#000000", "#FFFFFF", "#374151", "#9CA3AF", "#1E3A8A", "#1D4ED8", "#0E7490", "#14532D", "#15803D",
 		"#65A30D", "#CA8A04", "#C2410C", "#B91C1C", "#BE185D", "#701A75", "#6D28D9", "#3E2723", "#FFF8E1"];
@@ -348,33 +357,65 @@
 	//==================================================================
 	//  The code drawn with the style (W4a), read back to warn when it does not read
 	//==================================================================
-	function captionText(): string | null
+	function wordsOf(): Words | null
 	{
 		const code = made?.code;
 		if (!code)
 			return null;
-		if (style.captionFromCode)
-			return what ? captionOf(text, what, code.reads ?? null) : null;
-		return style.caption.trim() ? style.caption.trim() : null;
+		const fromCode = () => what ? captionOf(text, what, code.reads ?? null) : null;
+		const top = style.topFromCode ? fromCode() : style.topCaption.trim() || null;
+		const bottom = style.captionFromCode ? fromCode() : style.caption.trim() || null;
+		if (!top && !bottom)
+			return null;
+		return { top, bottom, icon: what ? kindIcon(what.kind) : null };
 	}
 
-	// a picture of the code: the plain one, or styled at scale pixels a module
+	// the icon list's module, loaded the first time a style needs an icon or the list opens; a page left
+	// open across an update asks for a file the server no longer has: then say to load the page again
+	async function ensureIcons()
+	{
+		try
+		{
+			icons ??= await import("../lib/qr/icons");
+		}
+		catch (error)
+		{
+			say(`The icons did not load (${String((error as Error).message ?? error).slice(0, 80)}): load the page again`, true);
+		}
+		return icons;
+	}
+
+	$effect(() =>
+	{
+		if (iconsOpen)
+			void untrack(ensureIcons);
+	});
+
+	function needsIcons(): boolean
+	{
+		return style.stickers.some(s => s.icon) || style.kindIcon && (style.caption.trim() !== "" || style.captionFromCode);
+	}
+
+	const iconOf = (key: string) => icons?.iconText(key) ?? null;
+
+	// a picture of the code: the plain one, or styled at scale pixels a module (pictures decoded before: ready)
 	function drawPicture(target: HTMLCanvasElement, scale: number)
 	{
 		const code = made?.code;
 		if (!code)
-			return;
+			return null;
 		if (isPlain(style))
 		{
 			draw(target, code, scale);
-			return;
+			return null;
 		}
-		const caption = captionText();
-		const at = artLayout(code, style, caption, scale);
+		const words = wordsOf();
+		const at = artLayout(code, style, words, scale);
 		target.width = Math.ceil(at.whole.w);
 		target.height = Math.ceil(at.whole.h);
 		const g = target.getContext("2d")!;
-		drawArt(canvas2d(g), code, style, logo, caption, at);
+		drawArt(canvas2d(g, ready), code, style, logo, words, at);
+		return { at, g };
 	}
 
 	function paint()
@@ -382,9 +423,30 @@
 		const code = made?.code;
 		if (!code || !canvas)
 			return;
-		const plain = isPlain(style);
-		drawPicture(canvas, plain ? 8 : Math.ceil(8 * Math.max(1, Math.min(3, window.devicePixelRatio || 1))));
-		void checkStyle();
+		const ticket = ++paintTicket;
+		void (async () =>
+		{
+			if (!isPlain(style))
+			{
+				if (needsIcons())
+					await ensureIcons();
+				ready = await pictures(style, wordsOf(), iconOf, ready);
+				if (ticket !== paintTicket)
+					return;
+			}
+			const drawn = drawPicture(canvas, isPlain(style) ? 8 : Math.ceil(8 * Math.max(1, Math.min(3, window.devicePixelRatio || 1))));
+			// the decoration being moved: a dashed box round it, on screen only
+			const sticker = chosenSticker >= 0 ? style.stickers[chosenSticker] : null;
+			if (drawn && sticker)
+			{
+				const b = stickerBox(sticker, drawn.at);
+				drawn.g.setLineDash([drawn.at.scale * 0.8, drawn.at.scale * 0.5]);
+				drawn.g.lineWidth = Math.max(2, drawn.at.scale * 0.25);
+				drawn.g.strokeStyle = "#2563EB";
+				drawn.g.strokeRect(b.x, b.y, b.w, b.h);
+			}
+			void checkStyle();
+		})();
 	}
 
 	// the styled code read back (as the desktop): a word when it does not read or its colours are hard to read
@@ -411,6 +473,8 @@
 	{
 		const logoChanged = "logo" in change && change.logo !== style.logo;
 		style = { ...style, ...change };
+		if (chosenSticker >= style.stickers.length)
+			chosenSticker = -1;
 		if (!saveStyle(style))
 			say("This browser would not keep the style (storage full): it lasts until the view closes", true);
 		if (logoChanged)
@@ -421,31 +485,174 @@
 
 	function colourOf(part: StylePart): string
 	{
+		if (part === "sticker")
+		{
+			const sticker = style.stickers[chosenSticker];
+			return sticker?.color || style.frameColor;
+		}
 		const key = PARTS.find(([p]) => p === part)![1];
 		return style[key] as string;
 	}
 
 	function setColour(color: string)
 	{
+		if (stylePart === "sticker")
+		{
+			if (chosenSticker >= 0)
+				changeSticker({ color: color.toUpperCase() });
+			return;
+		}
 		const key = PARTS.find(([p]) => p === stylePart)![1];
 		restyle({ [key]: color.toUpperCase() } as Partial<QrStyle>);
 	}
 
-	// a tap on the code with Style open picks the part under the finger
-	function tapCode(e: MouseEvent)
+	//==================================================================
+	//  Decorations (W4b): added from the list, moved and sized by touch on the code
+	//==================================================================
+	function changeSticker(change: Partial<Sticker>)
 	{
-		const code = made?.code;
-		if (!styleOpen || !code || isPlain(style) && style.frame === "none")
+		const at = currentLayout();
+		if (!at || chosenSticker < 0)
+			return;
+		const stickers = [...style.stickers];
+		let next = { ...stickers[chosenSticker], ...change };
+		const b = stickerBox(next, at);
+		next = placeSticker(next, at, b.x + b.w / 2, b.y + b.h / 2);    // kept off the code at its new size
+		stickers[chosenSticker] = next;
+		restyle({ stickers });
+	}
+
+	function addSticker(sticker: Omit<Sticker, "x" | "y">)
+	{
+		const at = currentLayout();
+		if (!at)
+			return;
+		if (style.stickers.length >= MAX_STICKERS)
 		{
-			if (styleOpen && code)
-				stylePart = "dot";
+			say(`${MAX_STICKERS} decorations at most`, true);
 			return;
 		}
+		const size = sticker.size * at.span * at.scale;
+		const placed = placeSticker({ ...sticker, x: 0, y: 0 }, at, at.whole.x + size / 2, at.whole.y + size / 2);    // the top left corner
+		chosenSticker = style.stickers.length;
+		stylePart = "sticker";
+		restyle({ stickers: [...style.stickers, placed] });
+		say("Drag the decoration on the code to move it, pinch to size it; it stays off the code");
+	}
+
+	function removeSticker()
+	{
+		if (chosenSticker < 0)
+			return;
+		const stickers = style.stickers.filter((_, i) => i !== chosenSticker);
+		chosenSticker = -1;
+		stylePart = "dot";
+		restyle({ stickers });
+	}
+
+	function currentLayout(scale = 100)
+	{
+		const code = made?.code;
+		return code ? artLayout(code, style, wordsOf(), scale) : null;
+	}
+
+	// a point on the screen in the layout's pixels (scale 100)
+	function onCode(e: PointerEvent, at: ReturnType<typeof artLayout>): [number, number]
+	{
 		const rect = canvas.getBoundingClientRect();
-		const at = artLayout(code, style, captionText(), 100);
-		const part = partAt(code, style, at, (e.clientX - rect.left) / rect.width * at.whole.w, (e.clientY - rect.top) / rect.height * at.whole.h);
-		if (part)
-			stylePart = part;
+		return [(e.clientX - rect.left) / rect.width * at.whole.w, (e.clientY - rect.top) / rect.height * at.whole.h];
+	}
+
+	// a finger on the code with Style open: a decoration is picked and dragged (two fingers size it); a tap
+	// elsewhere picks the part a colour goes to
+	function codeDown(e: PointerEvent)
+	{
+		const code = made?.code;
+		const at = currentLayout();
+		if (!styleOpen || !code || !at)
+			return;
+		const [x, y] = onCode(e, at);
+		touches.set(e.pointerId, [e.clientX, e.clientY]);
+		if (touches.size === 2 && chosenSticker >= 0)
+		{
+			const [a, b] = [...touches.values()];
+			grip = { gap: Math.hypot(a[0] - b[0], a[1] - b[1]), size: style.stickers[chosenSticker].size, dx: 0, dy: 0, moved: true };
+			return;
+		}
+		const hit = stickerAt(style, at, x, y);
+		if (hit >= 0)
+		{
+			canvas.setPointerCapture(e.pointerId);
+			chosenSticker = hit;
+			stylePart = "sticker";
+			const b = stickerBox(style.stickers[hit], at);
+			grip = { gap: 0, size: style.stickers[hit].size, dx: b.x + b.w / 2 - x, dy: b.y + b.h / 2 - y, moved: false };
+			paint();
+			return;
+		}
+		grip = null;
+		const part = partAt(code, style, at, x, y);
+		chosenSticker = -1;
+		stylePart = part && part !== "sticker" ? part : "dot";
+		paint();
+	}
+
+	function codeMove(e: PointerEvent)
+	{
+		if (!grip || chosenSticker < 0 || !touches.has(e.pointerId))
+			return;
+		touches.set(e.pointerId, [e.clientX, e.clientY]);
+		const at = currentLayout();
+		if (!at)
+			return;
+		const sticker = style.stickers[chosenSticker];
+		if (touches.size >= 2 && grip.gap > 0)
+		{
+			const [a, b] = [...touches.values()];
+			const size = Math.min(0.6, Math.max(0.04, grip.size * Math.hypot(a[0] - b[0], a[1] - b[1]) / grip.gap));
+			changeSticker({ size: Math.round(size * 1000) / 1000 });
+			return;
+		}
+		const [x, y] = onCode(e, at);
+		grip.moved = true;
+		const stickers = [...style.stickers];
+		stickers[chosenSticker] = placeSticker(sticker, at, x + grip.dx, y + grip.dy);
+		style = { ...style, stickers };
+		paint();
+	}
+
+	function codeUp(e: PointerEvent)
+	{
+		touches.delete(e.pointerId);
+		if (touches.size === 0 && grip)
+		{
+			grip = null;
+			restyle({});    // kept, and read back
+		}
+	}
+
+	// a picture as a decoration: made at most 256 px a side, kept as PNG
+	async function pickSticker(files: FileList | null)
+	{
+		const file = files?.[0];
+		if (!file)
+			return;
+		try
+		{
+			const bitmap = await createImageBitmap(file);
+			const ratio = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+			const small = document.createElement("canvas");
+			small.width = Math.max(1, Math.round(bitmap.width * ratio));
+			small.height = Math.max(1, Math.round(bitmap.height * ratio));
+			small.getContext("2d")!.drawImage(bitmap, 0, 0, small.width, small.height);
+			bitmap.close();
+			addSticker({ icon: "", image: small.toDataURL("image/png"), color: "", size: 0.2 });
+		}
+		catch
+		{
+			say(`${file.name} is not a picture this browser can open`, true);
+		}
+		stickerInput.value = "";
 	}
 
 	async function loadLogo()
@@ -1127,7 +1334,7 @@
 	}
 </script>
 
-<div class="qr" class:settling={!settled} class:pinned={prefs.open} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
+<div class="qr" class:settling={!settled} class:pinned={prefs.open || styleOpen} style:--side="{sideHeight}px" role="dialog" aria-label="QR code" style:top="{room.top}px" style:height="{room.height}px"
 	style:--room="{room.height}px">
 	<div class="head" bind:this={head}>
 		<span class="name">QR code</span>
@@ -1181,7 +1388,8 @@
 			</div>
 		{/if}
 		<div class="code" class:hidden={scanning || !made?.code} class:flash>
-			<canvas bind:this={canvas} class:tall class:wide aria-label="The code" class:styled={!isPlain(style)} onclick={tapCode}></canvas>
+			<canvas bind:this={canvas} class:tall class:wide aria-label="The code" class:styled={!isPlain(style)} class:handled={styleOpen}
+				onpointerdown={codeDown} onpointermove={codeMove} onpointerup={codeUp} onpointercancel={codeUp}></canvas>
 		</div>
 		</div>
 		<div class="main">
@@ -1237,7 +1445,7 @@
 				{#if line.result !== null}<button class:on={part === "both"} use:tap={() => choosePart("both")}>Line = result</button>{/if}
 			</div>
 		{/if}
-		<textarea bind:this={box} bind:value={text} oninput={typed}
+		<textarea class="text" bind:this={box} bind:value={text} oninput={typed}
 			onfocus={() => { leaveRead(true); setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300); }} rows="4" placeholder="Text for the QR code"
 			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
 		<div class="row">
@@ -1341,7 +1549,7 @@
 		</details>
 
 		<details class="settings" bind:open={styleOpen}>
-			<summary>Style: {isPlain(style) ? "plain" : `${style.dots} dots, ${style.corners} corners${style.frame !== "none" ? `, ${style.frame} frame` : ""}${style.logo ? ", logo" : ""}`}</summary>
+			<summary>Style: {isPlain(style) ? "plain" : `${style.dots} dots, ${style.corners} corners${style.frame !== "none" ? `, ${style.frame} frame` : ""}${style.logo ? ", logo" : ""}${style.stickers.length ? `, ${style.stickers.length} decoration${style.stickers.length === 1 ? "" : "s"}` : ""}`}</summary>
 			<div class="fold">
 			<div class="choices">
 				<span class="caption">Colour sets</span>
@@ -1355,10 +1563,15 @@
 				<span class="caption">Colour of (tap a part on the code, or here)</span>
 				<div class="parts" role="radiogroup" aria-label="Part">
 					{#each PARTS as [part, , label] (part)}
-						<button role="radio" aria-checked={stylePart === part} class:on={stylePart === part} use:tap={() => { stylePart = part; }}>
+						<button role="radio" aria-checked={stylePart === part} class:on={stylePart === part} use:tap={() => { stylePart = part; chosenSticker = -1; paint(); }}>
 							<i style:background={colourOf(part)}></i>{label}
 						</button>
 					{/each}
+					{#if chosenSticker >= 0 && style.stickers[chosenSticker]?.icon}
+						<button role="radio" aria-checked={stylePart === "sticker"} class:on={stylePart === "sticker"} use:tap={() => { stylePart = "sticker"; }}>
+							<i style:background={colourOf("sticker")}></i>Decoration
+						</button>
+					{/if}
 				</div>
 				<div class="swatches">
 					{#each SWATCHES as color (color)}
@@ -1386,11 +1599,33 @@
 						title="Modules round the frame (without a frame, 2 fewer of ground)">
 						{#each [2, 3, 4, 5, 6, 7, 8, 9, 10] as space (space)}<option value={space}>{space}</option>{/each}
 					</select>
-					<label for="qr-caption">Caption</label>
-					<input id="qr-caption" type="text" value={style.caption} disabled={style.captionFromCode} placeholder="A text under the code"
-						oninput={e => restyle({ caption: e.currentTarget.value })} />
 				</div>
-				<label class="check"><input type="checkbox" checked={style.captionFromCode} onchange={e => restyle({ captionFromCode: e.currentTarget.checked })} />Caption from the code</label>
+				<span class="caption">Texts (two lines each)</span>
+				<div class="grid">
+					<label for="qr-top">Above</label>
+					<textarea id="qr-top" rows="1" value={style.topCaption} disabled={style.topFromCode} placeholder="A text above the code"
+						oninput={e => restyle({ topCaption: e.currentTarget.value })}></textarea>
+					<label for="qr-caption">Below</label>
+					<textarea id="qr-caption" rows="1" value={style.caption} disabled={style.captionFromCode} placeholder="A text under the code"
+						oninput={e => restyle({ caption: e.currentTarget.value })}></textarea>
+					<label for="qr-font">Font</label>
+					<select id="qr-font" value={style.font} onchange={e => restyle({ font: e.currentTarget.value })}>
+						{#each FONTS as [value, label] (value)}<option {value}>{label}</option>{/each}
+					</select>
+					<label for="qr-size">Size</label>
+					<select id="qr-size" value={style.textPercent} onchange={e => restyle({ textPercent: Number(e.currentTarget.value) })}
+						title="The letters' height, a share of the code's width; Auto: the largest that fits">
+						<option value={0}>Auto</option>
+						{#each [3, 4, 5, 6, 8, 10, 12, 15, 20] as size (size)}<option value={size}>{size}%</option>{/each}
+					</select>
+				</div>
+				<div class="row">
+					<label class="check"><input type="checkbox" checked={style.topFromCode} onchange={e => restyle({ topFromCode: e.currentTarget.checked })} />Above from the code</label>
+					<label class="check"><input type="checkbox" checked={style.captionFromCode} onchange={e => restyle({ captionFromCode: e.currentTarget.checked })} />Below from the code</label>
+					<label class="check"><input type="checkbox" checked={style.bold} onchange={e => restyle({ bold: e.currentTarget.checked })} />Bold</label>
+					<label class="check"><input type="checkbox" checked={style.italic} onchange={e => restyle({ italic: e.currentTarget.checked })} />Italic</label>
+					<label class="check"><input type="checkbox" checked={style.kindIcon} onchange={e => restyle({ kindIcon: e.currentTarget.checked })} />The kind's icon below</label>
+				</div>
 				<div class="row">
 					<button class="pill" use:tap={() => logoInput.click()}>{style.logo ? "Change logo" : "Logo..."}</button>
 					{#if style.logo}
@@ -1405,6 +1640,37 @@
 					<button class="pill" use:tap={() => restyle({ ...PLAIN })} disabled={isPlain(style)}>Plain</button>
 				</div>
 				{#if style.logo && prefs.group === "qr"}<p class="hint">A logo hides part of the code: at level Auto the code is made at H (30% can be lost){asRead ? "; a code as read keeps its own level" : ""}.</p>{/if}
+				<details class="icons" bind:open={iconsOpen}>
+					<summary>Decorations ({style.stickers.length})</summary>
+					<div class="row">
+						<div class="switch" role="radiogroup" aria-label="Icon weight">
+							<button role="radio" aria-checked={iconWeight === "fill"} class:on={iconWeight === "fill"} use:tap={() => { iconWeight = "fill"; }}>Filled</button>
+							<button role="radio" aria-checked={iconWeight === "regular"} class:on={iconWeight === "regular"} use:tap={() => { iconWeight = "regular"; }}>Line</button>
+						</div>
+						<button class="pill" use:tap={() => stickerInput.click()}>Picture...</button>
+						<input bind:this={stickerInput} type="file" accept="image/*" hidden onchange={e => void pickSticker(e.currentTarget.files)} />
+						{#if chosenSticker >= 0}
+							<button class="pill" use:tap={() => changeSticker({ size: Math.max(0.04, style.stickers[chosenSticker].size / 1.25) })}>Smaller</button>
+							<button class="pill" use:tap={() => changeSticker({ size: Math.min(0.6, style.stickers[chosenSticker].size * 1.25) })}>Bigger</button>
+							<button class="pill" use:tap={removeSticker}>Remove</button>
+						{/if}
+						{#if style.stickers.length > 0}<button class="pill" use:tap={() => { chosenSticker = -1; restyle({ stickers: [] }); }}>Remove all</button>{/if}
+					</div>
+					<p class="hint">Tap an icon to add it; drag it on the code, pinch to size it. It stays off the code: more Space gives it room.</p>
+					{#if icons}
+						<div class="iconlist">
+							{#each icons.NAMES as name (name)}
+								{@const svg = icons.iconText(`${iconWeight}/${name}`)}
+								{#if svg}
+									<button class="iconpick" title={name} aria-label={name}
+										use:tap={() => addSticker({ icon: `${iconWeight}/${name}`, image: "", color: "", size: 0.15 })}>
+										<img alt="" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(tinted(svg, "#6B7280"))} />
+									</button>
+								{/if}
+							{/each}
+						</div>
+					{/if}
+				</details>
 				{#if styleWarn}<p class="hint warn">{styleWarn}</p>{/if}
 			</div>
 			</div>
@@ -1606,6 +1872,16 @@
 	}
 	.swatch.on { outline: 3px solid var(--select); outline-offset: 1px; }
 	.swatch.other input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+	.code canvas.handled { touch-action: none; }
+	.grid textarea
+	{
+		font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; resize: vertical;
+		background: var(--page); color: var(--ink); min-width: 0; min-height: 34px; box-sizing: border-box; field-sizing: content; max-height: 4.5em;
+	}
+	.icons summary { font-size: 15px; padding: 4px 0; }
+	.iconlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; max-width: 520px; }
+	.iconpick { height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); padding: 8px; }
+	.iconpick img { width: 100%; height: 100%; display: block; }
 	.warn { color: var(--bad, #b91c1c); }
 	/* a wide column: the choices beside the mask table */
 	.main { container-type: inline-size; }
@@ -1614,14 +1890,14 @@
 		.fold { flex-direction: row; align-items: flex-start; gap: 24px; }
 		.table { flex: 0 1 440px; }
 	}
-	/* upright with the Code fold open: the code at half the width and the text box pinned at the top */
+	/* upright with the Code or Style fold open: the code at half the width and the text box pinned at the top */
 	@media not ((orientation: landscape) and (min-width: 560px))
 	{
 		.pinned .body { padding-top: 0; }
 		.pinned .side { position: sticky; top: 0; z-index: 2; background: var(--page); padding-top: 8px; }
 		.pinned .code canvas, .pinned .code canvas.wide { width: 50vw; height: auto; }
 		.pinned .code canvas.tall { width: auto; height: 50vw; }
-		.pinned textarea
+		.pinned textarea.text    /* the code's text only, not the Style fold's texts (owner 2026-12-21) */
 		{
 			position: sticky; top: var(--side); z-index: 2; min-height: 0; resize: none; field-sizing: content;
 			box-sizing: border-box; max-height: calc(2lh + 18px); overflow-y: auto; box-shadow: 0 6px 6px -4px var(--page);

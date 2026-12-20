@@ -8,16 +8,36 @@
 // quiet zone. One layout draws on a canvas (screen, PNG) or as SVG text.
 // A code read from elsewhere (its modules as read) is styled the same way.
 // The view reads each styled code back and warns when it does not read.
+//
+// W4b (owner 2026-12-21, the desktop's round 8): a text above and below (two
+// lines each), a font, bold and italic, a size (Auto: the largest that
+// fits), the kind's icon beside the text below, and decorations (Phosphor
+// icons in a colour, or pictures) anywhere but on the code: two modules of
+// its quiet zone stay clear.
 
 import { frame, type QrCode } from "./code";
-import { brief, type QrFound } from "./kind";
+import { brief, type QrFound, type QrKind } from "./kind";
 import * as promptpay from "./promptpay";
 
 export const SHAPES = ["square", "rounded", "circle"] as const;
 export const FRAMES = ["none", "line", "rounded", "thick"] as const;
 export type Shape = (typeof SHAPES)[number];
 export type FrameKind = (typeof FRAMES)[number];
-export type Part = "dot" | "corner" | "background" | "frame" | "outside" | "text";
+export type Part = "dot" | "corner" | "background" | "frame" | "outside" | "text" | "sticker";
+export const FONTS: [string, string][] = [["", "Auto"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["round", "Rounded"]];
+export const MAX_STICKERS = 40;
+
+// A decoration: a built-in icon ("fill/wifi") in a colour ("" the frame's), or a picture (a data URL); its centre
+// as a share of the whole picture, its width as a share of the code's
+export interface Sticker
+{
+	icon: string;
+	image: string;
+	color: string;
+	x: number;
+	y: number;
+	size: number;
+}
 
 export interface QrStyle
 {
@@ -32,15 +52,24 @@ export interface QrStyle
 	logo: string;    // a picture as a data URL; "" none
 	logoPercent: number;    // of the code's width, 10-30
 	frame: FrameKind;
-	caption: string;    // the text below the code
+	caption: string;    // the text below the code (two lines at most)
 	captionFromCode: boolean;
+	topCaption: string;    // the text above
+	topFromCode: boolean;
+	font: string;    // FONTS: "" Auto (the page's sans), sans, serif, mono, round
+	bold: boolean;
+	italic: boolean;
+	textPercent: number;    // the letters' height, % of the code's width; 0 Auto
+	kindIcon: boolean;    // the code's kind's icon beside the text below
 	space: number;    // modules round the frame, 2-10
+	stickers: Sticker[];
 }
 
 export const PLAIN: QrStyle = {
 	dots: "square", corners: "square", dotColor: "#000000", cornerColor: "#000000", background: "#FFFFFF",
 	frameColor: "#000000", outside: "#FFFFFF", textColor: "#000000", logo: "", logoPercent: 20, frame: "none",
-	caption: "", captionFromCode: false, space: 2,
+	caption: "", captionFromCode: false, topCaption: "", topFromCode: false, font: "", bold: true, italic: false,
+	textPercent: 0, kindIcon: false, space: 2, stickers: [],
 };
 
 // The six colours by part, in the order the view lists them
@@ -87,14 +116,34 @@ export function checked(raw: unknown): QrStyle
 		logo: typeof r.logo === "string" && r.logo.startsWith("data:image/") ? r.logo : "",
 		logoPercent: num(r.logoPercent, 10, 30, PLAIN.logoPercent), frame: pick(r.frame, FRAMES, PLAIN.frame),
 		caption: typeof r.caption === "string" ? r.caption : "", captionFromCode: r.captionFromCode === true,
+		topCaption: typeof r.topCaption === "string" ? r.topCaption : "", topFromCode: r.topFromCode === true,
+		font: FONTS.some(([f]) => f === r.font) ? r.font as string : "", bold: r.bold !== false, italic: r.italic === true,
+		textPercent: r.textPercent === 0 ? 0 : num(r.textPercent, 3, 20, 0), kindIcon: r.kindIcon === true,
 		space: num(r.space, 2, 10, PLAIN.space),
+		stickers: (Array.isArray(r.stickers) ? r.stickers : []).map(stickerOf).filter((x): x is Sticker => x !== null).slice(0, MAX_STICKERS),
 	};
+}
+
+function stickerOf(raw: unknown): Sticker | null
+{
+	if (!raw || typeof raw !== "object")
+		return null;
+	const r = raw as Partial<Record<keyof Sticker, unknown>>;
+	const icon = typeof r.icon === "string" && /^(fill|regular)\/[a-z-]+$/.test(r.icon) ? r.icon : "";
+	const image = typeof r.image === "string" && r.image.startsWith("data:image/") ? r.image : "";
+	if (!icon && !image)
+		return null;
+	const share = (value: unknown, low: number, high: number, plain: number) =>
+		typeof value === "number" && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : plain;
+	return { icon, image: icon ? "" : image, color: hex(r.color) ?? "", x: share(r.x, 0, 1, 0.5), y: share(r.y, 0, 1, 0.5), size: share(r.size, 0.04, 0.6, 0.15) };
 }
 
 // Whether the style draws the plain code (black on white, square, nothing round it)
 export function isPlain(style: QrStyle): boolean
 {
-	return (Object.keys(PLAIN) as (keyof QrStyle)[]).every(key => style[key] === PLAIN[key]);
+	return (Object.keys(PLAIN) as (keyof QrStyle)[]).every(key =>
+		key === "stickers" ? style.stickers.length === 0 : style[key] === PLAIN[key]
+			|| ["font", "bold", "italic", "textPercent", "kindIcon"].includes(key));    // these change only a text
 }
 
 export interface Box
@@ -122,9 +171,19 @@ export interface Layout
 	border: number;
 	code: Box;    // the code with its quiet zone
 	caption: Box | null;
+	top: Box | null;
 	logo: Box | null;
 	logoModules: number;
 	span: number;    // the code's own width in modules
+	keep: Box;    // no decoration here: the code and two modules of its quiet zone
+}
+
+// The texts drawn with a code: above, below, and the kind's icon key beside the one below
+export interface Words
+{
+	top: string | null;
+	bottom: string | null;
+	icon: string | null;
 }
 
 const CAPTION_BAND = 5;    // modules for a caption (one of them in the quiet zone)
@@ -136,20 +195,42 @@ export function isQr(code: QrCode): boolean
 	return !code.format && side >= 21 && (side - 17) % 4 === 0 && code.modules[0]?.length === side;
 }
 
-export function layout(code: QrCode, style: QrStyle, caption: string | null, scale: number): Layout
+// A text's lines, two at most
+export function lines(text: string): string[]
+{
+	return text.replace(/\r\n?/g, "\n").split("\n").slice(0, 2);
+}
+
+// A text's band in modules, one of them in the quiet zone: 5 a line at Auto (two lines 9), else from the letters' height
+function band(text: string | null, style: QrStyle, span: number): number
+{
+	if (!text)
+		return 0;
+	const count = lines(text).length;
+	if (style.textPercent === 0)
+		return count === 1 ? CAPTION_BAND : 4 * count + 1;
+	return Math.ceil(span * style.textPercent / 100 * 1.35 * count) + 2;
+}
+
+export function layout(code: QrCode, style: QrStyle, words: Words | null, scale: number): Layout
 {
 	const border = style.frame === "none" ? 0 : style.frame === "thick" ? 2 : 1;
 	const margin = style.frame === "none" ? style.space - 2 : style.space;
 	const { width: across, height: down } = frame(code);
 	const span = code.modules[0]?.length ?? 0;
-	const bottomBand = caption ? CAPTION_BAND : 0;
-	const band = Math.max(0, bottomBand - 1);
-	const width = across + 2 * (border + margin), height = down + 2 * (border + margin) + band;
+	const bottomBand = band(words?.bottom ?? null, style, span), topBand = band(words?.top ?? null, style, span);
+	const below = Math.max(0, bottomBand - 1), above = Math.max(0, topBand - 1);
+	const width = across + 2 * (border + margin), height = down + 2 * (border + margin) + below + above;
 	const whole = { x: 0, y: 0, w: width * scale, h: height * scale };
-	const frameBox = { x: margin * scale, y: margin * scale, w: (across + 2 * border) * scale, h: (down + 2 * border + band) * scale };
-	const codeBox = { x: frameBox.x + border * scale, y: frameBox.y + border * scale, w: across * scale, h: down * scale };
+	const frameBox = { x: margin * scale, y: margin * scale, w: (across + 2 * border) * scale, h: (down + 2 * border + below + above) * scale };
+	const codeBox = { x: frameBox.x + border * scale, y: frameBox.y + (border + above) * scale, w: across * scale, h: down * scale };
 	const captionBox = bottomBand === 0 ? null
 		: { x: codeBox.x + scale, y: codeBox.y + codeBox.h - scale, w: codeBox.w - 2 * scale, h: bottomBand * scale };
+	const topBox = topBand === 0 ? null
+		: { x: codeBox.x + scale, y: codeBox.y - (topBand - 1) * scale, w: codeBox.w - 2 * scale, h: topBand * scale };
+	const { qx, qy } = frame(code);
+	const keepX = Math.max(0, qx - 2), keepY = Math.max(0, qy - 2);
+	const keep = { x: codeBox.x + keepX * scale, y: codeBox.y + keepY * scale, w: codeBox.w - 2 * keepX * scale, h: codeBox.h - 2 * keepY * scale };
 	//==================================================================
 	//  The logo: a share of the code's width, odd so it sits on the middle module, one module clear round it
 	//==================================================================
@@ -161,7 +242,7 @@ export function layout(code: QrCode, style: QrStyle, caption: string | null, sca
 		const first = (across - logoModules) / 2;
 		logo = { x: codeBox.x + first * scale, y: codeBox.y + first * scale, w: logoModules * scale, h: logoModules * scale };
 	}
-	return { scale, whole, frame: frameBox, border: border * scale, code: codeBox, caption: captionBox, logo, logoModules, span };
+	return { scale, whole, frame: frameBox, border: border * scale, code: codeBox, caption: captionBox, top: topBox, logo, logoModules, span, keep };
 }
 
 // Where a styled code is drawn
@@ -171,6 +252,8 @@ export interface Canvas
 	picture(image: CanvasImageSource & { width: number; height: number }, url: string, box: Box): void;
 	text(color: string, box: Box, text: string, font: string): void;
 	measure(text: string, font: string): number;
+	icon(key: string, color: string, box: Box): void;    // a one-colour icon (its text from the canvas's iconOf)
+	image(url: string, box: Box): void;    // a decoration's picture, fitted in the box
 }
 
 // The top left module of each finder square, in the code's own modules
@@ -200,7 +283,7 @@ export interface Logo
 	url: string;
 }
 
-export function draw(canvas: Canvas, code: QrCode, style: QrStyle, logo: Logo | null, caption: string | null, at: Layout)
+export function draw(canvas: Canvas, code: QrCode, style: QrStyle, logo: Logo | null, words: Words | null, at: Layout)
 {
 	const s = at.scale;
 	const qr = isQr(code);
@@ -291,24 +374,106 @@ export function draw(canvas: Canvas, code: QrCode, style: QrStyle, logo: Logo | 
 		const w = logo.image.width * ratio, h = logo.image.height * ratio;
 		canvas.picture(logo.image, logo.url, { x: at.logo.x + (at.logo.w - w) / 2, y: at.logo.y + (at.logo.h - h) / 2, w, h });
 	}
-	if (caption && at.caption)
-	{
-		const font = fontFor(canvas, caption, at.caption);
-		canvas.text(style.textColor, at.caption, caption, font);
-	}
+	if (words?.top && at.top)
+		writeWords(canvas, style, words.top, at.top, at.span * s, null);
+	if (words?.bottom && at.caption)
+		writeWords(canvas, style, words.bottom, at.caption, at.span * s, style.kindIcon ? words.icon : null);
 	// end BLOCK 4
+
+	//==================================================================
+	//  BLOCK 5 — Decorations : icons and pictures, the last on top
+	//==================================================================
+	for (const sticker of style.stickers)
+	{
+		const box = stickerBox(sticker, at);
+		if (sticker.icon)
+			canvas.icon(sticker.icon, sticker.color || style.frameColor, box);
+		else if (sticker.image)
+			canvas.image(sticker.image, box);
+	}
+	// end BLOCK 5
 }
 
-const FAMILY = `system-ui, "Segoe UI", "Leelawadee UI", "Noto Sans Thai", sans-serif`;
-
-// Bold, the largest up to 60% of the band's height that fits the band's width
-function fontFor(canvas: Canvas, text: string, band: Box): string
+// A text in its band, a line at a time; the kind's icon before the first line
+function writeWords(canvas: Canvas, style: QrStyle, text: string, box: Box, codeWidth: number, icon: string | null)
 {
-	let size = Math.max(4, band.h * 0.6);
+	const all = lines(text);
+	const lineHeight = box.h / all.length;
+	const font = fontFor(canvas, style, all, box.w, lineHeight, codeWidth, icon !== null);
+	const size = Number(/([\d.]+)px/.exec(font)?.[1] ?? 10);
+	all.forEach((line, i) =>
+	{
+		let row = { x: box.x, y: box.y + i * lineHeight, w: box.w, h: lineHeight };
+		if (i === 0 && icon)
+		{
+			const side = size * 1.1, width = canvas.measure(line, font);
+			const left = row.x + (row.w - (side * 1.3 + width)) / 2;
+			canvas.icon("fill/" + icon, style.textColor, { x: left, y: row.y + (row.h - side) / 2, w: side, h: side });
+			row = { x: left + side * 1.3, y: row.y, w: width, h: row.h };
+		}
+		if (line)
+			canvas.text(style.textColor, row, line, font);
+	});
+}
+
+// A decoration's box in pixels
+export function stickerBox(sticker: Sticker, at: Layout): Box
+{
+	const size = sticker.size * at.span * at.scale;
+	return { x: at.whole.x + sticker.x * at.whole.w - size / 2, y: at.whole.y + sticker.y * at.whole.h - size / 2, w: size, h: size };
+}
+
+// The topmost decoration at a point, or -1
+export function stickerAt(style: QrStyle, at: Layout, px: number, py: number): number
+{
+	for (let i = style.stickers.length - 1; i >= 0; i--)
+	{
+		const b = stickerBox(style.stickers[i], at);
+		if (px >= b.x && py >= b.y && px < b.x + b.w && py < b.y + b.h)
+			return i;
+	}
+	return -1;
+}
+
+// A decoration moved to centre on a point: inside the picture and off the code (out past its nearest side)
+export function place(sticker: Sticker, at: Layout, cx: number, cy: number): Sticker
+{
+	const whole = at.whole, size = sticker.size * at.span * at.scale, half = size / 2;
+	let x = Math.min(Math.max(cx, whole.x + half), Math.max(whole.x + half, whole.x + whole.w - half));
+	let y = Math.min(Math.max(cy, whole.y + half), Math.max(whole.y + half, whole.y + whole.h - half));
+	const k = at.keep;
+	if (x + half > k.x && x - half < k.x + k.w && y + half > k.y && y - half < k.y + k.h)
+	{
+		const ways: [number, number][] = [[k.x - half, y], [k.x + k.w + half, y], [x, k.y - half], [x, k.y + k.h + half]];
+		const fits = ways.filter(([wx, wy]) => wx - half >= whole.x - 0.5 && wx + half <= whole.x + whole.w + 0.5
+			&& wy - half >= whole.y - 0.5 && wy + half <= whole.y + whole.h + 0.5)
+			.sort((a, b) => Math.abs(a[0] - x) + Math.abs(a[1] - y) - (Math.abs(b[0] - x) + Math.abs(b[1] - y)));
+		if (fits.length > 0)
+			[x, y] = fits[0];
+	}
+	return { ...sticker, x: (x - whole.x) / whole.w, y: (y - whole.y) / whole.h };
+}
+
+const THAI = `"Leelawadee UI", "Noto Sans Thai", "Sarabun", "Thonburi"`;
+const FAMILIES: Record<string, string> = {
+	"": `system-ui, "Segoe UI", ${THAI}, sans-serif`,
+	sans: `"Segoe UI", Roboto, Arial, ${THAI}, sans-serif`,
+	serif: `Georgia, "Times New Roman", "Noto Serif Thai", ${THAI}, serif`,
+	mono: `Consolas, "Roboto Mono", Menlo, ${THAI}, monospace`,
+	round: `"Arial Rounded MT Bold", "Nunito", "Varela Round", ${THAI}, sans-serif`,
+};
+
+// The font for a text: the style's family, bold and italic; at Auto the largest, up to 60% of a line's
+// height, that fits every line in the width; a set size shrinks only when a line would not fit
+function fontFor(canvas: Canvas, style: QrStyle, all: string[], width: number, lineHeight: number, codeWidth: number, icon: boolean): string
+{
+	const family = FAMILIES[style.font] ?? FAMILIES[""];
+	let size = Math.max(4, style.textPercent === 0 ? lineHeight * 0.6 : codeWidth * style.textPercent / 100);
 	for (;;)
 	{
-		const font = `bold ${size.toFixed(1)}px ${FAMILY}`;
-		if (canvas.measure(text, font) <= band.w || size <= 4)
+		const font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}${size.toFixed(1)}px ${family}`;
+		const extra = icon ? size * 1.4 : 0;
+		if (all.every(line => canvas.measure(line, font) + extra <= width) || size <= 4)
 			return font;
 		size = Math.max(4, size * 0.9);
 	}
@@ -320,6 +485,10 @@ export function partAt(code: QrCode, style: QrStyle, at: Layout, px: number, py:
 	const inside = (b: Box | null) => b !== null && px >= b.x && py >= b.y && px < b.x + b.w && py < b.y + b.h;
 	if (!inside(at.whole))
 		return null;
+	if (stickerAt(style, at, px, py) >= 0)
+		return "sticker";
+	if (inside(at.top))
+		return "text";
 	if (style.frame !== "none" && !inside(at.frame))
 		return "outside";
 	if (inside(at.caption))
@@ -387,9 +556,82 @@ function trace(g: CanvasRenderingContext2D, shape: Blob)
 	g.closePath();
 }
 
-export function canvas2d(g: CanvasRenderingContext2D): Canvas
+// Decoded pictures for a 2D canvas, by "colour|icon key" or a data URL; made by pictures() before drawing
+export type Pictures = Map<string, HTMLImageElement>;
+
+// The pictures a styled code needs (its icons in their colours, its decorations' pictures), decoded
+export async function pictures(style: QrStyle, words: Words | null, iconOf: (key: string) => string | null, have: Pictures): Promise<Pictures>
+{
+	const wants: [string, string][] = [];    // [cache key, SVG text or data URL]
+	const icon = (key: string, color: string) =>
+	{
+		const svg = iconOf(key);
+		if (svg)
+			wants.push([`${color}|${key}`, "data:image/svg+xml;charset=utf-8," + encodeURIComponent(tinted(svg, color))]);
+	};
+	if (style.kindIcon && words?.bottom && words.icon)
+		icon("fill/" + words.icon, style.textColor);
+	for (const sticker of style.stickers)
+	{
+		if (sticker.icon)
+			icon(sticker.icon, sticker.color || style.frameColor);
+		else if (sticker.image)
+			wants.push([sticker.image, sticker.image]);
+	}
+	const next: Pictures = new Map();
+	await Promise.all(wants.map(async ([key, url]) =>
+	{
+		const known = have.get(key);
+		if (known)
+		{
+			next.set(key, known);
+			return;
+		}
+		const image = new Image();
+		image.src = url;
+		try
+		{
+			await image.decode();
+			next.set(key, image);
+		}
+		catch
+		{
+			// a picture that cannot be decoded is left out
+		}
+	}));
+	return next;
+}
+
+// An icon's SVG text in one colour (Phosphor draws in currentColor)
+export function tinted(svg: string, color: string): string
+{
+	return svg.replace(/currentColor/g, color);
+}
+
+function fitted(width: number, height: number, box: Box): Box
+{
+	const ratio = Math.min(box.w / width, box.h / height);
+	const w = width * ratio, h = height * ratio;
+	return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
+export function canvas2d(g: CanvasRenderingContext2D, ready: Pictures = new Map()): Canvas
 {
 	return {
+		icon(key, color, box)
+		{
+			const image = ready.get(`${color}|${key}`);
+			if (image)
+				g.drawImage(image, box.x, box.y, box.w, box.h);
+		},
+		image(url, box)
+		{
+			const image = ready.get(url);
+			if (!image)
+				return;
+			const f = fitted(image.naturalWidth || image.width, image.naturalHeight || image.height, box);
+			g.drawImage(image, f.x, f.y, f.w, f.h);
+		},
 		fill(color, shape, hole)
 		{
 			g.fillStyle = color;
@@ -448,8 +690,10 @@ function pathOf(shape: Blob): string
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// SVG text, one path a run of fills in one colour so the layers keep their order; measure: a 2D context's
-export function svgCanvas(measure: (text: string, font: string) => number): Canvas & { document(at: Layout): string }
+// SVG text, one path a run of fills in one colour so the layers keep their order; measure: a 2D context's;
+// sizes: a decoration picture's own size by its data URL (to fit it as on screen)
+export function svgCanvas(measure: (text: string, font: string) => number, iconOf: (key: string) => string | null = () => null,
+	sizes: (url: string) => [number, number] | null = () => null): Canvas & { document(at: Layout): string }
 {
 	let body = "", path = "", color = "";
 	const flush = () =>
@@ -478,10 +722,29 @@ export function svgCanvas(measure: (text: string, font: string) => number): Canv
 		{
 			flush();
 			const size = /([\d.]+)px/.exec(font)?.[1] ?? "10";
+			const family = font.slice(font.indexOf("px ") + 3);
 			body += `<text x="${n(box.x + box.w / 2)}" y="${n(box.y + box.h / 2)}" text-anchor="middle" dominant-baseline="central" `
-				+ `font-family="${escape(FAMILY)}" font-weight="bold" font-size="${size}" fill="${fill}">${escape(text)}</text>\n`;
+				+ `font-family="${escape(family)}"${font.includes("bold ") ? ` font-weight="bold"` : ""}${font.startsWith("italic ") ? ` font-style="italic"` : ""} `
+				+ `font-size="${size}" fill="${fill}">${escape(text)}</text>\n`;
 		},
 		measure,
+		icon(key, fill, box)
+		{
+			const svg = iconOf(key);
+			if (!svg)
+				return;
+			flush();
+			const view = /viewBox="([^"]+)"/.exec(svg)?.[1] ?? "0 0 256 256";
+			const inner = tinted(svg, fill).replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
+			body += `<svg x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" viewBox="${view}" fill="${fill}">${inner}</svg>\n`;
+		},
+		image(url, box)
+		{
+			flush();
+			const size = sizes(url);
+			const f = size ? fitted(size[0], size[1], box) : box;
+			body += `<image x="${n(f.x)}" y="${n(f.y)}" width="${n(f.w)}" height="${n(f.h)}" href="${url}"/>\n`;
+		},
 		document(at)
 		{
 			flush();
@@ -546,4 +809,14 @@ export function captionOf(text: string, found: QrFound, reads: string | null): s
 	else
 		caption = text.replace(/\r?\n/g, " ");
 	return caption.length > 48 ? caption.slice(0, 47) + "…" : caption;
+}
+
+// The icon for a code's kind (the desktop's QrIconSet.ForKind), or null
+export function kindIcon(kind: QrKind): string | null
+{
+	const names: Partial<Record<QrKind, string>> = {
+		Link: "web", Wifi: "wifi", Email: "mail", Phone: "phone", Sms: "sms", Contact: "contact", Event: "calendar",
+		Place: "place", Payment: "card",
+	};
+	return names[kind] ?? null;
 }
