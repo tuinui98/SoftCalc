@@ -77,7 +77,9 @@
 	});
 	let timing = $state(loadTiming());    // keep reading after a find and log each new read
 	let scanLog: ScanRead[] = $state(loadLog());
-	let started = 0, lastRead = 0, framesSince = 0, msSince = 0, lastCodes = "";
+	let started = 0, lastRead = 0, framesSince = 0, msSince = 0;
+	const seenAt = new Map<string, number>();    // timing: each code's text, last seen (performance.now)
+	const SEEN_FOR = 3000;    // ms: a code seen again within this is not a new read
 	let framesTried = 0;
 	// the APK's own camera (scanner.ts): CameraX laid over the page's square, read by zxing-cpp
 	const nativeCamera = inApp();
@@ -462,7 +464,7 @@
 		torch = caps.torch ? false : null;
 		started = lastRead = performance.now();
 		framesSince = msSince = 0;
-		lastCodes = "";
+		seenAt.clear();
 		say(`Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
 		await tick();
 		if (!video)
@@ -528,7 +530,7 @@
 		await tick();
 		started = lastRead = performance.now();
 		framesSince = msSince = 0;
-		lastCodes = "";
+		seenAt.clear();
 		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
 		try
 		{
@@ -593,30 +595,27 @@
 		return Math.round(Math.min(w * 0.7, h));
 	}
 
-	// Timing mode: a read whose codes differ from the last one logged
+	// Timing mode: a read with a code not seen in the last SEEN_FOR ms, logged with only those codes
 	function logRead(codes: QrFound[], decodeMs: number, size: number | string)
 	{
-		const key = codes.map(c => c.text).sort().join("\n");
-		if (key === lastCodes)
-		{
-			framesSince = msSince = 0;
-			lastRead = performance.now();
-			return;
-		}
 		const now = performance.now();
+		const fresh = codes.filter(c => now - (seenAt.get(c.text) ?? -Infinity) > SEEN_FOR);
+		for (const c of codes)
+			seenAt.set(c.text, now);
+		if (fresh.length === 0)
+			return;
+		codes = fresh;
 		const entry: ScanRead = {
 			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
 			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: typeof size === "number" ? `${size}x${size}` : size,
 			zoom: zoom === null ? null : Math.round(zoom * 10) / 10,
 			codes: codes.map(c => `${c.formatName ?? `QR, ${c.label}`}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
 		};
-		lastCodes = key;
 		lastRead = now;
 		framesSince = msSince = 0;
-		scanLog = [...scanLog, entry].slice(-300);
+		scanLog = [...scanLog, entry];
 		saveLog(scanLog);
-		vibrate(60);
-		flash = true;
+		flash = true;    // no vibration while timing: it shakes the picture of the next read
 		setTimeout(() => { flash = false; }, 400);
 		say(`Read ${scanLog.length}: ${codes.length} code${codes.length === 1 ? "" : "s"} after ${entry.frames} frame${entry.frames === 1 ? "" : "s"}, ` +
 			`${entry.decodeMs} ms this frame (mean ${entry.avgMs}), ${entry.sincePrev} ms since the last. ${entry.codes[0]}`);
@@ -626,7 +625,7 @@
 	{
 		timing = on;
 		saveTiming(on);
-		lastCodes = "";
+		seenAt.clear();
 		framesSince = msSince = 0;
 		lastRead = performance.now();
 	}
@@ -647,7 +646,7 @@
 	{
 		scanLog = [];
 		saveLog(scanLog);
-		lastCodes = "";
+		seenAt.clear();
 	}
 
 	async function toggleTorch()

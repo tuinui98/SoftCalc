@@ -1,14 +1,15 @@
 // scanlog.ts - the QR view's scan timing: each new read from the camera logged, kept between visits
 //
 // Timing mode (owner 2026-12-20) keeps the camera reading after a find and
-// logs a read whenever its codes differ from the last one logged: how many
-// frames it took, how long each frame's read took, and the time since the
-// camera started and since the read before. The log stays in localStorage
-// (the newest LIMIT reads) until it is cleared, and goes out as text.
+// logs a read whenever it finds a code not seen in the last few seconds
+// (owner 2026-12-21: the APK reads every frame, and a page of many codes
+// gives each frame a different part of them): how many frames it took, how
+// long each frame's read took, and the wall-clock time since the camera
+// started and since the read logged before. The log stays in localStorage
+// until it is cleared, and goes out as text.
 
 const KEY = "softcalc-qr-scanlog";
 const MODE_KEY = "softcalc-qr-timing";
-const LIMIT = 300;
 
 export interface ScanRead
 {
@@ -48,7 +49,7 @@ export function loadLog(): ScanRead[]
 
 export function saveLog(log: ScanRead[])
 {
-	localStorage.setItem(KEY, JSON.stringify(log.slice(-LIMIT)));
+	localStorage.setItem(KEY, JSON.stringify(log));
 }
 
 // The log as tab-separated text with a heading line and, at the end, the means
