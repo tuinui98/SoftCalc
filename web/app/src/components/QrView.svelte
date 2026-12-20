@@ -370,12 +370,26 @@
 		return { top, bottom, icon: what ? kindIcon(what.kind) : null };
 	}
 
-	// the icon list's module, loaded the first time a style needs an icon or the list opens
+	// the icon list's module, loaded the first time a style needs an icon or the list opens; a page left
+	// open across an update asks for a file the server no longer has: then say to load the page again
 	async function ensureIcons()
 	{
-		icons ??= await import("../lib/qr/icons");
+		try
+		{
+			icons ??= await import("../lib/qr/icons");
+		}
+		catch (error)
+		{
+			say(`The icons did not load (${String((error as Error).message ?? error).slice(0, 80)}): load the page again`, true);
+		}
 		return icons;
 	}
+
+	$effect(() =>
+	{
+		if (iconsOpen)
+			void untrack(ensureIcons);
+	});
 
 	function needsIcons(): boolean
 	{
@@ -1431,7 +1445,7 @@
 				{#if line.result !== null}<button class:on={part === "both"} use:tap={() => choosePart("both")}>Line = result</button>{/if}
 			</div>
 		{/if}
-		<textarea bind:this={box} bind:value={text} oninput={typed}
+		<textarea class="text" bind:this={box} bind:value={text} oninput={typed}
 			onfocus={() => { leaveRead(true); setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300); }} rows="4" placeholder="Text for the QR code"
 			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
 		<div class="row">
@@ -1626,7 +1640,7 @@
 					<button class="pill" use:tap={() => restyle({ ...PLAIN })} disabled={isPlain(style)}>Plain</button>
 				</div>
 				{#if style.logo && prefs.group === "qr"}<p class="hint">A logo hides part of the code: at level Auto the code is made at H (30% can be lost){asRead ? "; a code as read keeps its own level" : ""}.</p>{/if}
-				<details class="icons" bind:open={iconsOpen} ontoggle={() => { if (iconsOpen) void ensureIcons(); }}>
+				<details class="icons" bind:open={iconsOpen}>
 					<summary>Decorations ({style.stickers.length})</summary>
 					<div class="row">
 						<div class="switch" role="radiogroup" aria-label="Icon weight">
@@ -1883,7 +1897,7 @@
 		.pinned .side { position: sticky; top: 0; z-index: 2; background: var(--page); padding-top: 8px; }
 		.pinned .code canvas, .pinned .code canvas.wide { width: 50vw; height: auto; }
 		.pinned .code canvas.tall { width: auto; height: 50vw; }
-		.pinned textarea
+		.pinned textarea.text    /* the code's text only, not the Style fold's texts (owner 2026-12-21) */
 		{
 			position: sticky; top: var(--side); z-index: 2; min-height: 0; resize: none; field-sizing: content;
 			box-sizing: border-box; max-height: calc(2lh + 18px); overflow-y: auto; box-shadow: 0 6px 6px -4px var(--page);
