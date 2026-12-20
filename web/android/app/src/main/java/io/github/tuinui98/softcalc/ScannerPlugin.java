@@ -10,18 +10,23 @@
 // and the zoom. Each frame's middle square is read by zxing-cpp, the C++
 // engine zxing-wasm is built from, turned over (light on dark) every other
 // frame as on the web; a frame with codes goes to the page as "codes" with
-// its read time and the frames since the last codes sent.
+// its read time and the frames since the last codes sent, and (unless the
+// page is timing scans) the square as a grey JPEG: zxing-cpp's Android
+// wrapper gives no module matrix, so the page reads that picture again with
+// zxing-wasm to draw the code as read (owner 2026-12-21).
 
 package io.github.tuinui98.softcalc;
 
 import android.Manifest;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.util.Base64;
 import android.util.Size;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
@@ -55,6 +60,8 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.google.common.util.concurrent.ListenableFuture;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -76,6 +83,7 @@ public class ScannerPlugin extends Plugin
 	private ExecutorService reading;
 	private BarcodeReader reader;
 	private volatile boolean running;
+	private volatile boolean wantPicture = true;    // the square sent with codes found; off while timing
 	private int framesTried;    // every other frame is also read turned over
 	private int framesSince;    // frames read since the last codes sent
 	private long msSince;    // their read time, ms
@@ -87,6 +95,7 @@ public class ScannerPlugin extends Plugin
 	@PluginMethod
 	public void start(PluginCall call)
 	{
+		wantPicture = !Boolean.FALSE.equals(call.getBoolean("picture", true));
 		if (getPermissionState("camera") != PermissionState.GRANTED)
 		{
 			requestPermissionForAlias("camera", call, "cameraAnswered");
@@ -102,6 +111,14 @@ public class ScannerPlugin extends Plugin
 			open(call);
 		else
 			call.reject("not allowed", "NotAllowedError");
+	}
+
+	// picture({ on }): the square sent with the codes found (off while the page times scans)
+	@PluginMethod
+	public void picture(PluginCall call)
+	{
+		wantPicture = !Boolean.FALSE.equals(call.getBoolean("on", true));
+		call.resolve();
 	}
 
 	// place({ x, y, side, clipTop }): the square moved (the page scrolled or turned)
@@ -295,6 +312,8 @@ public class ScannerPlugin extends Plugin
 			found.put("size", side + "x" + side);
 			ScanOverlay shown = overlay;
 			found.put("zoom", shown == null ? 1 : Math.round(shown.zoom * 10) / 10.0);
+			if (wantPicture)
+				found.put("picture", square(image, (w - side) / 2, (h - side) / 2, side));
 			framesSince = 0;
 			msSince = 0;
 			notifyListeners("codes", found);
@@ -307,6 +326,29 @@ public class ScannerPlugin extends Plugin
 		{
 			image.close();
 		}
+	}
+
+	// The frame's middle square, its brightness (the Y plane) as a grey JPEG in base64
+	private static String square(ImageProxy image, int left, int top, int side)
+	{
+		ImageProxy.PlaneProxy plane = image.getPlanes()[0];
+		ByteBuffer bytes = plane.getBuffer();
+		int rowStride = plane.getRowStride(), pixelStride = plane.getPixelStride();
+		int[] pixels = new int[side * side];
+		for (int y = 0; y < side; y++)
+		{
+			int row = (top + y) * rowStride + left * pixelStride;
+			for (int x = 0; x < side; x++)
+			{
+				int v = bytes.get(row + x * pixelStride) & 0xff;
+				pixels[y * side + x] = 0xff000000 | (v << 16) | (v << 8) | v;
+			}
+		}
+		Bitmap bitmap = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888);
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out);
+		bitmap.recycle();
+		return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
 	}
 
 	//==================================================================

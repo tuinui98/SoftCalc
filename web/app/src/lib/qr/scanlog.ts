@@ -6,10 +6,12 @@
 // gives each frame a different part of them): how many frames it took, how
 // long each frame's read took, and the wall-clock time since the camera
 // started and since the read logged before. The log stays in localStorage
-// until it is cleared, and goes out as text.
+// (the newest LIMIT reads, owner 2026-12-21) until it is cleared, and goes
+// out as text.
 
 const KEY = "softcalc-qr-scanlog";
 const MODE_KEY = "softcalc-qr-timing";
+const LIMIT = 1000;
 
 export interface ScanRead
 {
@@ -49,7 +51,7 @@ export function loadLog(): ScanRead[]
 
 export function saveLog(log: ScanRead[])
 {
-	localStorage.setItem(KEY, JSON.stringify(log));
+	localStorage.setItem(KEY, JSON.stringify(log.slice(-LIMIT)));
 }
 
 // The log as tab-separated text with a heading line and, at the end, the means
