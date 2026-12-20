@@ -31,7 +31,8 @@
 	import QrMakeSheet from "./QrMakeSheet.svelte";
 	import { FONTS, FRAMES, MAX_STICKERS, PALETTES, PARTS, SHAPES, applyPalette, canvas2d, captionOf, colourWarning, draw as drawArt,
 		isPlain, kindIcon, layout as artLayout, loadStyle, partAt, pictures, place as placeSticker, saveStyle, stickerAt, stickerBox, tinted,
-		PLAIN, type Logo, type Part as StylePart, type Pictures, type QrStyle, type Sticker, type Words } from "../lib/qr/art";
+		PLAIN, checked, type Logo, type Part as StylePart, type Pictures, type QrStyle, type Sticker, type Words } from "../lib/qr/art";
+	import { deleteSaved, exportText, importText, loadSaved, newId, putSaved, type SavedCode } from "../lib/qr/saved";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -76,6 +77,16 @@
 	const touches = new Map<number, [number, number]>();
 	let grip: { gap: number; size: number; dx: number; dy: number; moved: boolean } | null = null;
 	let stickerInput: HTMLInputElement;
+	// Saved codes (W4c)
+	let savedOpen = $state(false);
+	let savedList: SavedCode[] = $state([]);
+	let savedQuery = $state("");
+	let savedNote = $state("");
+	let openedId: string | null = $state(null);    // the kept code shown now, for Update
+	let renaming: string | null = $state(null);
+	let ask: { act: "new" | "update" | "delete"; words: string; code?: SavedCode } | null = $state(null);
+	const savedShown = $derived(savedList.filter(c => !savedQuery.trim()
+		|| (c.name + "\n" + c.text).toLowerCase().includes(savedQuery.trim().toLowerCase())));
 	let logoInput: HTMLInputElement;
 	const SWATCHES = ["#000000", "#FFFFFF", "#374151", "#9CA3AF", "#1E3A8A", "#1D4ED8", "#0E7490", "#14532D", "#15803D",
 		"#65A30D", "#CA8A04", "#C2410C", "#B91C1C", "#BE185D", "#701A75", "#6D28D9", "#3E2723", "#FFF8E1"];
@@ -219,7 +230,7 @@
 	// a menu or a form ends the scan: the APK's camera lies over the page and would cover them
 	$effect(() =>
 	{
-		if ((menu !== null || maker !== null) && untrack(() => scanning))
+		if ((menu !== null || maker !== null || savedOpen) && untrack(() => scanning))
 			untrack(stopCamera);
 	});
 
@@ -803,6 +814,181 @@
 		void redraw();
 	}
 
+	//==================================================================
+	//  Saved codes (W4c): kept in the browser, opened, changed, shared with the desktop as a file
+	//==================================================================
+	async function openSavedList()
+	{
+		savedOpen = true;
+		ask = null;
+		try
+		{
+			savedList = await loadSaved();
+		}
+		catch (error)
+		{
+			savedNote = `This browser would not open its storage: ${String(error)}`;
+		}
+	}
+
+	// what is shown now as a kept code
+	function currentCode(id: string, name: string, created: string): SavedCode
+	{
+		const now = new Date().toISOString();
+		const bar = prefs.group !== "qr";
+		return {
+			id, name, text, level: !bar && prefs.level !== "auto" ? prefs.level : null, version: bar ? null : version,
+			mask: bar ? null : mask, format: bar ? format : null, barHeight: prefs.barHeight, rowHeight: prefs.rowHeight,
+			rectangle: format === "DATA_MATRIX" && !prefs.square, turned: prefs.turned, style: $state.snapshot(style),
+			created, modified: now,
+		};
+	}
+
+	// a Wi-Fi password or a PromptPay ID is kept as typed: asked first (as the desktop)
+	function secretIn(): string | null
+	{
+		if (what?.kind === "Wifi" && what.password)
+			return "the Wi-Fi password";
+		if (what?.kind === "Payment")
+			return "the PromptPay ID";
+		return null;
+	}
+
+	function saveNew(confirmed = false)
+	{
+		if (!text)
+			return;
+		const secret = secretIn();
+		if (secret && !confirmed)
+		{
+			ask = { act: "new", words: `This keeps ${secret} as typed, in this browser's storage. Save it?` };
+			return;
+		}
+		ask = null;
+		// a name from what the code holds (a network's name, never its password)
+		const name = ((what ? captionOf(text, what, made?.code?.reads ?? null) : null) ?? text.replace(/\s+/g, " ")).slice(0, 40);
+		const code = currentCode(newId(), name, new Date().toISOString());
+		void putSaved(code).then(async () =>
+		{
+			openedId = code.id;
+			savedList = await loadSaved();
+			savedNote = `Saved as "${code.name}"`;
+		}).catch(error => { savedNote = `Not saved: ${String(error)}`; });
+	}
+
+	function update(confirmed = false)
+	{
+		const old = savedList.find(c => c.id === openedId);
+		if (!old || !text)
+			return;
+		const secret = secretIn();
+		if (secret && !confirmed)
+		{
+			ask = { act: "update", words: `This keeps ${secret} as typed, in this browser's storage. Update "${old.name}"?` };
+			return;
+		}
+		ask = null;
+		void putSaved(currentCode(old.id, old.name, old.created)).then(async () =>
+		{
+			savedList = await loadSaved();
+			savedNote = `Updated "${old.name}"`;
+		});
+	}
+
+	function openCode(code: SavedCode)
+	{
+		leaveRead(false);
+		found = [];
+		chosen = null;
+		readFrom = "";
+		showPassword = false;
+		const kind = code.format ? barcodeKind(code.format) : undefined;
+		prefs.group = !kind ? "qr" : kind.is2D ? "2d" : "1d";
+		if (kind?.is2D)
+			prefs.kind2D = kind.format;
+		else if (kind)
+			prefs.kind1D = kind.format;
+		prefs.barHeight = code.barHeight;
+		prefs.rowHeight = code.rowHeight;
+		prefs.square = !code.rectangle;
+		prefs.turned = code.turned;
+		prefs.level = code.level ?? "auto";
+		savePrefs(prefs);
+		version = code.version;
+		mask = code.mask;
+		text = code.text;
+		drawnText = code.text;    // so redraw keeps the mask
+		style = checked(code.style);
+		saveStyle(style);
+		chosenSticker = -1;
+		openedId = code.id;
+		savedOpen = false;
+		void loadLogo().then(() => void redraw());
+	}
+
+	async function renameCode(code: SavedCode, name: string)
+	{
+		const trimmed = name.trim();
+		renaming = null;
+		if (!trimmed || trimmed === code.name)
+			return;
+		await putSaved({ ...code, name: trimmed, modified: new Date().toISOString() });
+		savedList = await loadSaved();
+	}
+
+	async function duplicateCode(code: SavedCode)
+	{
+		const now = new Date().toISOString();
+		await putSaved({ ...code, id: newId(), name: `${code.name} (copy)`, created: now, modified: now });
+		savedList = await loadSaved();
+	}
+
+	async function deleteCode(code: SavedCode, confirmed = false)
+	{
+		if (!confirmed)
+		{
+			ask = { act: "delete", words: `Delete "${code.name}"? It cannot be undone.`, code };
+			return;
+		}
+		ask = null;
+		await deleteSaved(code.id);
+		if (openedId === code.id)
+			openedId = null;
+		savedList = await loadSaved();
+		savedNote = `Deleted "${code.name}"`;
+	}
+
+	async function exportCodes()
+	{
+		if (savedList.length === 0)
+			return;
+		const name = exportNames().qr.replace("-qr-", "-qr-codes-").replace(/\.png$/, ".json");
+		const folder = await saveFiles([{ name, type: "application/json", bytes: new TextEncoder().encode(exportText(savedList)) }]);
+		savedNote = `Exported ${savedList.length} code${savedList.length === 1 ? "" : "s"} to ${name} in ${folder}; the desktop's Saved tab imports it`;
+	}
+
+	// codes from a file: one with the same id as a kept code is left (said so)
+	async function importCodes()
+	{
+		const files = await pickFiles(".json,application/json");
+		if (files.length === 0)
+			return;
+		const { codes, error } = importText(await files[0].text());
+		if (error)
+		{
+			savedNote = `${files[0].name}: ${error}`;
+			return;
+		}
+		const have = new Set(savedList.map(c => c.id));
+		const fresh = codes.filter(c => !have.has(c.id));
+		for (const code of fresh)
+			await putSaved(code);
+		savedList = await loadSaved();
+		const kept = codes.length - fresh.length;
+		savedNote = `Imported ${fresh.length} code${fresh.length === 1 ? "" : "s"} from ${files[0].name}`
+			+ (kept > 0 ? `; ${kept} already here left as they are` : "");
+	}
+
 	async function picture()
 	{
 		const files = await pickFiles("image/*");
@@ -1350,6 +1536,7 @@
 		<button use:tap={() => { maker = WIFI; }}>Wi-Fi</button>
 		<button use:tap={() => { maker = PROMPTPAY; }}>PromptPay</button>
 		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
+		<button use:tap={() => void openSavedList()}>Saved</button>
 	</div>
 	<div class="body">
 		<div class="side" bind:offsetHeight={sideHeight}>
@@ -1695,6 +1882,51 @@
 	</div>
 {/if}
 
+{#if savedOpen}
+	<div class="shade" role="presentation" onclick={() => { savedOpen = false; }}></div>
+	<div class="menu saved" role="dialog" aria-label="Saved codes">
+		<div class="menu-title">Saved codes ({savedList.length})</div>
+		<div class="row">
+			<button class="pill strong" use:tap={() => saveNew()} disabled={!text}>Save as new</button>
+			{#if openedId && savedList.some(c => c.id === openedId)}
+				<button class="pill" use:tap={() => update()} disabled={!text}>Update "{savedList.find(c => c.id === openedId)?.name}"</button>
+			{/if}
+			<button class="pill" use:tap={() => void exportCodes()} disabled={savedList.length === 0}>Export</button>
+			<button class="pill" use:tap={() => void importCodes()}>Import</button>
+		</div>
+		{#if ask}
+			<div class="ask">
+				<p>{ask.words}</p>
+				<div class="row">
+					<button class="pill strong" use:tap={() => { const a = ask!; if (a.act === "new") saveNew(true); else if (a.act === "update") update(true); else if (a.code) void deleteCode(a.code, true); }}>
+						{ask.act === "delete" ? "Delete" : "Save"}</button>
+					<button class="pill" use:tap={() => { ask = null; }}>Cancel</button>
+				</div>
+			</div>
+		{/if}
+		{#if savedNote}<p class="hint">{savedNote}</p>{/if}
+		{#if savedList.length > 5}<input class="search" type="search" placeholder="Search names and texts" bind:value={savedQuery} />{/if}
+		{#each savedShown as code (code.id)}
+			<div class="kept" class:on={code.id === openedId}>
+				{#if renaming === code.id}
+					<input class="rename" value={code.name} aria-label="Name" onkeydown={e => { if (e.key === "Enter") void renameCode(code, e.currentTarget.value); if (e.key === "Escape") renaming = null; }}
+						onblur={e => void renameCode(code, e.currentTarget.value)} />
+				{:else}
+					<button class="open" use:tap={() => openCode(code)}>
+						<span class="name">{code.name || "(no name)"}</span>
+						<span class="sub">{code.format ? barcodeKind(code.format)?.name : "QR"}{isPlain(code.style) ? "" : ", styled"} · {new Date(code.modified).toLocaleDateString()}</span>
+					</button>
+				{/if}
+				<button class="pill" use:tap={() => { renaming = code.id; }}>Rename</button>
+				<button class="pill" use:tap={() => void duplicateCode(code)} title="Duplicate">Copy</button>
+				<button class="pill" use:tap={() => void deleteCode(code)}>Delete</button>
+			</div>
+		{:else}
+			<p class="hint">{savedList.length === 0 ? "Nothing kept yet: Save as new keeps the code shown, with its style." : "None match."}</p>
+		{/each}
+	</div>
+{/if}
+
 {#if maker}
 	<QrMakeSheet {maker} start={editing?.values ?? null} edit={editing?.edit ?? null} onmake={value => { editing = null; madeText(value); }}
 		onclose={() => { maker = null; editing = null; }} />
@@ -1873,6 +2105,32 @@
 	.swatch.on { outline: 3px solid var(--select); outline-offset: 1px; }
 	.swatch.other input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 	.code canvas.handled { touch-action: none; }
+	.menu.saved { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+	.menu.saved .menu-title { padding: 0 2px; }
+	.menu.saved .row { display: flex; flex-wrap: wrap; gap: 6px; }
+	.menu.saved button.pill
+	{
+		height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 17px; font-size: 15px; text-align: center;
+	}
+	.menu.saved button.pill.strong { border-color: var(--select); color: var(--select); }
+	.menu.saved .kept button.pill { padding: 0 10px; font-size: 14px; }
+	.ask { border: 1px solid var(--select); border-radius: 10px; padding: 8px 10px; }
+	.ask p { margin: 0 0 6px; font-size: 15px; }
+	.search, .rename
+	{
+		font: inherit; font-size: 16px; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+		background: var(--page); color: var(--ink); min-width: 0;
+	}
+	.kept { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+	.kept .open, .kept .rename { flex: 1 1 auto; min-width: 0; }
+	.menu.saved .kept .open
+	{
+		display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: none; background: none;
+		color: var(--ink); font: inherit; padding: 4px 0;
+	}
+	.kept.on .name { color: var(--select); }
+	.kept .name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+	.kept .sub { font-size: 13px; color: var(--faint); }
 	.grid textarea
 	{
 		font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; resize: vertical;
