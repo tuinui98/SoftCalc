@@ -17,6 +17,7 @@
 	import { openFile, readClipboard, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
+	import { loadLog, loadTiming, logText, saveLog, saveTiming, stamp, type ScanRead } from "../lib/qr/scanlog";
 	import { tapOn } from "../lib/repeat";
 	import { draw, frame, make, read, STANDARD_WEIGHTS, type QrMade } from "../lib/qr/code";
 	import { KINDS, fromName, kindOf as barcodeKind, makeBarcode } from "../lib/qr/barcode";
@@ -60,6 +61,19 @@
 	const fingers = new Map<number, { x: number; y: number }>();
 	let pinch: { gap: number; zoom: number } | null = null;
 	let gestureMoved = false;    // two fingers or a drag: no focus when the fingers lift
+	let torch: boolean | null = $state(null);    // the camera's light on or off; null when it has none
+	let frameSize = $state({ w: 0, h: 0 });    // the camera's picture, for the box drawn on it
+	const readBox = $derived.by(() =>
+	{
+		const { w, h } = frameSize;
+		if (!w || !h)
+			return null;
+		const side = cropSide(w, h);
+		return { width: side / w * 100, height: side / h * 100 };
+	});
+	let timing = $state(loadTiming());    // keep reading after a find and log each new read
+	let scanLog: ScanRead[] = $state(loadLog());
+	let started = 0, lastRead = 0, framesSince = 0, msSince = 0, lastCodes = "";
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
@@ -410,14 +424,19 @@
 			return;
 		}
 		scanning = true;
-		const caps = (stream.getVideoTracks()[0].getCapabilities?.() ?? {}) as { zoom?: { min: number } };
+		const caps = (stream.getVideoTracks()[0].getCapabilities?.() ?? {}) as { zoom?: { min: number }; torch?: boolean };
 		zoom = caps.zoom ? (stream.getVideoTracks()[0].getSettings() as { zoom?: number }).zoom ?? caps.zoom.min : null;
+		torch = caps.torch ? false : null;
+		started = lastRead = performance.now();
+		framesSince = msSince = 0;
+		lastCodes = "";
 		say(`Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
 		await tick();
 		if (!video)
 			return;
 		video.srcObject = stream;
 		await video.play().catch(() => {});
+		frameSize = { w: video.videoWidth, h: video.videoHeight };
 		scan();
 	}
 
@@ -432,16 +451,28 @@
 					scan();
 				return;
 			}
-			// the middle 60% each way (the box drawn on the picture): a 1920x1080 frame read whole is slow
+			// a square in the middle, 70% of the width (the box drawn on the picture): a whole 1920x1080 frame is slow
+			if (frameSize.w !== video.videoWidth || frameSize.h !== video.videoHeight)
+				frameSize = { w: video.videoWidth, h: video.videoHeight };
+			const side = cropSide(video.videoWidth, video.videoHeight);
+			const sx = Math.round((video.videoWidth - side) / 2), sy = Math.round((video.videoHeight - side) / 2);
 			const frame = document.createElement("canvas");
-			const sx = Math.round(video.videoWidth * 0.2), sy = Math.round(video.videoHeight * 0.2);
-			frame.width = video.videoWidth - 2 * sx;
-			frame.height = video.videoHeight - 2 * sy;
+			frame.width = frame.height = side;
 			const g = frame.getContext("2d", { willReadFrequently: true })!;
-			g.drawImage(video, sx, sy, frame.width, frame.height, 0, 0, frame.width, frame.height);
-			const codes = await read(g.getImageData(0, 0, frame.width, frame.height)).catch(() => []);
+			const began = performance.now();
+			g.drawImage(video, sx, sy, side, side, 0, 0, side, side);
+			const codes = await read(g.getImageData(0, 0, side, side)).catch(() => []);
+			const decodeMs = Math.round(performance.now() - began);
+			framesSince++;
+			msSince += decodeMs;
 			if (!scanning)
 				return;
+			if (codes.length > 0 && timing)
+			{
+				logRead(codes, decodeMs, side);
+				scan();
+				return;
+			}
 			if (codes.length > 0)
 			{
 				stopCamera();
@@ -453,6 +484,84 @@
 			}
 			scan();
 		}, 250);
+	}
+
+	// The side of the square read from a w x h frame: 70% of the width, no more than the height
+	function cropSide(w: number, h: number)
+	{
+		return Math.round(Math.min(w * 0.7, h));
+	}
+
+	// Timing mode: a read whose codes differ from the last one logged
+	function logRead(codes: QrFound[], decodeMs: number, side: number)
+	{
+		const key = codes.map(c => c.text).sort().join("\n");
+		if (key === lastCodes)
+		{
+			framesSince = msSince = 0;
+			lastRead = performance.now();
+			return;
+		}
+		const now = performance.now();
+		const entry: ScanRead = {
+			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
+			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: `${side}x${side}`, zoom,
+			codes: codes.map(c => `${c.formatName ?? c.label}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
+		};
+		lastCodes = key;
+		lastRead = now;
+		framesSince = msSince = 0;
+		scanLog = [...scanLog, entry].slice(-300);
+		saveLog(scanLog);
+		vibrate(60);
+		flash = true;
+		setTimeout(() => { flash = false; }, 400);
+		say(`Read ${scanLog.length}: ${codes.length} code${codes.length === 1 ? "" : "s"} after ${entry.frames} frame${entry.frames === 1 ? "" : "s"}, ` +
+			`${entry.decodeMs} ms this frame (mean ${entry.avgMs}), ${entry.sincePrev} ms since the last. ${entry.codes[0]}`);
+	}
+
+	function setTiming(on: boolean)
+	{
+		timing = on;
+		saveTiming(on);
+		lastCodes = "";
+		framesSince = msSince = 0;
+		lastRead = performance.now();
+	}
+
+	async function copyLog()
+	{
+		await copy(logText(scanLog));
+	}
+
+	async function saveLogFile()
+	{
+		const name = exportNames().qr.replace("-qr-", "-scanlog-").replace(/\.png$/, ".tsv");
+		const folder = await saveFiles([{ name, type: "text/tab-separated-values", bytes: new TextEncoder().encode(logText(scanLog)) }]);
+		say(`Saved the scan log ${name} to ${folder}`);
+	}
+
+	function clearLog()
+	{
+		scanLog = [];
+		saveLog(scanLog);
+		lastCodes = "";
+	}
+
+	async function toggleTorch()
+	{
+		const track = stream?.getVideoTracks()[0];
+		if (!track || torch === null)
+			return;
+		try
+		{
+			await track.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] });
+			torch = !torch;
+		}
+		catch
+		{
+			say("The camera's light did not switch", true);
+		}
 	}
 
 	// Fingers on the camera's picture: two pinch the camera's zoom, one lifted where it went down focuses
@@ -562,6 +671,7 @@
 		scanning = false;
 		focusAt = null;
 		zoom = null;
+		torch = null;
 		fingers.clear();
 		pinch = null;
 		clearTimeout(focusTimer);
@@ -697,7 +807,17 @@
 				<div class="lens">
 					<video bind:this={video} playsinline muted onpointerdown={fingerDown} onpointermove={fingerMove}
 						onpointerup={fingerUp} onpointercancel={fingerUp}></video>
-					<span class="box"></span>
+					{#if readBox}
+						<span class="box" style:width="{readBox.width}%" style:height="{readBox.height}%"></span>
+					{/if}
+					<button class="torch" class:on={torch} disabled={torch === null} use:tap={() => void toggleTorch()}
+						aria-label={torch === null ? "This camera has no light" : torch ? "Light off" : "Light on"}>
+						<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+							stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M7 3h10l-2 6H9z" fill={torch ? "currentColor" : "none"} /><path d="M9 9h6v12H9z" /><path d="M12 13v2" />
+							{#if torch === null}<path d="M4 4l16 16" />{/if}
+						</svg>
+					</button>
 					{#if zoom !== null && zoom > 1.05}
 						<span class="zoom">{zoom.toFixed(1)}x</span>
 					{/if}
@@ -705,7 +825,10 @@
 						<span class="ring" style:left="{focusAt.x}px" style:top="{focusAt.y}px"></span>
 					{/if}
 				</div>
-				<button class="pill" use:tap={stopCamera}>Stop camera</button>
+				<div class="camera-row">
+					<button class="pill" use:tap={stopCamera}>Stop camera</button>
+					<label class="timing"><input type="checkbox" checked={timing} onchange={e => setTiming(e.currentTarget.checked)} /> Time scans</label>
+				</div>
 			</div>
 		{/if}
 		<div class="code" class:hidden={scanning || !made?.code} class:flash>
@@ -714,6 +837,18 @@
 		</div>
 		<div class="main">
 		<p class="info" class:bad={infoBad}>{info}</p>
+
+		{#if timing || scanLog.length > 0}
+			<details class="scanlog">
+				<summary>Scan log ({scanLog.length})</summary>
+				<div class="row">
+					<button class="pill" use:tap={() => void copyLog()} disabled={scanLog.length === 0}>Copy log</button>
+					<button class="pill" use:tap={() => void saveLogFile()} disabled={scanLog.length === 0}>Save log</button>
+					<button class="pill" use:tap={clearLog} disabled={scanLog.length === 0}>Clear log</button>
+				</div>
+				<pre>{logText(scanLog.slice(-20))}</pre>
+			</details>
+		{/if}
 
 		{#if found.length > 1}
 			<div class="found">
@@ -946,9 +1081,21 @@
 	.lens { position: relative; max-width: min(100%, 420px); }
 	.box
 	{
-		position: absolute; inset: 20%; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 6px;
+		position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 6px;
 		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); pointer-events: none;
 	}
+	.torch
+	{
+		position: absolute; left: 8px; top: 8px; width: 40px; height: 40px; border: none; border-radius: 20px;
+		background: rgba(0, 0, 0, 0.55); color: #fff; display: grid; place-items: center; padding: 0;
+	}
+	.torch.on { color: #ffd54a; }
+	.torch:disabled { opacity: 0.6; }
+	.camera-row { display: flex; align-items: center; gap: 12px; }
+	.timing { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+	.scanlog summary { cursor: pointer; font-size: 14px; }
+	.scanlog .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+	.scanlog pre { margin: 0; font-size: 11px; max-height: 40vh; overflow: auto; white-space: pre; }
 	.zoom
 	{
 		position: absolute; right: 8px; top: 8px; padding: 2px 8px; border-radius: 10px; font-size: 13px;
