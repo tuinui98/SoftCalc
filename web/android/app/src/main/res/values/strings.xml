@@ -6,4 +6,5 @@
     <string name="custom_url_scheme">io.github.tuinui98.softcalc</string>
     <string name="shortcut_scan_short">Scan QR</string>
     <string name="shortcut_scan_long">Scan a QR code or barcode</string>
+    <string name="tile_calc">SoftCalc</string>
 </resources>

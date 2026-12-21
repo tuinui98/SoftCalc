@@ -12,6 +12,7 @@ export interface NativeCode
 	text: string;
 	format: string;    // zxing-cpp's name: QR_CODE, EAN_13, DATA_MATRIX...
 	ecLevel: string;
+	version?: string;    // the symbol's version, as zxing-cpp's extra gives it
 }
 
 export interface NativeFrame

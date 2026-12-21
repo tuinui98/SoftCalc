@@ -938,8 +938,20 @@ ends 1:1, the drag insert line is visible enough on dark.
           4 s later or when QR closes; a running app opens the camera again.
           Measured with adb (SoftCalcTime log lines): first camera frame
           cold 1.6-1.8 s (iQOO), 1.8-1.9 s (tablet); warm 0.9-1.2 s.
-          Next: a Quick Settings tile; maybe the camera started natively
-          while the web view loads (about 0.4 s less, cold).
+          [x] (built 2026-12-21, owner to add and test) the Scan QR tile in
+          Quick Settings (ScanTileService; unlock first on a locked
+          screen). The scan log has bytes and version columns (big.html
+          makes random sizes). Owner tested the tile 2026-12-21: OK.
+          [x] (built 2026-12-21, owner to add and test) a SoftCalc tile
+          that opens the calculator as the launcher icon does
+          (CalcTileService; both tiles share LaunchTileService).
+          [x] (built 2026-12-21) Early camera: a cold start on the link
+          opens the camera in ScannerPlugin.load, hidden, while the web
+          view loads; the page's start places it. First frame cold
+          1.31-1.36 s (iQOO), 1.34-1.42 s (tablet), from 1.6-1.9 s.
+          Large codes (random 50-2892 bytes, a new one each second, both
+          APKs read all): phone decode 21 ms (v1-10) to 35 ms (v36-40),
+          tablet 30 to 47 ms; a v36-40 code read about 80 ms later.
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
         dialog (name, password with Show, WPA/WEP/None, hidden) gives
         WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing

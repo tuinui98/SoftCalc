@@ -14,11 +14,21 @@
 // page is timing scans) the square as a grey JPEG: zxing-cpp's Android
 // wrapper gives no module matrix, so the page reads that picture again with
 // zxing-wasm to draw the code as read (owner 2026-12-21).
+// Early start (owner 2026-12-21): a cold start on the Scan QR link opens the
+// camera here, hidden, while the web view still loads (load, before the
+// page), so the camera's exposure and focus settle meanwhile; the page's
+// start then only places it. Codes found before the page listens are kept
+// for it (the first frame's); a camera the page does not ask for closes
+// after EARLY_MS.
 
 package io.github.tuinui98.softcalc;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -75,6 +85,7 @@ import zxingcpp.BarcodeReader;
 public class ScannerPlugin extends Plugin
 {
 	private static final float BOX = 0.7f;    // the read box: 70% of the picture's shorter side
+	private static final long EARLY_MS = 6000;    // an early camera the page does not ask for closes
 
 	private FrameLayout frame;    // the square laid over the page: the picture and what is drawn on it
 	private PreviewView preview;
@@ -86,6 +97,15 @@ public class ScannerPlugin extends Plugin
 	private volatile boolean running;
 	private volatile boolean firstFrame, firstCode;    // logged once a start, for the launch timing (owner 2026-12-21)
 	private volatile boolean wantPicture = true;    // the square sent with codes found; off while timing
+	private volatile boolean early;    // opened before the page asked (the Scan QR link, cold)
+	private volatile JSObject earlyFound;    // the first codes found while early, sent once the page starts
+	private PluginCall waitingStart;    // the page's start while an early camera is still binding
+	private final Handler main = new Handler(Looper.getMainLooper());
+	private final Runnable giveUp = () ->
+	{
+		if (early)
+			close();
+	};
 	private int framesTried;    // every other frame is also read turned over
 	private int framesSince;    // frames read since the last codes sent
 	private long msSince;    // their read time, ms
@@ -103,7 +123,42 @@ public class ScannerPlugin extends Plugin
 			requestPermissionForAlias("camera", call, "cameraAnswered");
 			return;
 		}
+		if (early && running)
+		{
+			getActivity().runOnUiThread(() ->
+			{
+				early = false;
+				main.removeCallbacks(giveUp);
+				Log.i("SoftCalcTime", "camera-early-taken " + System.currentTimeMillis());
+				lay(call);
+				if (camera != null)
+					answer(call);
+				else
+					waitingStart = call;
+				JSObject kept = earlyFound;
+				earlyFound = null;
+				if (kept != null)
+					notifyListeners("codes", kept);    // the page listens before it starts
+			});
+			return;
+		}
 		open(call);
+	}
+
+	// A cold start on the Scan QR link: the camera opened now, before the page (owner 2026-12-21)
+	@Override
+	public void load()
+	{
+		Intent intent = getActivity().getIntent();
+		Uri link = intent == null ? null : intent.getData();
+		if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || link == null
+			|| !"qr".equals(link.getHost()) || !"/camera".equals(link.getPath()))
+			return;
+		if (getPermissionState("camera") != PermissionState.GRANTED)
+			return;    // the page asks for it
+		Log.i("SoftCalcTime", "camera-early " + System.currentTimeMillis());
+		early = true;
+		open(null);
 	}
 
 	@PermissionCallback
@@ -153,13 +208,18 @@ public class ScannerPlugin extends Plugin
 	//==================================================================
 	//  The camera
 	//==================================================================
+	// call: the page's start; null for an early camera (hidden until the page places it)
 	private void open(PluginCall call)
 	{
 		Log.i("SoftCalcTime", "camera-open " + System.currentTimeMillis());
 		firstFrame = firstCode = true;
 		getActivity().runOnUiThread(() ->
 		{
+			boolean keepEarly = early && call == null;
 			close();
+			early = keepEarly;
+			if (keepEarly)
+				main.postDelayed(giveUp, EARLY_MS);
 			Context context = getContext();
 			frame = new FrameLayout(context);
 			frame.setBackgroundColor(Color.BLACK);
@@ -171,7 +231,10 @@ public class ScannerPlugin extends Plugin
 			frame.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			ViewGroup content = getActivity().findViewById(android.R.id.content);
 			content.addView(frame, new FrameLayout.LayoutParams(1, 1));
-			lay(call);
+			if (call != null)
+				lay(call);
+			else
+				frame.setAlpha(0f);
 
 			reader = new BarcodeReader();
 			reader.getOptions().setTryHarder(true);
@@ -191,8 +254,10 @@ public class ScannerPlugin extends Plugin
 				}
 				catch (Exception error)
 				{
+					PluginCall asked = call != null ? call : waitingStart;
 					close();
-					call.reject("The camera did not start: " + error.getMessage(), "NotReadableError");
+					if (asked != null)
+						asked.reject("The camera did not start: " + error.getMessage(), "NotReadableError");
 				}
 			}, ContextCompat.getMainExecutor(context));
 		});
@@ -202,7 +267,8 @@ public class ScannerPlugin extends Plugin
 	{
 		if (!running)
 		{
-			call.reject("stopped");
+			if (call != null)
+				call.reject("stopped");
 			return;
 		}
 		provider = found;
@@ -223,15 +289,32 @@ public class ScannerPlugin extends Plugin
 		overlay.torchable = camera.getCameraInfo().hasFlashUnit();
 		overlay.zoom = zoom == null ? 1f : zoom.getZoomRatio();
 		overlay.invalidate();
+		PluginCall asked = call != null ? call : waitingStart;
+		waitingStart = null;
+		if (asked != null)
+			answer(asked);
+	}
+
+	// The page's start answered: how far the camera zooms, and whether it has a light
+	private void answer(PluginCall call)
+	{
+		Camera now = camera;
+		ZoomState zoom = now == null ? null : now.getCameraInfo().getZoomState().getValue();
 		JSObject answer = new JSObject();
 		answer.put("zoomMax", zoom == null ? 1 : zoom.getMaxZoomRatio());
-		answer.put("torch", overlay.torchable);
+		answer.put("torch", overlay != null && overlay.torchable);
 		call.resolve(answer);
 	}
 
 	private void close()
 	{
 		running = false;
+		early = false;
+		earlyFound = null;
+		main.removeCallbacks(giveUp);
+		if (waitingStart != null)
+			waitingStart.reject("stopped");
+		waitingStart = null;
 		if (provider != null)
 			provider.unbindAll();
 		provider = null;
@@ -251,6 +334,7 @@ public class ScannerPlugin extends Plugin
 	{
 		if (frame == null)
 			return;
+		frame.setAlpha(1f);
 		float density = getContext().getResources().getDisplayMetrics().density;
 		int[] web = new int[2], root = new int[2];
 		getBridge().getWebView().getLocationOnScreen(web);
@@ -316,6 +400,10 @@ public class ScannerPlugin extends Plugin
 				code.put("text", result.getText());
 				code.put("format", result.getFormat().name());
 				code.put("ecLevel", result.getEcLevel());
+				// the symbol's version (QR 1-40, Micro QR, Data Matrix size...) for the timing log (owner 2026-12-21)
+				Object version = result.getExtra() == null ? null : result.getExtra().get("Version");
+				if (version != null)
+					code.put("version", String.valueOf(version));
 				codes.put(code);
 			}
 			JSObject found = new JSObject();
@@ -330,6 +418,13 @@ public class ScannerPlugin extends Plugin
 				found.put("picture", square(image, (w - side) / 2, (h - side) / 2, side));
 			framesSince = 0;
 			msSince = 0;
+			if (early)
+			{
+				// before the page asks: the first codes kept for it
+				if (earlyFound == null)
+					earlyFound = found;
+				return;
+			}
 			notifyListeners("codes", found);
 		}
 		catch (Exception error)

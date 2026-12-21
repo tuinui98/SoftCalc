@@ -24,6 +24,7 @@ export interface QrFound
 	password: string | null;
 	formatName: string | null;
 	asRead?: AsRead;    // read from a picture: the code's own modules and settings (code.ts)
+	version?: string;    // the version the APK's reader gave (the timing log)
 }
 
 // A code as read (owner 2026-12-20): its modules (rows of dark, no quiet zone) and, for QR, the

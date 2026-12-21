@@ -23,6 +23,8 @@ export interface ScanRead
 	avgMs: number;    // the mean read of those frames
 	size: string;    // the part of the frame read, w x h
 	zoom: number | null;
+	bytes?: number | null;    // the first new code's text in UTF-8 bytes (owner 2026-12-21)
+	version?: string | null;    // its version: QR 1-40, a Data Matrix or Aztec size
 	codes: string[];    // "format: text", text cut at 40
 }
 
@@ -57,9 +59,9 @@ export function saveLog(log: ScanRead[])
 // The log as tab-separated text with a heading line and, at the end, the means
 export function logText(log: ScanRead[]): string
 {
-	const head = "at\tsince start ms\tsince prev ms\tframes\tdecode ms\tavg ms\tsize\tzoom\tcodes";
+	const head = "at\tsince start ms\tsince prev ms\tframes\tdecode ms\tavg ms\tsize\tzoom\tbytes\tversion\tcodes";
 	const rows = log.map(r => [r.at, r.sinceStart, r.sincePrev, r.frames, r.decodeMs, r.avgMs, r.size, r.zoom ?? "-",
-		r.codes.join(" | ")].join("\t"));
+		r.bytes ?? "-", r.version ?? "-", r.codes.join(" | ")].join("\t"));
 	if (log.length === 0)
 		return head;
 	const mean = (pick: (r: ScanRead) => number) => Math.round(log.reduce((sum, r) => sum + pick(r), 0) / log.length);
