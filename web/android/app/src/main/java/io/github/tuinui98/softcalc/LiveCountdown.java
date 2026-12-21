@@ -61,7 +61,12 @@ final class LiveCountdown
 			.setTimeoutAfter(left + GRACE_MS);
 		Notification notification = builder.build();
 		if (Build.VERSION.SDK_INT >= 36)    // Android 16 (the androidx.core in use has no setter for it yet)
+		{
 			notification.extras.putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true);
+			// the chip's text: when it is done (a phone's own area may show the app's name without it)
+			String done = android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(at));
+			notification.extras.putString("android.shortCriticalText", done);    // Builder.setShortCriticalText
+		}
 		try
 		{
 			NotificationManagerCompat.from(context).notify(TAG, id, notification);
