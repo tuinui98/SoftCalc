@@ -919,6 +919,9 @@ ends 1:1, the drag insert line is visible enough on dark.
           browser cannot join it; Android WifiNetworkSuggestion or the
           Wi-Fi panel). PromptPay read: no open button (no standard link
           into bank apps); a share of the picture to the bank app is W6.
+          Home screen shortcut straight into the QR view (owner
+          2026-12-21): an Android app shortcut (long-press the icon, then
+          pin it to the home screen), opening SoftCalc on QR code.
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
         dialog (name, password with Show, WPA/WEP/None, hidden) gives
         WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing
