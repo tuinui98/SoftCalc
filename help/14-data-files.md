@@ -220,8 +220,12 @@ A QR code carries a text to a phone: its camera reads it.
   Windows asks to turn it on the first time) to pick an older one. A
   picture or a picture file dropped on the window is read too, and
   Ctrl+V in the text box reads a picture on the clipboard. The
-  text goes in the text box and its code is drawn again. With several
-  codes in the picture, a list at the top picks one.
+  text goes in the text box and its code is drawn as it was read (a
+  mirrored code put right): the Code column shows its level, mask and
+  version, and the line under the code says whether SoftCalc makes the
+  same code or how many modules differ. Changing the text or a code
+  setting draws SoftCalc's own. With several codes in the picture, a
+  list at the top picks one.
 - Barcodes are read too: EAN-13, EAN-8, UPC-A, UPC-E, Code 128,
   Code 39, Code 93, ITF, Codabar, GS1 DataBar, Data Matrix, PDF417,
   Aztec and MaxiCode. The line under the code names the kind. A
@@ -369,7 +373,12 @@ A QR code carries a text to a phone: its camera reads it.
   at each picture's corners; the window says the size of a piece cut
   on them (on the lines a piece keeps half the gap each side).
   The window says how many fit on a page; **Preview...** shows the
-  pages before **Print...** picks the printer. The choices are kept.
+  pages before **Print...** picks the printer; a PDF printer is offered
+  a name with the date and time. The choices are kept.
+- **Print several...** in the Saved tab puts different saved codes on
+  one sheet, each with its own style: the copies of each (0 leaves it
+  out) and one **Code size**; each cell is the size of the largest
+  picture, a smaller one centred in it. The page choices are Print's.
 - **Full screen** (Ctrl+F or Ctrl+Shift+F) shows the code, with its style, as
   large as the screen allows, for someone to scan from across a desk.
   Esc, Enter, Space or a click closes it.
