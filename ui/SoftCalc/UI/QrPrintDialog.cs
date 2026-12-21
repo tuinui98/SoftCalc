@@ -10,6 +10,9 @@
 //
 // Printing draws each picture at 100 units a module and scales it to the
 // size asked, so the size holds to a fraction of a module.
+// Print several... of the Saved tab (owner 2026-12-21): kept codes on one
+// sheet, each its copies and its own style; the code itself the same size
+// for all, a cell as large as the largest picture, a smaller one centred.
 
 using System.Drawing.Printing;
 using SoftCalc.Logic;
@@ -17,15 +20,16 @@ using SoftCalc.Persistence;
 
 namespace SoftCalc.UI;
 
+/// <summary>A code to print: the window's, or a kept one with its own style.</summary>
+internal sealed record QrPrintSource(string Name, string Text, QrOptions Options, QrStyle Style, Image? Logo, QrWords? Caption);
+
 internal sealed class QrPrintDialog : Form
 {
 	private const int DrawScale = 100;    // layout units a module, before the page's scaling
 
-	private readonly string _text;
-	private readonly QrOptions _options;
-	private readonly QrStyle _style;
-	private readonly Image? _logo;
-	private readonly QrWords? _caption;
+	private readonly QrPrintSource[] _sources;
+	private readonly bool _several;    // kept codes, each its copies
+	private readonly NumericUpDown[] _counts;    // copies of each kept code
 	private readonly QrPrefs _prefs;
 	private readonly NumericUpDown _copies = new() { Minimum = 1, Maximum = 500, Width = 70 };
 	private readonly NumericUpDown _width = new() { Minimum = 1, Maximum = 25, DecimalPlaces = 1, Increment = 0.5m, Width = 70 };
@@ -41,23 +45,26 @@ internal sealed class QrPrintDialog : Form
 	private readonly CheckBox _centre = new() { Text = "C&entre on the page", AutoSize = true };
 	private readonly Label _plan = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 8, 3, 4), MaximumSize = new Size(420, 0) };
 	private readonly PrintDocument _document = new() { DocumentName = "QR codes" };
-	private readonly QrMade _made;    // the code with the window's choices: the text does not change here
+	private readonly QrMade[] _made;    // each code as chosen: the texts do not change here
 	private Size? _paper;    // the paper in hundredths of an inch, portrait; read once, as a driver can take seconds
 	private string _paperName = "";
 	private string? _noPrinter;
-	private List<QrCode> _codes = new();
+	private List<(QrCode Code, int Source)> _codes = new();
 	private int _next;    // the first code of the page being printed
 
 	public QrPrintDialog(string text, QrOptions options, QrStyle style, Image? logo, QrWords? caption, QrPrefs prefs)
+		: this(new[] { new QrPrintSource("", text, options, style, logo, caption) }, false, prefs)
 	{
-		_text = text;
-		_options = options;
-		_style = style;
-		_logo = logo;
-		_caption = caption;
+	}
+
+	public QrPrintDialog(IReadOnlyList<QrPrintSource> sources, bool several, QrPrefs prefs)
+	{
+		_sources = sources.ToArray();
+		_several = several;
 		_prefs = prefs;
-		_made = QrCode.Make(text, options);
-		Text = "Print QR Codes";
+		_made = _sources.Select(s => QrCode.Make(s.Text, s.Options)).ToArray();
+		_counts = _sources.Select(_ => new NumericUpDown { Minimum = 0, Maximum = 500, Width = 60, Value = 1 }).ToArray();
+		Text = several ? "Print Saved QR Codes" : "Print QR Codes";
 		FormBorderStyle = FormBorderStyle.FixedDialog;
 		MaximizeBox = MinimizeBox = false;
 		ShowInTaskbar = false;
@@ -71,7 +78,7 @@ internal sealed class QrPrintDialog : Form
 		_copies.Value = Math.Clamp(prefs.PrintCopies, 1, 500);
 		_width.Value = Math.Clamp((decimal)prefs.PrintCm, _width.Minimum, _width.Maximum);
 		_differ.Checked = prefs.PrintDiffer;
-		_differ.Enabled = options.IsQr;    // round B: a barcode has no masks
+		_differ.Enabled = _sources.Any(s => s.Options.IsQr);    // round B: a barcode has no masks
 		_gap.Value = Math.Clamp((decimal)prefs.PrintGapMm, _gap.Minimum, _gap.Maximum);
 		for (int i = 0; i < 4; i++)
 		{
@@ -92,8 +99,27 @@ internal sealed class QrPrintDialog : Form
 			table.Controls.Add(control);
 			table.SetColumnSpan(control, 2);
 		}
-		Row("&Copies", _copies);
-		Row(options.IsQr ? "&QR size (cm)" : "Code &width (cm)", _width);
+		if (several)
+		{
+			// a copies box by each kept code's name, in the list's order
+			var list = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0) };
+			for (int i = 0; i < _sources.Length; i++)
+			{
+				list.Controls.Add(_counts[i]);
+				list.Controls.Add(new Label { Text = (_made[i].Code == null ? "(does not make) " : "") + _sources[i].Name.Replace("&", "&&"),
+					AutoSize = true, Anchor = AnchorStyles.Left, MaximumSize = new Size(300, 0) });
+			}
+			var scroll = new Panel { AutoScroll = true, Width = 380, Height = Math.Min(220, list.PreferredSize.Height + 4), Margin = new Padding(0, 0, 0, 4) };
+			scroll.Controls.Add(list);
+			Whole(new Label { Text = "&Copies of each (0 leaves it out), each with its own style:", AutoSize = true });
+			Whole(scroll);
+			Row("Code &size (cm)", _width);
+		}
+		else
+		{
+			Row("&Copies", _copies);
+			Row(_sources[0].Options.IsQr ? "&QR size (cm)" : "Code &width (cm)", _width);
+		}
 		Whole(_differ);
 		Row("&Gap (mm)", _gap);
 		var margins = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
@@ -130,7 +156,7 @@ internal sealed class QrPrintDialog : Form
 		//==================================================================
 		//  BLOCK 2 — Events
 		//==================================================================
-		foreach (var box in new[] { _copies, _width, _gap }.Concat(_margins))
+		foreach (var box in new[] { _copies, _width, _gap }.Concat(_margins).Concat(_counts))
 		{
 			box.ValueChanged += (_, _) => Changed();
 		}
@@ -142,7 +168,16 @@ internal sealed class QrPrintDialog : Form
 		_cut.SelectedIndexChanged += (_, _) => Changed();
 		_document.BeginPrint += (_, _) =>
 		{
-			_codes = QrPrint.Codes(_text, _options, (int)_copies.Value, _differ.Checked);
+			_codes = new();
+			for (int i = 0; i < _sources.Length; i++)
+			{
+				if (_made[i].Code != null && Copies(i) > 0)
+				{
+					var source = _sources[i];
+					_codes.AddRange(QrPrint.Codes(source.Text, source.Options, Copies(i), _differ.Checked && source.Options.IsQr)
+						.Select(code => (code, i)));
+				}
+			}
 			_next = 0;
 		};
 		_document.PrintPage += PrintPage;
@@ -191,7 +226,10 @@ internal sealed class QrPrintDialog : Form
 	// The choices kept and set on the page, and what they make: a picture's size, how many fit, the pages
 	private void Changed()
 	{
-		_prefs.PrintCopies = (int)_copies.Value;
+		if (!_several)
+		{
+			_prefs.PrintCopies = (int)_copies.Value;
+		}
 		_prefs.PrintCm = (double)_width.Value;
 		_prefs.PrintDiffer = _differ.Checked;
 		_prefs.PrintGapMm = (double)_gap.Value;
@@ -202,14 +240,24 @@ internal sealed class QrPrintDialog : Form
 		_prefs.PrintLandscape = _landscape.Checked;
 		_prefs.PrintCentre = _centre.Checked;
 		_prefs.PrintCut = Cuts[Math.Max(0, _cut.SelectedIndex)];
-		if (_made.Code is not { } code)
+		if (!_several && _made[0].Code == null)
 		{
-			_plan.Text = _made.Error ?? "";
+			_plan.Text = _made[0].Error ?? "";
 			return;
 		}
-		var picture = QrPrint.PictureCm(code, _style, _caption, (double)_width.Value);
-		string size = $"Each picture {picture.Width:0.0} x {picture.Height:0.0} cm with its quiet zone"
-			+ (_style.Frame != "none" ? ", frame" : "") + (_caption?.Empty == false ? " and text" : "") + ".";
+		int total = Enumerable.Range(0, _sources.Length).Where(i => _made[i].Code != null).Sum(Copies);
+		if (total == 0)
+		{
+			_plan.Text = "Give a code one copy or more.";
+			return;
+		}
+		var picture = Cell();
+		var first = _sources[0];
+		string size = _several
+			? $"{total} cop{(total == 1 ? "y" : "ies")} of {Enumerable.Range(0, _sources.Length).Count(i => _made[i].Code != null && Copies(i) > 0)} codes."
+				+ $" Each cell (the largest picture) {picture.Width:0.0} x {picture.Height:0.0} cm."
+			: $"Each picture {picture.Width:0.0} x {picture.Height:0.0} cm with its quiet zone"
+				+ (first.Style.Frame != "none" ? ", frame" : "") + (first.Caption?.Empty == false ? " and text" : "") + ".";
 		// owner 2026-12-15: the size a piece comes out at when cut on the guides
 		float gapCm = (float)_gap.Value / 10;
 		size += _cut.SelectedIndex switch
@@ -232,13 +280,34 @@ internal sealed class QrPrintDialog : Form
 		var area = new SizeF(page.Width - settings.Margins.Left - settings.Margins.Right,
 			page.Height - settings.Margins.Top - settings.Margins.Bottom);
 		var grid = QrPrint.Grid(area, Hundredths(picture), (float)_gap.Value / 25.4f * 100);
-		int pages = QrPrint.Pages((int)_copies.Value, grid);
+		int pages = QrPrint.Pages(total, grid);
 		_plan.Text = (grid.Columns * grid.Rows == 0 ? "Too large for the paper inside the margins. "
 			: $"{grid.Columns * grid.Rows} on a page ({grid.Columns} x {grid.Rows}), {pages} page{(pages == 1 ? "" : "s")} of {_paperName}. ")
 			+ size;
 	}
 
 	private static SizeF Hundredths(SizeF cm) => new(cm.Width / 2.54f * 100, cm.Height / 2.54f * 100);
+
+	private int Copies(int source) => _several ? (int)_counts[source].Value : (int)_copies.Value;
+
+	// A code's whole picture in cm at the size asked
+	private SizeF PictureOf(QrCode code, int source) =>
+		QrPrint.PictureCm(code, _sources[source].Style, _sources[source].Caption, (double)_width.Value);
+
+	// The cell: as large as the largest picture to print
+	private SizeF Cell()
+	{
+		var cell = SizeF.Empty;
+		for (int i = 0; i < _sources.Length; i++)
+		{
+			if (_made[i].Code is { } code && Copies(i) > 0)
+			{
+				var picture = PictureOf(code, i);
+				cell = new SizeF(Math.Max(cell.Width, picture.Width), Math.Max(cell.Height, picture.Height));
+			}
+		}
+		return cell;
+	}
 
 	private void PrintPage(object? sender, PrintPageEventArgs e)
 	{
@@ -260,7 +329,7 @@ internal sealed class QrPrintDialog : Form
 		//==================================================================
 		//  The grid in device pixels: a picture at its size in cm, the gap
 		//==================================================================
-		var picture = QrPrint.PictureCm(_codes[0], _style, _caption, (double)_width.Value);
+		var picture = Cell();
 		var cell = new SizeF(picture.Width / 2.54f * dpiX, picture.Height / 2.54f * dpiY);
 		float gapX = (float)_gap.Value / 25.4f * dpiX, gapY = (float)_gap.Value / 25.4f * dpiY;
 		// the count by the window's rule, in hundredths of an inch, so the page holds what the window said
@@ -277,17 +346,22 @@ internal sealed class QrPrintDialog : Form
 			area.X += (area.Width - (usedColumns * cell.Width + (usedColumns - 1) * gapX)) / 2;
 			area.Y += (area.Height - (usedRows * cell.Height + (usedRows - 1) * gapY)) / 2;
 		}
-		var unit = QrArt.Layout(_codes[0], _style, _caption, DrawScale, Point.Empty).Whole.Size;
-		float factor = cell.Width / unit.Width;
 		Guides(g, area.Location, cell, new SizeF(gapX, gapY), usedColumns, usedRows, onPage, dpiX);
 		var canvas = new GdiCanvas(g, scaled: true);
 		for (int i = 0; i < onPage; i++)
 		{
-			var code = _codes[_next++];
+			var (code, index) = _codes[_next++];
+			var source = _sources[index];
+			// its own picture, centred in the cell (several kept codes differ in size)
+			var own = PictureOf(code, index);
+			var size = new SizeF(own.Width / 2.54f * dpiX, own.Height / 2.54f * dpiY);
+			var layout = QrArt.Layout(code, source.Style, source.Caption, DrawScale, Point.Empty);
+			float factor = size.Width / layout.Whole.Width;
 			var state = g.Save();
-			g.TranslateTransform(area.X + i % columns * (cell.Width + gapX), area.Y + i / columns * (cell.Height + gapY));
+			g.TranslateTransform(area.X + i % columns * (cell.Width + gapX) + (cell.Width - size.Width) / 2,
+				area.Y + i / columns * (cell.Height + gapY) + (cell.Height - size.Height) / 2);
 			g.ScaleTransform(factor, factor);
-			QrArt.Draw(canvas, code, _style, _logo, _caption, QrArt.Layout(code, _style, _caption, DrawScale, Point.Empty));
+			QrArt.Draw(canvas, code, source.Style, source.Logo, source.Caption, layout);
 			g.Restore(state);
 		}
 		e.HasMorePages = _next < _codes.Count;

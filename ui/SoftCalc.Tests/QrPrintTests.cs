@@ -71,4 +71,18 @@ public class QrPrintTests
 		Assert.Equal(1, QrPrint.Pages(20, (4, 5)));
 		Assert.Equal(0, QrPrint.Pages(5, (0, 5)));
 	}
+
+	// Print several (owner 2026-12-21): a kept code's caption worked out as the window does
+	[Fact]
+	public void AKeptCodesCaptionComesFromWhatItHolds()
+	{
+		const string link = "https://example.com/softcalc";
+		var code = QrCode.Make(link, QrOptions.Auto).Code;
+		var style = new QrStyle { CaptionFromCode = true };
+		var words = SoftCalc.UI.QrWindow.WordsOf(style, link, SoftCalc.UI.QrWindow.KindOf(link, code), code);
+		Assert.Equal("example.com", words?.Bottom);
+		Assert.Null(SoftCalc.UI.QrWindow.WordsOf(new QrStyle(), link, SoftCalc.UI.QrWindow.KindOf(link, code), code));
+		var bar = QrCode.Make("SOFTCALC-01", QrOptions.Auto with { Format = "CODE_128" }).Code;
+		Assert.Equal("SOFTCALC-01", SoftCalc.UI.QrWindow.WordsOf(style, "SOFTCALC-01", SoftCalc.UI.QrWindow.KindOf("SOFTCALC-01", bar), bar)?.Bottom);
+	}
 }
