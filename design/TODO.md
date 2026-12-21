@@ -1305,7 +1305,10 @@ ends 1:1, the drag insert line is visible enough on dark.
 - [-] History not scrolled to its last line after Android's "Allow
       notifications" prompt (seen only on the emulator): dropped (owner
       2026-12-22).
-- [ ] To test again (owner 2026-12-14; not from the Capacitor 9 move, he
+- [x] Done 2026-12-22: tests T1-T5 showed plain ones held back on the iQOO's
+      default background setting, exact ones on time; every APK countdown
+      is exact now, with a Live Update countdown (apk-exact-always,
+      apk-live-updates). Was: to test again (owner 2026-12-14; not from the Capacitor 9 move, he
       thinks): on his iQOO phone the first timer after a restart, plain and
       exact alike, set and then the app swiped away and the screen off, did
       not ring or notify until the app was opened; later ones rang. Both
