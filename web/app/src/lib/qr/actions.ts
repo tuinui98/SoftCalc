@@ -15,6 +15,7 @@ export interface QrStart
 	text?: string;
 	line?: { input: string; result: string | null };
 	read?: "camera" | "picture" | "clipboard";
+	quick?: boolean;    // the Scan QR tile or shortcut: the folds closed, no timing (owner 2026-12-21)
 	note?: string;
 	make?: "wifi";    // a form opened at the start: `:qr wifi` alone (round W2)
 	place?: string;    // the Place form with this link or text: a map's share (owner 2026-12-21, W6)

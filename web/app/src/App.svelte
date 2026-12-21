@@ -155,7 +155,7 @@
 	let compoundOpen = $state(false);
 	let timersOpen = $state(false);
 	// svelte-ignore state_referenced_locally
-	let qrStart: QrStart | null = $state(scan ? { read: "camera" } : null);    // the Scan QR shortcut opens the camera    // the QR view, open when set (owner 2026-12-16, web QR W1)
+	let qrStart: QrStart | null = $state(scan ? { read: "camera", quick: true } : null);    // the Scan QR shortcut opens the camera    // the QR view, open when set (owner 2026-12-16, web QR W1)
 	let readout = $state("");    // stopwatch, timers, alarms at the right of the hint line (owner 2026-11-28)
 	let soundUntil = 0;          // a repeating sound goes on until then (or a key, a tap)
 	let sounding = $state(false);
@@ -574,7 +574,7 @@
 				timeMark("link");
 				qrStart = null;
 				await tick();
-				qrStart = { read: "camera" };
+				qrStart = { read: "camera", quick: true };
 			});
 		});
 		return () => void handle?.remove();

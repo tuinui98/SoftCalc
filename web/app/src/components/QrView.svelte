@@ -70,6 +70,7 @@
 	// Style (W4a, owner 2026-12-21): the desktop's colours, shapes, frame, caption and logo; kept between visits
 	let style: QrStyle = $state(loadStyle());
 	let styleOpen = $state(false);
+	let logOpen = $state(false);
 	let stylePart: StylePart = $state("dot");    // the part a colour goes to: tap it on the code or in the list
 	let logo: Logo | null = $state(null);
 	let styleWarn: string | null = $state(null);    // the styled code does not read, or its colours are hard to read
@@ -237,6 +238,15 @@
 		{
 			placeStart = [start.place];
 			maker = MAKERS.find(item => item.place) ?? null;
+		}
+		if (start.quick)
+		{
+			// a scan from the tile or the shortcut: just the camera, whatever was kept (not saved here, so ⋮ > QR code
+			// keeps its own)
+			timing = false;
+			prefs.open = false;
+			styleOpen = false;
+			logOpen = false;
 		}
 		if (start.read === "camera")
 			void camera();
@@ -1988,7 +1998,7 @@
 		<p class="info" class:bad={infoBad}>{info}</p>
 
 		{#if timing || scanLog.length > 0}
-			<details class="scanlog">
+			<details class="scanlog" bind:open={logOpen}>
 				<summary>Scan log ({scanLog.length})</summary>
 				<div class="row">
 					<button class="pill" use:tap={() => void copyLog()} disabled={scanLog.length === 0}>Copy log</button>
