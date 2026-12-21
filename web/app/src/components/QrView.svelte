@@ -90,6 +90,10 @@
 	let openedId: string | null = $state(null);    // the kept code shown now, for Update
 	let previewId: string | null = $state(null);    // the kept code tapped in Saved, shown before Open
 	let previewSvg = $state("");
+	// Update shows only when the open kept code differs from what is kept (owner 2026-12-21)
+	let keptKey = $state("");
+	const shownKey = $derived(openedId ? JSON.stringify({ ...currentCode("", "", ""), modified: "" }) : "");
+	const changed = $derived(!!openedId && keptKey !== "" && shownKey !== keptKey && savedList.some(c => c.id === openedId));
 	let renaming: string | null = $state(null);
 	let ask: { act: "new" | "update" | "delete"; words: string; code?: SavedCode } | null = $state(null);
 	// Print and full screen (W5)
@@ -1011,6 +1015,7 @@
 			savedList = await loadSaved();
 			savedNote = `Updated "${old.name}"`;
 			say(`Updated "${old.name}"`);
+			keptKey = shownKey;
 		});
 	}
 
@@ -1063,8 +1068,15 @@
 		saveStyle(style);
 		chosenSticker = -1;
 		openedId = code.id;
+		keptKey = "";
 		savedOpen = false;
-		void loadLogo().then(() => void redraw());
+		// what is kept, as drawn: the redraw settles version and mask first
+		void loadLogo().then(async () =>
+		{
+			await redraw();
+			if (openedId === code.id)
+				keptKey = shownKey;
+		});
 	}
 
 	async function renameCode(code: SavedCode, name: string)
@@ -1920,8 +1932,8 @@
 		<button use:tap={() => { maker = PROMPTPAY; }}>PromptPay</button>
 		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
 		<button use:tap={() => void openSavedList()}>Saved</button>
-		{#if openedId && savedList.some(c => c.id === openedId)}
-			<button use:tap={updateHere} disabled={!text} title="Update &quot;{savedList.find(c => c.id === openedId)?.name}&quot; in Saved">Update</button>
+		{#if changed && text}
+			<button use:tap={updateHere} title="Update &quot;{savedList.find(c => c.id === openedId)?.name}&quot; in Saved">Update</button>
 		{/if}
 	</div>
 	<div class="body">
@@ -2026,7 +2038,7 @@
 			onfocus={() => { leaveRead(true); setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300); }} rows="4" placeholder="Text for the QR code"
 			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
 		<div class="row">
-			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
+			<button class="pill" use:tap={() => { text = ""; openedId = null; typed(); }} disabled={!text}>Clear</button>
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
 			<button class="pill" use:tap={() => { menu = "share"; }} disabled={!text}>Share ▾</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
