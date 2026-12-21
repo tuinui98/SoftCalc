@@ -38,11 +38,12 @@
 	import { sheetCell, sheetItems, wantsIcons } from "../lib/qr/sheet";
 	import { timeMark } from "../lib/launch";
 
-	let { calc, start, onclose, oninsert }: {
+	let { calc, start, onclose, oninsert, inner = $bindable(0) }: {
 		calc: Calculator;
 		start: QrStart;
 		onclose: () => void;
 		oninsert: (text: string) => void;
+		inner?: number;    // layers open over the page: Back closes the top one first (closeInner)
 	} = $props();
 
 	const tap = (button: HTMLElement, act: () => void) => ({ destroy: tapOn(button, () => act()) });
@@ -242,8 +243,70 @@
 	function fitView()
 	{
 		const view = window.visualViewport;
-		if (view)
-			room = { top: view.offsetTop, height: view.height };
+		if (!view)
+			return;
+		room = { top: view.offsetTop, height: view.height };
+		// the sheets at the bottom sit on the keyboard and fit above it (owner 2026-12-21: a tablet's number pad
+		// pushed Print several's boxes off the screen)
+		const root = document.documentElement.style;
+		root.setProperty("--qr-under", `${Math.max(0, window.innerHeight - view.offsetTop - view.height)}px`);
+		root.setProperty("--qr-room", `${view.height}px`);
+	}
+
+	// a box tapped in a sheet: brought into sight once the keyboard is up
+	function keepInSight(event: FocusEvent)
+	{
+		const target = event.target as HTMLElement;
+		if (target.matches("input, select, textarea"))
+			setTimeout(() => target.scrollIntoView({ block: "nearest" }), 350);
+	}
+
+	//==================================================================
+	//  Back (the phone's, the browser's): the top layer first, in the order they opened
+	//  (owner 2026-12-21: Back in Print several went to the calculator)
+	//==================================================================
+	$effect(() =>
+	{
+		inner = printOpen && sheetCopies ? 2
+			: fullOpen || printOpen || savedOpen || maker !== null || menu !== null || scanning ? 1 : 0;
+	});
+
+	export function closeInner()
+	{
+		if (fullOpen)
+			closeFull();
+		else if (printOpen)
+			closePrint();
+		else if (savedOpen)
+		{
+			if (renaming)
+				renaming = null;
+			else if (ask)
+				ask = null;
+			else
+				savedOpen = false;
+		}
+		else if (maker !== null)
+		{
+			maker = null;
+			editing = null;
+			placeStart = null;
+		}
+		else if (menu !== null)
+			menu = null;
+		else if (scanning)
+			stopCamera();
+	}
+
+	// Print several goes back to the Saved list it came from
+	function closePrint()
+	{
+		printOpen = false;
+		if (sheetCopies)
+		{
+			sheetCopies = null;
+			void openSavedList();
+		}
 	}
 
 	onMount(() =>
@@ -252,6 +315,12 @@
 		void loadLogo().then(() => paint());
 		window.visualViewport?.addEventListener("resize", fitView);
 		window.visualViewport?.addEventListener("scroll", fitView);
+		fitView();
+		return () =>
+		{
+			window.visualViewport?.removeEventListener("resize", fitView);
+			window.visualViewport?.removeEventListener("scroll", fitView);
+		};
 	});
 
 	// a menu or a form ends the scan: the APK's camera lies over the page and would cover them
@@ -2171,8 +2240,8 @@
 {/if}
 
 {#if printOpen}
-	<div class="shade" role="presentation" onclick={() => { printOpen = false; }}></div>
-	<div class="menu saved print" role="dialog" aria-label="Print">
+	<div class="shade" role="presentation" onclick={closePrint}></div>
+	<div class="menu saved print" role="dialog" aria-label="Print" onfocusin={keepInSight}>
 		<div class="menu-title">{sheetCopies ? "Print several saved codes" : "Print copies of the code"}</div>
 		{#if sheetCopies}
 			<div class="sheet-list">
@@ -2233,7 +2302,7 @@
 		<div class="row">
 			<button class="pill strong" use:tap={() => void printNow()} disabled={printPagesMade.length === 0}>Print or PDF...</button>
 			<button class="pill" use:tap={() => void savePages()} disabled={printPagesMade.length === 0}>Save pages as PNG</button>
-			<button class="pill" use:tap={() => { printOpen = false; }}>Close</button>
+			<button class="pill" use:tap={closePrint}>Close</button>
 		</div>
 		{#if printNote}<p class="hint">{printNote}</p>{/if}
 	</div>
@@ -2248,7 +2317,7 @@
 
 {#if savedOpen}
 	<div class="shade" role="presentation" onclick={() => { savedOpen = false; }}></div>
-	<div class="menu saved" role="dialog" aria-label="Saved codes">
+	<div class="menu saved" role="dialog" aria-label="Saved codes" onfocusin={keepInSight}>
 		<div class="menu-title">Saved codes ({savedList.length})</div>
 		<div class="row">
 			<button class="pill strong" use:tap={() => saveNew()} disabled={!text}>Save as new</button>
@@ -2315,7 +2384,8 @@
 	.shade { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.35); }
 	.menu
 	{
-		position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 75%; overflow-y: auto; max-width: 640px;
+		position: fixed; left: 0; right: 0; bottom: var(--qr-under, 0px); z-index: 51; max-height: calc(var(--qr-room, 100vh) * 0.75);
+		overflow-y: auto; max-width: 640px;
 		margin: 0 auto; background: var(--page); color: var(--ink); border-radius: 14px 14px 0 0;
 		padding: 6px 0 max(8px, env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
 		display: flex; flex-direction: column;
@@ -2471,7 +2541,7 @@
 	.swatch.other input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 	.code canvas.handled { touch-action: none; }
 	.menu.saved { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
-	.menu.print { max-height: 92vh; overflow-y: auto; }
+	.menu.print { max-height: calc(var(--qr-room, 100vh) * 0.92); overflow-y: auto; }
 	.print .form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
 	.print .form input, .print .form select, .print .sheet-list input
 	{

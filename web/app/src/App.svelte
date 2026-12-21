@@ -164,6 +164,10 @@
 	let randomView: RandomView | undefined = $state();
 	let graphInner = $state(false);    // a menu or the editor open on the Graph
 	let graphView: GraphView | undefined = $state();
+	let qrInner = $state(0);
+	let timersInner = $state(0);    // a countdown's page and its menu or edit, or an edit in the lists
+	let timersView: TimersView | undefined = $state();    // layers open in the QR view (Saved, Print several over it, a form...)
+	let qrView: QrView | undefined = $state();
 	let helpTopic: string | null = $state(null);
 	let helpQuery: string | null = $state(null);    // ?word typed in Input (owner 2026-11-26)
 	let hintOpen = $state(false);    // a long hint is cut to one line; a tap shows all of it (owner 2026-11-18)
@@ -195,7 +199,8 @@
 		return () => watcher.disconnect();
 	});
 	let wide = $state(matchMedia(WIDE).matches);
-	let sheet: { title: string; items: string[]; done: (item: string | null) => void } | null = $state(null);
+	let sheet: { title: string; items: string[]; done: (item: string | null) => void; back: () => void } | null = $state(null);
+	let sheetLevel = $state(1);    // how deep the list shown is: ⋮, Functions, a group, a submenu
 
 	//==================================================================
 	//  Pages: the shown one moves by dx; the other one sits next to it,
@@ -285,26 +290,66 @@
 	//==================================================================
 	//  Sheets
 	//==================================================================
-	function pick(title: string, items: string[]): Promise<string | null>
+	// A list to pick from at a level; Back answers BACK, so the list before it shows again (owner 2026-12-21)
+	const BACK = "\u0000back";
+	function pick(title: string, items: string[], level = 1): Promise<string | null>
 	{
 		return new Promise(resolve =>
 		{
-			sheet = { title, items, done: item => { sheet = null; resolve(item); } };
+			sheetLevel = level;
+			sheet = { title, items, done: item => { sheet = null; resolve(item); }, back: () => { sheet = null; resolve(BACK); } };
 		});
+	}
+
+	// Lists one after another: each step gives its list from the answers so far, and its answer or null when it
+	// is the last; Back goes to the step before, and from the first answers BACK (to the list that opened them)
+	type Step = (answers: string[]) => { title: string; items: string[] } | null;
+	async function pickSteps(steps: Step[], base: number): Promise<string[] | typeof BACK | null>
+	{
+		const answers: string[] = [];
+		for (let i = 0; i < steps.length;)
+		{
+			const list = steps[i](answers);
+			if (!list)
+				break;
+			const got = await pick(list.title, list.items, base + i + 1);
+			if (got === BACK)
+			{
+				if (i === 0)
+					return BACK;
+				answers.pop();
+				i--;
+				continue;
+			}
+			if (got === null)
+				return null;
+			answers.push(got);
+			i++;
+		}
+		return answers;
 	}
 
 	const YOURS = "Your functions";
 
-	async function openFunctions()
+	// base: the levels under it (1 from the ⋮ menu); true when Back left its first list
+	async function openFunctions(base = 0): Promise<boolean>
 	{
 		const mine = calc.definitions.functions.map(fn => fn.name);
-		const group = await pick("Functions", [...(mine.length > 0 ? [YOURS] : []), ...Object.keys(calc.catalog.functions)]);
-		let name = group && await pick(group, group === YOURS ? mine : functionItems(calc.catalog, group));
-		const inner = group && name ? submenuItems(calc.catalog, group, name) : null;
-		if (inner)
-			name = await pick(`${group}: ${name!.slice(0, -SUBMENU.length)}`, inner);
-		if (name) await calc.insertFunction(name);
+		const got = await pickSteps([
+			() => ({ title: "Functions", items: [...(mine.length > 0 ? [YOURS] : []), ...Object.keys(calc.catalog.functions)] }),
+			([group]) => ({ title: group, items: group === YOURS ? mine : functionItems(calc.catalog, group) }),
+			([group, name]) =>
+			{
+				const inner = submenuItems(calc.catalog, group, name);
+				return inner ? { title: `${group}: ${name.slice(0, -SUBMENU.length)}`, items: inner } : null;
+			},
+		], base);
+		if (got === BACK)
+			return true;
+		const name = got?.[got.length - 1];
+		if (got && got.length >= 2 && name) await calc.insertFunction(name);
 		focusInput();
+		return false;
 	}
 
 	// Currency: the common ones first, then the coins (prices from CoinGecko), then the other ECB codes
@@ -315,34 +360,37 @@
 		return [...common, "BTC", "ETH", "TRX", "USDT", ...all];
 	}
 
-	async function openConversions()
+	async function openConversions(base = 0): Promise<boolean>
 	{
 		const groups = Object.keys(calc.catalog.conversions);
 		const zones = groups.indexOf("Time zone");
 		if (calc.catalog.crypto)
 			groups.splice(zones < 0 ? groups.length : zones, 0, CRYPTO_GROUP);
-		const group = await pick("Conversions", groups);
-		if (group === CRYPTO_GROUP)
-		{
-			const coin = await pick(CRYPTO_GROUP, Object.keys(calc.catalog.crypto ?? {}));
-			const from = coin && await pick(`${coin}: from`, calc.catalog.crypto?.[coin] ?? []);
-			const to = coin && from && await pick(`${from} to`, cryptoTargets(calc.catalog, coin, from));
-			if (from && to) await calc.insertConversion(from, to);
-			focusInput();
-			return;
-		}
-		const units = group === "Currency" ? currencyCodes() : group ? calc.catalog.conversions[group] : [];
-		const source = group && await pick(`${group}: from`, units);
-		const target = source && await pick(`${source} to`, units.filter(unit => unit !== source));
-		if (source && target) await calc.insertConversion(source, target);
+		const unitsOf = (group: string) => group === "Currency" ? currencyCodes() : calc.catalog.conversions[group] ?? [];
+		const got = await pickSteps([
+			() => ({ title: "Conversions", items: groups }),
+			([group]) => group === CRYPTO_GROUP ? { title: CRYPTO_GROUP, items: Object.keys(calc.catalog.crypto ?? {}) }
+				: { title: `${group}: from`, items: unitsOf(group) },
+			([group, second]) => group === CRYPTO_GROUP ? { title: `${second}: from`, items: calc.catalog.crypto?.[second] ?? [] }
+				: { title: `${second} to`, items: unitsOf(group).filter(unit => unit !== second) },
+			([group, coin, from]) => group === CRYPTO_GROUP ? { title: `${from} to`, items: cryptoTargets(calc.catalog, coin, from) } : null,
+		], base);
+		if (got === BACK)
+			return true;
+		if (got && got[0] === CRYPTO_GROUP && got.length === 4)
+			await calc.insertConversion(got[2], got[3]);
+		else if (got && got[0] !== CRYPTO_GROUP && got.length === 3)
+			await calc.insertConversion(got[1], got[2]);
 		focusInput();
+		return false;
 	}
 
 	async function openMore()
 	{
 		const choice = await pick("SoftCalc", ["Functions", "Conversions", "Variables", "Graph", "Compound", "Random", "Timers", "QR code", "Settings", "Export", "Import", "Help", "About", "Clear History"]);
-		if (choice === "Functions") await openFunctions();
-		else if (choice === "Conversions") await openConversions();
+		// Back in a list it opened comes back here
+		if (choice === "Functions") { if (await openFunctions(1)) await openMore(); }
+		else if (choice === "Conversions") { if (await openConversions(1)) await openMore(); }
 		else if (choice === "Variables") namesOpen = true;
 		else if (choice === "Settings") settingsOpen = true;
 		else if (choice === "Graph") graphOpen = true;
@@ -352,7 +400,7 @@
 		else if (choice === "QR code") qrStart = {};
 		else if (choice === "Help") { helpTopic = null; helpOpen = true; }
 		else if (choice === "About") { aboutOpen = true; }
-		else if (choice === "Export") await exportFiles();
+		else if (choice === "Export") { if (await exportFiles()) await openMore(); }
 		else if (choice === "Import") await importFiles();
 		else if (choice === "Clear History") calc.clearHistory();
 	}
@@ -365,12 +413,17 @@
 	const DECKS_ITEM = "My card decks";
 	const ALL_ITEM = "All";
 
-	async function exportFiles()
+	// true when Back left the list (to the ⋮ menu)
+	async function exportFiles(): Promise<boolean>
 	{
-		const what = await pick("Export", [HISTORY_ITEM, NAMES_ITEM, DECKS_ITEM, ALL_ITEM]);
+		const what = await pick("Export", [HISTORY_ITEM, NAMES_ITEM, DECKS_ITEM, ALL_ITEM], 2);
+		if (what === BACK)
+		{
+			return true;
+		}
 		if (!what)
 		{
-			return;
+			return false;
 		}
 		try
 		{
@@ -395,7 +448,7 @@
 			{
 				calc.say("No card decks of your own to export: Random > Cards > New deck makes one");
 				focusInput();
-				return;
+				return false;
 			}
 			const where = await saveFiles(files);
 			calc.say(files.length === 1 ? `Saved to ${where}: ${files[0].name}` : `Saved ${files.length} files to ${where}`);
@@ -405,6 +458,7 @@
 			calc.say("Not exported: " + (error instanceof Error ? error.message : String(error)));
 		}
 		focusInput();
+		return false;
 	}
 
 	async function importFiles()
@@ -622,7 +676,12 @@
 		}
 		else if (choice === "Copy as..." || choice === "QR code as...")
 		{
-			const label = await pick(choice === "Copy as..." ? "Copy as" : "QR code as", FORMS.map(([, name]) => name));
+			const label = await pick(choice === "Copy as..." ? "Copy as" : "QR code as", FORMS.map(([, name]) => name), 2);
+			if (label === BACK)
+			{
+				await openEntryMenu(index);    // Back: the line's menu again
+				return;
+			}
 			const form = FORMS.find(([, name]) => name === label)?.[0];
 			if (form)
 			{
@@ -729,15 +788,23 @@
 		{
 			return randomInner ? 3 : 2;
 		}
-		if (settingsOpen || namesOpen || compoundOpen || timersOpen)
+		if (timersOpen)
+		{
+			return 2 + timersInner;
+		}
+		if (settingsOpen || namesOpen || compoundOpen)
 		{
 			return 2;
 		}
-		if (aboutOpen || qrStart)    // Back goes straight to the main screen (owner 2026-12-14; QR opens from Input and History too)
+		if (qrStart)    // Back goes to the main screen (owner 2026-12-14; QR opens from Input and History too), its layers first
+		{
+			return 1 + qrInner;
+		}
+		if (aboutOpen)
 		{
 			return 1;
 		}
-		return sheet !== null ? 1 : 0;
+		return sheet !== null ? sheetLevel : 0;
 	}
 	const depth = $derived(layerDepth());
 	let pushed = 0;
@@ -800,10 +867,12 @@
 			return;
 		}
 		pushed = Math.max(0, pushed - 1);
-		if (sheet) sheet.done(null);
+		if (sheet) sheet.back();
 		else if (helpOpen && helpTopic) helpTopic = null;
 		else if (graphOpen && graphInner) graphView?.closeInner();
 		else if (randomOpen && randomInner) randomView?.closeInner();
+		else if (qrStart && qrInner > 0) qrView?.closeInner();
+		else if (timersOpen && timersInner > 0) timersView?.closeInner();
 		else if (aboutOpen || qrStart)
 		{
 			aboutOpen = false;
@@ -968,10 +1037,10 @@
 			oninsert={text => { randomOpen = false; calc.insertText(text, false); focusInput(); }} />
 	{/if}
 	{#if timersOpen}
-		<TimersView {calc} {sounding} onquiet={quiet} onclose={() => { timersOpen = false; focusInput(); }} />
+		<TimersView bind:this={timersView} bind:inner={timersInner} {calc} {sounding} onquiet={quiet} onclose={() => { timersOpen = false; focusInput(); }} />
 	{/if}
 	{#if qrStart}
-		<QrView {calc} start={qrStart} onclose={() => { qrStart = null; engine.start(); focusInput(); }}
+		<QrView bind:this={qrView} bind:inner={qrInner} {calc} start={qrStart} onclose={() => { qrStart = null; engine.start(); focusInput(); }}
 			oninsert={text => { qrStart = null; calc.insertText(text, false); focusInput(); }} />
 	{/if}
 	{#if compoundOpen}
