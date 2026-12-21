@@ -1644,6 +1644,15 @@
 		printPage = Math.min(printPage, Math.max(0, printPagesMade.length - 1));
 	}
 
+	// − and + by each kept code in Print several: no typing (owner 2026-12-21); an empty box counts 0
+	function stepSheet(id: string, by: number)
+	{
+		if (!sheetCopies)
+			return;
+		sheetCopies[id] = Math.max(0, Math.min(500, Math.round(sheetCopies[id] || 0) + by));
+		printChanged();
+	}
+
 	function printChanged()
 	{
 		printPrefs = checkedPrint($state.snapshot(printPrefs));
@@ -2246,8 +2255,13 @@
 		{#if sheetCopies}
 			<div class="sheet-list">
 				{#each savedList as code (code.id)}
-					<label><input type="number" min="0" max="500" step="1" bind:value={sheetCopies[code.id]} onchange={printChanged}
-						aria-label="Copies of {code.name}" /> {code.name || "(no name)"}</label>
+					<div class="stepper">
+						<button class="pill" use:tap={() => stepSheet(code.id, -1)} aria-label="One less of {code.name}">−</button>
+						<input type="number" min="0" max="500" step="1" bind:value={sheetCopies[code.id]} onchange={printChanged}
+							aria-label="Copies of {code.name}" />
+						<button class="pill" use:tap={() => stepSheet(code.id, 1)} aria-label="One more of {code.name}">+</button>
+						<span>{code.name || "(no name)"}</span>
+					</div>
 				{/each}
 			</div>
 			<p class="hint">Copies of each (0 leaves it out). Each code prints with its own style, in this order.</p>
@@ -2255,7 +2269,11 @@
 		<div class="form">
 			{#if !sheetCopies}
 				<label for="p-copies">Copies</label>
-				<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+				<div class="stepper">
+					<button class="pill" use:tap={() => { printPrefs.copies = Math.max(1, (printPrefs.copies || 0) - 1); printChanged(); }} aria-label="One copy less">−</button>
+					<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+					<button class="pill" use:tap={() => { printPrefs.copies = Math.min(500, (printPrefs.copies || 0) + 1); printChanged(); }} aria-label="One copy more">+</button>
+				</div>
 			{/if}
 			<label for="p-size">Code size (cm)</label>
 			<input id="p-size" type="number" min="1" max="25" step="0.5" bind:value={printPrefs.codeCm} onchange={printChanged}
@@ -2556,8 +2574,9 @@
 	.print .margins input { width: 64px; }
 	.print .check { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 	.print .sheet-list { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
-	.print .sheet-list label { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-	.print .sheet-list input { width: 64px; }
+	.print .stepper { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+	.print .stepper input { width: 64px; text-align: center; }
+	.menu.saved .stepper button.pill { min-width: 40px; padding: 0; font-size: 20px; flex: none; }
 	.print .pager { align-items: center; justify-content: center; }
 	.sheet-preview { width: min(100%, 360px); margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line); }
 	.sheet-preview :global(svg) { display: block; width: 100%; height: 100%; }
