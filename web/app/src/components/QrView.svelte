@@ -14,7 +14,7 @@
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
-	import { openFile, readClipboard, vibrate } from "../lib/handset";
+	import { openFile, readClipboard, share, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
 	import { Scanner, type NativeFrame, type Place } from "../lib/qr/scanner";
@@ -25,7 +25,7 @@
 	import { KINDS, fromName, kindOf as barcodeKind, makeBarcode } from "../lib/qr/barcode";
 	import { loadPrefs, savePrefs, type CodeGroup } from "../lib/qr/prefs";
 	import { brief, kind, kindOf, type AsRead, type QrFound } from "../lib/qr/kind";
-	import { definitions, fileOf, opener, type QrStart } from "../lib/qr/actions";
+	import { definitions, fileOf, opener, searchHref, type QrStart } from "../lib/qr/actions";
 	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
 	import { readFields, type QrEdit } from "../lib/qr/fields";
 	import QrMakeSheet from "./QrMakeSheet.svelte";
@@ -141,7 +141,7 @@
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
-	let menu: "make" | "convert" | null = $state(null);
+	let menu: "make" | "convert" | "share" | null = $state(null);
 	let editing: { values: FieldValue[]; edit: QrEdit } | null = $state(null);    // Edit: the form filled in
 	// the tap that opened the view (the menu's QR code) must not land on a field under the finger: with
 	// the Code fold open it focused N1 and raised the keyboard (owner 2026-12-20); taps wait 400 ms
@@ -183,6 +183,7 @@
 		return shown?.format ? kindOf(shown.reads ?? text, shown.format) : kind(text);
 	});
 	const open = $derived(what ? opener(what) : null);
+	const search = $derived(what ? searchHref(what) : null);
 	const file = $derived(what ? fileOf(what) : null);
 	const canOpen = inApp();    // the APK opens Contacts or Calendar; a browser saves the file
 	const openLabel = $derived(!file ? "" : "Add " + (file.type === "text/calendar" ? "event" : "contact"));
@@ -1588,6 +1589,30 @@
 		void fullScreen(null, false);
 	}
 
+	// Share (owner 2026-12-21): the text, the picture (as Save picture makes it) or both, to the app picked
+	async function shareCode(withText: boolean, withPicture: boolean)
+	{
+		menu = null;
+		let png: Uint8Array | undefined;
+		if (withPicture && made?.code)
+		{
+			const big = document.createElement("canvas");
+			drawPicture(big, 12);
+			const blob = await new Promise<Blob | null>(resolve => big.toBlob(resolve, "image/png"));
+			png = blob ? new Uint8Array(await blob.arrayBuffer()) : undefined;
+		}
+		try
+		{
+			const done = await share({ text: withText ? text : undefined, png, name: exportNames().qr });
+			if (done === "unable")
+				say(withPicture ? "This browser cannot share a picture: Save picture, then share the file" : "This browser cannot share: use Copy text", true);
+		}
+		catch (error)
+		{
+			say(error instanceof Error ? error.message : String(error), true);
+		}
+	}
+
 	async function savePicture()
 	{
 		if (!made?.code)
@@ -1788,6 +1813,7 @@
 			{#if open}<a class="pill strong" href={open.href} target="_blank" rel="noopener noreferrer">{open.label}</a>{/if}
 			{#if file && canOpen}<button class="pill strong" use:tap={() => void openSaved()}>{openLabel}</button>{/if}
 			{#if file}<button class="pill" class:strong={!canOpen} use:tap={() => void saveFile()}>{file.label}</button>{/if}
+			{#if search}<a class="pill" href={search.href} target="_blank" rel="noopener noreferrer">{search.label}</a>{/if}
 			{#if editForm}<button class="pill" use:tap={startEdit}>Edit</button>{/if}
 			{#if defs}<button class="pill strong" use:tap={() => void addDefinitions()}>Add to definitions</button>{/if}
 		</div>
@@ -1805,6 +1831,7 @@
 		<div class="row">
 			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
+			<button class="pill" use:tap={() => { menu = "share"; }} disabled={!text}>Share ▾</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
 			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save picture</button>
 			<button class="pill" use:tap={() => void openPrint()} disabled={!made?.code}>Print...</button>
@@ -2037,9 +2064,13 @@
 
 {#if menu}
 	<div class="shade" role="presentation" onclick={() => { menu = null; }}></div>
-	<div class="menu" role="menu" aria-label={menu === "make" ? "Make" : "Convert to"}>
-		<div class="menu-title">{menu === "make" ? "Make" : "Convert to (a name or formula)"}</div>
-		{#if menu === "make"}
+	<div class="menu" role="menu" aria-label={menu === "make" ? "Make" : menu === "share" ? "Share" : "Convert to"}>
+		<div class="menu-title">{menu === "make" ? "Make" : menu === "share" ? "Share to another app" : "Convert to (a name or formula)"}</div>
+		{#if menu === "share"}
+			<button role="menuitem" use:tap={() => void shareCode(true, false)}>The text{what?.password ? " (the password in it)" : ""}</button>
+			<button role="menuitem" use:tap={() => void shareCode(false, true)} disabled={!made?.code}>The picture</button>
+			<button role="menuitem" use:tap={() => void shareCode(true, true)} disabled={!made?.code}>The picture and the text</button>
+		{:else if menu === "make"}
 			{#each MAKERS as item (item.key)}
 				<button role="menuitem" use:tap={() => { menu = null; maker = item; }}>{item.menu}</button>
 			{/each}

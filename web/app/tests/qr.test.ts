@@ -336,3 +336,16 @@ describe("a code read is drawn again as its kind (fromName)", () =>
 		expect(fromName(null)).toBeUndefined();
 	});
 });
+
+describe("web search for a code", () =>
+{
+	it("looks up a product, a book, or the text", async () =>
+	{
+		const { searchHref } = await import("../src/lib/qr/actions");
+		expect(searchHref(kindOf("8850999320014", "EAN_13"))?.label).toBe("Look up the product");
+		expect(searchHref(kindOf("9780306406157", "EAN_13"))?.href).toBe("https://www.google.com/search?q=ISBN%209780306406157");
+		expect(searchHref(kindOf("hello  world", "QR_CODE"))?.href).toBe("https://www.google.com/search?q=hello%20world");
+		expect(searchHref(kindOf("https://example.com/", "QR_CODE"))).toBe(null);
+		expect(searchHref(kindOf("WIFI:T:WPA;S:home;P:x;;", "QR_CODE"))).toBe(null);
+	});
+});

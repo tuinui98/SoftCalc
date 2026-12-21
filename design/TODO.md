@@ -924,6 +924,12 @@ ends 1:1, the drag insert line is visible enough on dark.
           screen allows; a browser's Fullscreen API and wake lock, the
           APK without bars, kept on, at full brightness (owner
           2026-12-21: A4 A5 Letter enough; brightness yes).
+    - [x] (built 2026-12-21, owner to test) Share and web search in
+          the QR view: Share ▾ (the text, the picture, or both) through
+          Android's share sheet in the APK (HandsetPlugin.share) and
+          navigator.share in a browser; Search the web for a plain text,
+          Look up the product (EAN/UPC) or the book (ISBN 978/979) on
+          Google, only when the owner presses it.
     - [ ] Print several Saved codes on one sheet (labels of different
           codes), web and desktop (owner 2026-12-21: later).
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the

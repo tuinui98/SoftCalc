@@ -45,6 +45,22 @@ export function opener(found: QrFound): { label: string; href: string } | null
 	}
 }
 
+// A web search for what a plain text or a barcode holds (owner 2026-12-21): a product's number, a book's ISBN,
+// else the text itself (the first 200 letters); none for a code that holds a link, contact, network...
+export function searchHref(found: QrFound): { label: string; href: string } | null
+{
+	const text = found.text.trim();
+	if (found.kind !== "Text" || text.length === 0)
+		return null;
+	const google = (query: string) => "https://www.google.com/search?q=" + encodeURIComponent(query);
+	const product = /^(EAN|UPC)/.test(found.formatName ?? "") && /^\d{8,14}$/.test(text);
+	if (product && /^97[89]\d{10}$/.test(text))
+		return { label: "Look up the book", href: google("ISBN " + text) };
+	if (product)
+		return { label: "Look up the product", href: google(text) };
+	return { label: "Search the web", href: google(text.replace(/\s+/g, " ").slice(0, 200)) };
+}
+
 function smsHref(text: string): string
 {
 	const to = /^smsto:([^:]*)(?::([\s\S]*))?$/i.exec(text);

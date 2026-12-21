@@ -137,6 +137,52 @@ public class HandsetPlugin extends Plugin
 		}
 	}
 
+	// The QR view's Share (owner 2026-12-21): a text, a picture (PNG in base64) or both, to the app the
+	// owner picks in Android's share sheet; the picture goes as a file in the cache, read through the FileProvider
+	@PluginMethod
+	public void share(PluginCall call)
+	{
+		String text = call.getString("text");
+		String image = call.getString("image");
+		String name = call.getString("name", "SoftCalc-qr.png");
+		try
+		{
+			Intent send = new Intent(Intent.ACTION_SEND);
+			if (image != null)
+			{
+				File folder = new File(getContext().getCacheDir(), "shared");
+				if (!folder.isDirectory() && !folder.mkdirs())
+					throw new IOException("no folder for the picture");
+				File file = new File(folder, new File(name).getName());
+				try (FileOutputStream out = new FileOutputStream(file))
+				{
+					out.write(Base64.decode(image, Base64.DEFAULT));
+				}
+				Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+				send.setType("image/png");
+				send.putExtra(Intent.EXTRA_STREAM, uri);
+				send.setClipData(ClipData.newRawUri(file.getName(), uri));
+				send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+			}
+			else
+				send.setType("text/plain");
+			if (text != null)
+				send.putExtra(Intent.EXTRA_TEXT, text);
+			Intent chooser = Intent.createChooser(send, null);
+			chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			getActivity().startActivity(chooser);
+			call.resolve();
+		}
+		catch (ActivityNotFoundException none)
+		{
+			call.reject("No app on this phone takes it");
+		}
+		catch (IOException | IllegalArgumentException error)
+		{
+			call.reject("Could not share it: " + error.getMessage());
+		}
+	}
+
 	// A contact (.vcf) or an event (.ics) the QR view read, opened in the app that takes it (Contacts,
 	// Calendar) without the owner finding the saved file (owner 2026-12-17, web QR W2)
 	@PluginMethod
