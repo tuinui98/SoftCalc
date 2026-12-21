@@ -37,7 +37,7 @@ internal enum QrKind
 /// <summary>A code's text and what it holds; Wifi's name and password when it is a network; Format the
 /// barcode's kind ("EAN-13") or null for a QR code.</summary>
 internal sealed record QrFound(string Text, QrKind Kind, string Label, string? Network = null, string? Password = null,
-	string? Format = null);
+	string? Format = null, QrAsRead? Read = null);
 
 internal static class QrReader
 {
@@ -62,14 +62,15 @@ internal static class QrReader
 	public static List<QrFound> Read(Bitmap picture)
 	{
 		var (gray, width, height) = Gray(picture);
-		var found = Rounds(gray, width, height);
+		var symbols = new Dictionary<string, QrAsRead>();    // each QR code's own modules (QrReadBack)
+		var found = Rounds(gray, width, height, symbols);
 		if (found.Count == 0)
 		{
 			for (int i = 0; i < gray.Length; i++)
 			{
 				gray[i] = (byte)(255 - gray[i]);    // light on dark
 			}
-			found = Rounds(gray, width, height);
+			found = Rounds(gray, width, height, symbols);
 		}
 		// a small picture (a screen region) read again at twice the size: a shrunk Data Matrix reads then
 		if ((long)picture.Width * picture.Height <= 1_000_000)
@@ -81,7 +82,7 @@ internal static class QrReader
 				g.DrawImage(picture, 0, 0, twice.Width, twice.Height);
 			}
 			var (big, bigWidth, bigHeight) = Gray(twice);
-			foreach (var result in Rounds(big, bigWidth, bigHeight))
+			foreach (var result in Rounds(big, bigWidth, bigHeight, symbols))
 			{
 				if (!found.Any(f => f.Text == result.Text && f.BarcodeFormat == result.BarcodeFormat))
 				{
@@ -97,7 +98,10 @@ internal static class QrReader
 		return found
 			.OrderBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.Y) : 0)
 			.ThenBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.X) : 0)
-			.Select(r => Kind(r.Text, r.BarcodeFormat))
+			.Select(r => Kind(r.Text, r.BarcodeFormat) with
+			{
+				Read = r.BarcodeFormat == BarcodeFormat.QR_CODE ? symbols.GetValueOrDefault(r.Text) : null,
+			})
 			.GroupBy(f => (f.Text, f.Format)).Select(g => g.First())    // one code seen twice
 			.ToList();
 	}
@@ -111,12 +115,12 @@ internal static class QrReader
 
 	// Codes found are blanked and the picture read again, until nothing new: the Data Matrix and Aztec
 	// finders start from the middle of the picture, and another code there hides theirs
-	private static List<Result> Rounds(byte[] gray, int width, int height)
+	private static List<Result> Rounds(byte[] gray, int width, int height, Dictionary<string, QrAsRead> symbols)
 	{
 		var found = new List<Result>();
 		for (int round = 0; round < 4; round++)
 		{
-			var fresh = Decode(new RGBLuminanceSource(gray, width, height, RGBLuminanceSource.BitmapFormat.Gray8))
+			var fresh = Decode(new RGBLuminanceSource(gray, width, height, RGBLuminanceSource.BitmapFormat.Gray8), symbols)
 				.Where(r => !found.Any(f => f.Text == r.Text && f.BarcodeFormat == r.BarcodeFormat))
 				.ToList();
 			if (fresh.Count == 0)
@@ -153,7 +157,7 @@ internal static class QrReader
 	}
 
 	// QR codes with ZXing's QR reader (it finds several best), then the other kinds
-	private static List<Result> Decode(LuminanceSource source)
+	private static List<Result> Decode(LuminanceSource source, Dictionary<string, QrAsRead> symbols)
 	{
 		var bitmap = new BinaryBitmap(new HybridBinarizer(source));
 		var found = new List<Result>();
@@ -168,6 +172,10 @@ internal static class QrReader
 			else if (new ZXing.QrCode.QRCodeReader().decode(bitmap, qrHints) is { } one)
 			{
 				found.Add(one);
+			}
+			if (found.Any(r => !symbols.ContainsKey(r.Text)))
+			{
+				QrReadBack.Collect(bitmap.BlackMatrix, qrHints, symbols);
 			}
 		}
 		catch (ReaderException)
