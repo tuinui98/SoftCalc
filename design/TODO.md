@@ -1009,6 +1009,10 @@ ends 1:1, the drag insert line is visible enough on dark.
         a plain text (warm). Here built in W2b (2026-12-17).
   - [-] Web: a share target for the installed PWA: dropped (owner
         2026-12-21: not on the web; the APK has its own).
+  - [ ] APK: a scan started from the Scan QR tile (or the Scan QR
+        shortcut?) opens with Scan log folded, Time scans unticked, and
+        the Code and Style folds folded, whatever was kept (owner
+        2026-12-21).
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
         the text box can be typed in (the code follows after 200 ms), a
         bytes bar (mark at 300, orange past it, red past 2953), Copy
