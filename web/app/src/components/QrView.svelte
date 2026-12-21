@@ -1699,6 +1699,13 @@
 		void layPages();
 	}
 
+	// pages' and PDFs' names with the date and time, several codes too (owner 2026-12-21)
+	function printBase(): string
+	{
+		const one = exportNames().qr.replace(/\.png$/, "");
+		return sheetCopies ? one.replace("SoftCalc-qr-", "SoftCalc-qr-codes-") : one;
+	}
+
 	async function printNow()
 	{
 		if (!printPlan || printPagesMade.length === 0)
@@ -1711,7 +1718,7 @@
 		const pages = pageSvgs(built.codes, built.picture, prefsNow, printPlan, "qrp", built.sizeOf);
 		try
 		{
-			await printPages(pages, printPrefs.paper, printPrefs.landscape, "SoftCalc QR codes");
+			await printPages(pages, printPrefs.paper, printPrefs.landscape, printBase());
 		}
 		catch (error)
 		{
@@ -1724,7 +1731,7 @@
 		if (!printPlan || printPagesMade.length === 0)
 			return;
 		printNote = "Drawing the pages...";
-		const base = sheetCopies ? "qr-codes" : exportNames().qr.replace(/\.png$/, "");
+		const base = printBase();
 		const files = [];
 		for (let i = 0; i < printPagesMade.length; i++)
 		{

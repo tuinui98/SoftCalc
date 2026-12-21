@@ -59,7 +59,14 @@ export async function printPages(pages: string[], paper: Paper, landscape: boole
 		await Display.print({ name, paper, landscape });
 		return;
 	}
-	window.addEventListener("afterprint", clearPages, { once: true });
+	// a browser's Save as PDF names the file after the page's title
+	const title = document.title;
+	document.title = name;
+	window.addEventListener("afterprint", () =>
+	{
+		document.title = title;
+		clearPages();
+	}, { once: true });
 	window.print();
 }
 
