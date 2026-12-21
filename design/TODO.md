@@ -880,7 +880,7 @@ ends 1:1, the drag insert line is visible enough on dark.
           SoftCalc). The APK sends the found square as a grey JPEG, read
           again by zxing-wasm (zxing-cpp's Android wrapper has no module
           matrix; owner 2026-12-21: OK if every module matches).
-    - [x] (built 2026-12-21, owner to test) Desktop: the same read-back
+    - [x] (built 2026-12-21, tested by the owner) Desktop: the same read-back
           of a code's settings (QrReadBack.cs: the QR detectors run again,
           each symbol decoded to match its text, level and mask from the
           format bits; a mirrored code put right). Drawn as read until the
@@ -916,7 +916,7 @@ ends 1:1, the drag insert line is visible enough on dark.
             Import one JSON file ("Format": "softcalc-qr-codes",
             qr-codes.json's fields, pictures as data URLs); the desktop's
             Saved tab got Export... and Import... for the same file.
-    - [x] (built 2026-12-21, owner to test) W5: Print... as the
+    - [x] (built 2026-12-21, tested by the owner) W5: Print... as the
           desktop's (copies, code size in cm, gap, margins, A4/A5/Letter,
           portrait/landscape, centred, cut lines or crop marks, each copy
           another mask), a page preview; pages as SVG in mm with @page,
@@ -927,7 +927,7 @@ ends 1:1, the drag insert line is visible enough on dark.
           screen allows; a browser's Fullscreen API and wake lock, the
           APK without bars, kept on, at full brightness (owner
           2026-12-21: A4 A5 Letter enough; brightness yes).
-    - [x] (built 2026-12-21, owner to test) Share and web search in
+    - [x] (built 2026-12-21, tested by the owner) Share and web search in
           the QR view: Share ▾ (the text, the picture, or both) through
           Android's share sheet in the APK (HandsetPlugin.share) and
           navigator.share in a browser; Search the web for a plain text,
@@ -951,7 +951,7 @@ ends 1:1, the drag insert line is visible enough on dark.
     - [x] W6 (APK, native): Google Maps share into the app and Look up
           of short map links (2026-12-21, below); Share a picture in
           Share ▾.
-          [x] (built 2026-12-21, owner to test) Join a read Wi-Fi network
+          [x] (built 2026-12-21, tested by the owner) Join a read Wi-Fi network
           (owner 2026-12-17: Wi-Fi reads, the browser cannot join it):
           the APK's Join network opens Android's "Save this network?"
           dialog (ACTION_WIFI_ADD_NETWORKS, Android 11+; WPA, SAE, open),
@@ -1000,7 +1000,7 @@ ends 1:1, the drag insert line is visible enough on dark.
         Calendar link adds the event (now first); SMSTO and VEVENT only
         copy; iPhone sms:&body= garbles the number on Android (needs
         an iPhone); Outlook not tried (not signed in).
-  - [x] (built 2026-12-21, APK, owner to test) Place from a Google Maps
+  - [x] (built 2026-12-21, APK, tested by the owner) Place from a Google Maps
         share: SoftCalc in Android's share sheet (SEND text/plain); a
         map link or coordinates open the Place form, a short link is
         looked up at once (HandsetPlugin.resolveLink follows its
