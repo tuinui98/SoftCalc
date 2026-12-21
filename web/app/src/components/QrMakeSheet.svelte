@@ -43,6 +43,12 @@
 	let mapsOpen = $state(false);
 	let locating = $state(false);
 	let looking = $state(false);
+	// a phone or tablet hands a Google Maps link to the Maps app, so its address bar never shows the full link
+	const handheld = /Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
+	const shortTip = inApp() ? "A short link holds no place: Look up follows it to the full link"
+		: handheld ? "A short link holds no place, and a phone opens it in Google Maps: press and hold the place there,"
+			+ " copy the latitude and longitude shown at the top, and paste them here"
+		: "A short link holds no place: Open link, then copy the full link from the address bar and paste it here";
 
 	// A short link's full link, which holds the place (owner 2026-12-21, W6: the APK only; a browser
 	// may not follow another site's redirects). At once for a link shared from Google Maps
@@ -231,8 +237,7 @@
 					{#if found && i !== wrongField}
 						<span class="good">Found: {found.lat}, {found.lon}</span>
 					{:else if short && i !== wrongField}
-						<span class="tip">{inApp() ? "A short link holds no place: Look up follows it to the full link"
-							: "A short link holds no place: Open link, then copy the full link from the address bar and paste it here"}</span>
+						<span class="tip">{shortTip}</span>
 					{/if}
 				{/if}
 				{#if i === wrongField}
