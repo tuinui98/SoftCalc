@@ -10,6 +10,8 @@ tools/IconMaker) come from IconMCP, https://iconmcp.com/ , downloaded
 2026-11-06. Licence page: https://iconmcp.com/licence
 random, keypad, history, advanced-view and power were added 2026-11-15
 from the owner's ribbon, where they were chosen on iconmcp.com.
+qr-code was added 2026-12-09, chosen by the owner on iconmcp.com
+(library, icon qr-code); its ink gradient became currentColor.
 
 IconMCP licence: MIT
 
@@ -98,6 +100,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
+QR decoration icons: Phosphor Icons (https://phosphoricons.com/), MIT
+========================================================================
+
+QR frame icons: Phosphor Icons 2.1.1 (@phosphor-icons/core, https://phosphoricons.com/),
+100 icons, regular and fill weights, unchanged; picked by the owner 2026-12-15.
+File names are SoftCalc's (regular/sms.svg is chat-text, fill/sms.svg is chat-text-fill).
+
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
 svelte 5.57.3 (https://svelte.dev/), MIT
 ========================================================================
 
@@ -108,6 +140,40 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+zxing-wasm 3.1.9 (https://github.com/Sec-ant/zxing-wasm), MIT
+========================================================================
+
+MIT License
+
+Copyright (c) 2023 Ze-Zheng Wu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
+zxing-cpp (https://github.com/zxing-cpp/zxing-cpp), Apache License 2.0
+========================================================================
+
+zxing-wasm is built from zxing-cpp, and the Android app carries zxing-cpp
+for Android; both under the Apache License 2.0, whose text is in the
+AndroidX and Apache Cordova section below.
 
 ========================================================================
 Pyodide 314.0.7, Mozilla Public License 2.0
@@ -833,7 +899,7 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 
 ========================================================================
-@capacitor/core 8.6.0 (https://capacitorjs.com/), MIT
+@capacitor/core 9.2.0 (https://capacitorjs.com/), MIT
 ========================================================================
 
 MIT License
@@ -859,7 +925,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-@capacitor/android 8.6.0 (https://capacitorjs.com/), MIT
+@capacitor/android 9.2.0 (https://capacitorjs.com/), MIT
 ========================================================================
 
 MIT License
@@ -885,7 +951,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-@capacitor/app 8.1.2 (https://capacitorjs.com/), MIT
+@capacitor/app 9.0.2 (https://capacitorjs.com/), MIT
 ========================================================================
 
 Copyright 2020-present Ionic
@@ -913,7 +979,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-@capacitor/local-notifications 8.3.1 (https://capacitorjs.com/), MIT
+@capacitor/local-notifications 9.0.0 (https://capacitorjs.com/), MIT
 ========================================================================
 
 Copyright 2020-present Ionic
@@ -947,11 +1013,21 @@ AndroidX and Apache Cordova (the Android app), Apache License 2.0
 The Android app (APK) also carries these libraries, each under the Apache
 License 2.0, whose text follows:
 
-- AndroidX AppCompat 1.7.1, Core 1.17.0, Activity 1.11.0,
-  Fragment 1.8.9, CoordinatorLayout 1.3.0, WebKit 1.14.0,
+- AndroidX AppCompat 1.8.0, Core 1.19.1, Activity 1.13.0,
+  Fragment 1.9.1, CoordinatorLayout 1.3.0, WebKit 1.17.1,
   Core SplashScreen 1.2.0 (https://developer.android.com/jetpack/androidx)
   and the AndroidX libraries they use
-- Apache Cordova Android framework 14.0.1 (https://cordova.apache.org/)
+- Apache Cordova Android framework 15.1.0 (https://cordova.apache.org/)
+- AndroidX CameraX 1.7.0 (camera-core, camera-camera2, camera-camera2-pipe,
+  camera-lifecycle, camera-view, camera-video and the libraries they use)
+- zxing-cpp for Android 3.2.2 (https://github.com/zxing-cpp/zxing-cpp)
+- Kotlin standard library 2.4.20, kotlinx.coroutines 1.9.0,
+  kotlinx.serialization 1.7.3, atomicfu 0.28.0 (https://kotlinlang.org/)
+- Guava 33.3.1-android with failureaccess 1.0.2 (https://github.com/google/guava)
+- Dagger 2.59 (https://dagger.dev/), javax.inject 1, Jakarta Inject 2.0.1
+- Annotations: JetBrains annotations 23.0.0, JSpecify 1.0.0, Error Prone
+  annotations 2.28.0, J2ObjC annotations 3.0.0, AutoValue annotations 1.6.3,
+  JSR 305 3.0.2
 
 Apache License
 Version 2.0, January 2004
@@ -1154,4 +1230,31 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+========================================================================
+Checker Framework qualifiers 3.43.0 (the Android app, https://checkerframework.org/), MIT
+========================================================================
+
+Checker Framework qualifiers
+Copyright 2004-present by the Checker Framework developers
+
+MIT License:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
