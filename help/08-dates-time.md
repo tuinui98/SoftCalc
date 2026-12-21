@@ -86,7 +86,7 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
 | `:timer 5m` | a timer: `90s`, `1h30m`, `1.5m`, `0:05:00`, or a sum such as `0:05*3` or `now+0:15` |
 | `:alarm 14:30` | an alarm at the next 14:30; `30.11.2026 7:00`, `today+1+7:00`, `now+0:15` |
 | `"name"` after either | names it; a name in use sets that one's time again |
-| `exact` last | the Android app rings it on the second (`:timer 5m "tea" exact`); elsewhere it rings as always |
+| `exact` last | still read (`:timer 5m "tea" exact`), but changes nothing: the Android app rings every one on the second, elsewhere it rings as always |
 | `:timer`, `:alarm` | what is left of each |
 | `:timer off`, `:alarm off "call"` | cancels all, or the one named |
 | `*` after any of them | lists what is going: the stopwatch, every timer and alarm |
@@ -136,17 +136,15 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
   done, and the History line shows when the app comes back. The first
   one asks leave to notify. For the notification to come on time,
   Android 12 and later need **Alarms & reminders** turned on for
-  SoftCalc; the app offers to open that setting, and after **Cancel**
-  does not ask again until it is next started (Settings > Apps >
-  SoftCalc > Alarms & reminders turns it on later).
-- An **exact** one (`exact` after the line, or the **Exact** box beside
-  Start) is handed to Android as an alarm clock is: it rings within a
-  second or so also with the screen off and the app closed, where a
-  plain one may come some seconds late. While one is set, Android shows
-  the alarm icon in the status bar, and the lists and its countdown page
-  show ⏰. It needs Alarms & reminders: setting one while that is off
-  offers the setting every time, and until it is on the exact one rings
-  as a plain one. Exact ones are set again after the phone restarts.
+  SoftCalc; while it is off, setting one offers to open that setting
+  every time (Settings > Apps > SoftCalc > Alarms & reminders turns it
+  on too).
+- With Alarms & reminders on, each one is handed to Android as an alarm
+  clock is: it rings within a second or so also with the screen off and
+  the app closed, and Android shows the alarm icon in the status bar
+  while one is set. Until it is on, they ring as plain notifications,
+  which some phones hold back until the app is opened. They are set
+  again after the phone restarts.
 - If one shows only
   when the app is opened again, the phone holds it back: allow it in
   Settings > Apps > SoftCalc > Notifications (the **Timers and alarms**
@@ -189,10 +187,6 @@ Tools > Stopwatch & Timers, or a click on the readout. Three tabs:
   one in the fields above to change: its time is selected, ready to
   type over, and Start reads **Set** (the new time runs from now, and a
   new name renames it); **Cancel** or Esc leaves it as it was.
-<!-- web -->
-  In the Android app, **Exact** beside Start makes the next ones exact;
-  each tab keeps its last choice.
-<!-- /web -->
 - **Sound when done**: once, repeat or off; **Quiet** stops a sound.
 
 It opens on the tab of the timer or alarm nearest to done; with none

@@ -60,7 +60,7 @@ describe("alerts in the app", () =>
 		await Promise.all([alerts.countdownSet(ask), alerts.countdownSet(ask)]);
 		await alerts.countdownSet(ask);
 		expect(native.requestPermissions).toHaveBeenCalledTimes(1);
-		expect(ask).toHaveBeenCalledTimes(1);
+		expect(ask).toHaveBeenCalledTimes(3);    // the setting offered with each one while it is off
 		expect(native.changeExactNotificationSetting).not.toHaveBeenCalled();
 		const again = await fresh();    // the next start
 		await again.countdownSet(() => true);
@@ -90,15 +90,17 @@ describe("alerts in the app", () =>
 		expect(native.cancel).toHaveBeenCalledTimes(1);
 	});
 
-	it("an exact one goes to the app's plugin, the rest stay notifications (owner 2026-11-30)", async () =>
+	it("every one goes to the app's plugin while it is allowed (owner 2026-12-22)", async () =>
 	{
 		native.checkExactNotificationSetting.mockImplementation(async () => ({ exact_alarm: "granted" }));
 		const alerts = await fresh();
 		const egg: Countdown = { ...tea, name: "egg", due: NOW + 60_000, exact: true };
 		await alerts.sync([tea, egg], NOW);
-		expect(exact.set).toHaveBeenCalledWith({ alarms: [{ id: alerts.idOf(egg), at: egg.due, title: 'Timer 5m "egg" done', body: expect.any(String) }] });
-		const scheduled = (native.schedule.mock.calls[0] as unknown as [{ notifications: { title: string }[] }])[0].notifications;
-		expect(scheduled.map(item => item.title)).toEqual(['Timer 5m "tea" done']);
+		expect(exact.set).toHaveBeenCalledWith({ alarms: [
+			{ id: alerts.idOf(tea), at: tea.due, title: 'Timer 5m "tea" done', body: expect.any(String) },
+			{ id: alerts.idOf(egg), at: egg.due, title: 'Timer 5m "egg" done', body: expect.any(String) },
+		] });
+		expect(native.schedule).not.toHaveBeenCalled();
 		await alerts.beforeDue([tea, egg], egg.due - 1000);    // the open app rings it itself
 		expect(exact.cancel).toHaveBeenCalledWith({ ids: [alerts.idOf(egg)] });
 	});
@@ -143,14 +145,13 @@ describe("alerts in the app", () =>
 		expect(native.schedule).toHaveBeenCalledTimes(1);
 	});
 
-	it("an exact one offers Alarms & reminders each time, after a Cancel too", async () =>
+	it("each one offers Alarms & reminders while it is off, after a Cancel too", async () =>
 	{
 		const alerts = await fresh();
 		const ask = vi.fn(() => false);
-		await alerts.countdownSet(ask, true);
-		await alerts.countdownSet(ask, false);    // a plain one: once a run
-		await alerts.countdownSet(ask, true);
-		await alerts.countdownSet(ask, true);
+		await alerts.countdownSet(ask);
+		await alerts.countdownSet(ask);
+		await alerts.countdownSet(ask);
 		expect(ask).toHaveBeenCalledTimes(3);
 	});
 

@@ -14,11 +14,12 @@
 // or after opening it, not again until the app is next started
 // (owner 2026-11-29: the first version could offer it twice at once).
 //
-// A countdown set `exact` (owner 2026-11-30) goes to the app's own plugin
-// instead (ExactAlarmsPlugin.java: AlarmManager.setAlarmClock, on the second
-// with the screen off too). Setting one while Alarms & reminders is off
-// always offers that setting, after a Cancel too; while it stays off, the
-// exact one rings as a plain notification.
+// Every countdown goes to the app's own plugin (ExactAlarmsPlugin.java:
+// AlarmManager.setAlarmClock, on the second with the screen off too): owner
+// 2026-12-22, an iQOO on its default background setting held plain ones back
+// until the app was opened, exact ones rang on time. Setting one while
+// Alarms & reminders is off always offers that setting, after a Cancel too;
+// while it stays off, they ring as plain notifications.
 
 import { registerPlugin } from "@capacitor/core";
 import { LocalNotifications as native } from "@capacitor/local-notifications";
@@ -72,9 +73,9 @@ function ready(): Promise<void>
 	return channel;
 }
 
-// After a timer or an alarm is set: leave to notify, then ringing on time; once a run,
-// but each time for an exact one while the setting is off (owner 2026-11-30)
-export function countdownSet(confirmAsk: (text: string) => boolean = text => window.confirm(text), exact = false): Promise<void>
+// After a timer or an alarm is set: leave to notify once a run, then ringing on time
+// each time while the setting is off (owner 2026-11-30, all of them since 2026-12-22)
+export function countdownSet(confirmAsk: (text: string) => boolean = text => window.confirm(text)): Promise<void>
 {
 	if (!app())
 		return Promise.resolve();
@@ -90,8 +91,7 @@ export function countdownSet(confirmAsk: (text: string) => boolean = text => win
 		asking = round;
 		return round;
 	}
-	if (exact)
-		asking = asking.catch(() => undefined).then(() => offerExact(confirmAsk));    // one offer at a time
+	asking = asking.catch(() => undefined).then(() => offerExact(confirmAsk));    // one offer at a time
 	return asking;
 }
 
@@ -145,9 +145,9 @@ async function scheduleOnly(coming: Countdown[], now: number)
 	const future = pending.notifications.filter(item => !(new Date(String(item.schedule?.at ?? "")).getTime() <= now + TAKE_BACK_MS));
 	if (future.length > 0)
 		await native.cancel({ notifications: future.map(item => ({ id: item.id })) });
-	// the exact ones to the app's plugin (the whole list, none too); refused or not allowed: plain ones
+	// all to the app's plugin (the whole list, none too); refused or not allowed: plain ones
 	const allowed = coming.length === 0 || await exactAllowed();
-	const exact = allowed ? coming.filter(countdown => countdown.exact === true) : [];
+	const exact = allowed ? [...coming] : [];
 	const alarms = exact.map(countdown => ({ id: idOf(countdown), at: countdown.due, ...texts(countdown) }));
 	const handed = await exactAlarms.set({ alarms }).then(() => true, () => false);
 	exactIds = handed ? new Map(exact.map(countdown => [key(countdown), idOf(countdown)])) : new Map();

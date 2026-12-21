@@ -644,7 +644,7 @@ export class Calculator
 			countdown.exact = action.exact === true;    // `exact` (owner 2026-11-30): the app rings it on the second
 			// the app: leave to notify, and ringing on time (owner 2026-11-29); a failure shows in History.
 			// Then the countdowns go to Android again: the setting may have been turned on meanwhile
-			void countdownSet(undefined, countdown.exact).then(() => this.syncNotifications(),
+			void countdownSet().then(() => this.syncNotifications(),
 				error => this.notifyProblem(String(error)));
 			if (changed)    // a name in use: that one's time is set again (owner 2026-11-28)
 			{
