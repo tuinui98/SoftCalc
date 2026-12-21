@@ -883,9 +883,10 @@ ends 1:1, the drag insert line is visible enough on dark.
     - [ ] Desktop: the same read-back of a code's settings (ZXing.Net
           gives no module matrix or mask: from the detector's bits and
           the format information) (owner 2026-12-20: later).
-    - [ ] Release: THIRD-PARTY-NOTICES for the APK's CameraX, zxing-cpp
-          and the Kotlin standard library (Apache-2.0), and the web's
-          Phosphor icons (MIT, web/app/src/lib/qr/icons/LICENSE.txt).
+    - [x] (done 2026-12-21) Release: THIRD-PARTY-NOTICES for the APK's
+          CameraX, zxing-cpp, Kotlin and what they bring (Guava, Dagger,
+          coroutines, annotations; checker-qual MIT), and the web's
+          zxing-wasm and Phosphor icons (tools/make_web_notices.py).
     - [ ] W4: Style, icons, Saved (owner 2026-12-21: three rounds;
           a colour by tapping a part then a swatch; Saved exported and
           imported as the desktop's qr-codes.json; a code read from
