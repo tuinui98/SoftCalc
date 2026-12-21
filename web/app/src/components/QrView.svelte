@@ -21,7 +21,7 @@
 	import type { PluginListenerHandle } from "@capacitor/core";
 	import { loadLog, loadTiming, logText, saveLog, saveTiming, stamp, type ScanRead } from "../lib/qr/scanlog";
 	import { tapOn } from "../lib/repeat";
-	import { draw, frame, make, read, STANDARD_WEIGHTS, type QrMade } from "../lib/qr/code";
+	import { draw, frame, make, read, STANDARD_WEIGHTS, type QrCode, type QrMade } from "../lib/qr/code";
 	import { KINDS, fromName, kindOf as barcodeKind, makeBarcode } from "../lib/qr/barcode";
 	import { loadPrefs, savePrefs, type CodeGroup } from "../lib/qr/prefs";
 	import { brief, kind, kindOf, type AsRead, type QrFound } from "../lib/qr/kind";
@@ -29,10 +29,12 @@
 	import { FORMS, LINK, MAKERS, PROMPTPAY, WIFI, makerFor, type FieldValue, type Maker } from "../lib/qr/makers";
 	import { readFields, type QrEdit } from "../lib/qr/fields";
 	import QrMakeSheet from "./QrMakeSheet.svelte";
-	import { FONTS, FRAMES, MAX_STICKERS, PALETTES, PARTS, SHAPES, applyPalette, canvas2d, captionOf, colourWarning, draw as drawArt,
+	import { FONTS, FRAMES, MAX_STICKERS, PALETTES, PARTS, SHAPES, applyPalette, canvas2d, captionOf, colourWarning, draw as drawArt, svgCanvas,
 		isPlain, kindIcon, layout as artLayout, loadStyle, partAt, pictures, place as placeSticker, saveStyle, stickerAt, stickerBox, tinted,
 		PLAIN, checked, type Logo, type Part as StylePart, type Pictures, type QrStyle, type Sticker, type Words } from "../lib/qr/art";
 	import { deleteSaved, exportText, importText, loadSaved, newId, putSaved, type SavedCode } from "../lib/qr/saved";
+	import { checkedPrint, codesFor, loadPrint, pageSvgs, pictureMm, plan, planText, savePrint, PAPERS, type Plan } from "../lib/qr/print";
+	import { fullScreen, pagePng, printPages } from "../lib/display";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -85,6 +87,18 @@
 	let openedId: string | null = $state(null);    // the kept code shown now, for Update
 	let renaming: string | null = $state(null);
 	let ask: { act: "new" | "update" | "delete"; words: string; code?: SavedCode } | null = $state(null);
+	// Print and full screen (W5)
+	let printOpen = $state(false);
+	let printPrefs = $state(loadPrint());
+	let printPlan: Plan | null = $state(null);
+	let printPagesMade: string[] = $state([]);
+	let printPage = $state(0);
+	let printText = $state("");
+	let printNote = $state("");
+	let printTicket = 0;
+	let fullOpen = $state(false);
+	let fullView: HTMLDivElement | undefined = $state();
+	let fullCanvas: HTMLCanvasElement | undefined = $state();
 	const savedShown = $derived(savedList.filter(c => !savedQuery.trim()
 		|| (c.name + "\n" + c.text).toLowerCase().includes(savedQuery.trim().toLowerCase())));
 	let logoInput: HTMLInputElement;
@@ -230,8 +244,24 @@
 	// a menu or a form ends the scan: the APK's camera lies over the page and would cover them
 	$effect(() =>
 	{
-		if ((menu !== null || maker !== null || savedOpen) && untrack(() => scanning))
+		if ((menu !== null || maker !== null || savedOpen || printOpen || fullOpen) && untrack(() => scanning))
 			untrack(stopCamera);
+	});
+
+	// full screen: drawn again as the window takes the screen (or turns)
+	$effect(() =>
+	{
+		if (!fullOpen)
+			return;
+		const again = () => drawFull();
+		const left = () => { if (!document.fullscreenElement && !inApp()) closeFull(); };
+		window.addEventListener("resize", again);
+		document.addEventListener("fullscreenchange", left);
+		return () =>
+		{
+			window.removeEventListener("resize", again);
+			document.removeEventListener("fullscreenchange", left);
+		};
 	});
 
 	$effect(() =>
@@ -250,6 +280,7 @@
 		window.visualViewport?.removeEventListener("scroll", fitView);
 		stopCamera();
 		clearTimeout(drawTimer);
+		closeFull();
 	});
 
 	function say(message: string, bad = false)
@@ -1421,6 +1452,137 @@
 	//==================================================================
 	//  What the code holds, and the code kept
 	//==================================================================
+	//==================================================================
+	//  Print (W5): copies on paper, as the desktop's Print...
+	//==================================================================
+	// a code's styled SVG (layout at scale 1), for the pages
+	function codeSvg(code: QrCode): string
+	{
+		const g = document.createElement("canvas").getContext("2d")!;
+		const measure = (words: string, font: string) =>
+		{
+			g.font = font;
+			return g.measureText(words).width;
+		};
+		const sizes = (url: string): [number, number] | null =>
+		{
+			const image = ready.get(url);
+			return image ? [image.naturalWidth, image.naturalHeight] : null;
+		};
+		const words = wordsOf();
+		const at = artLayout(code, style, words, 1);
+		const svg = svgCanvas(measure, iconOf, sizes);
+		drawArt(svg, code, style, logo, words, at);
+		return svg.document(at);
+	}
+
+	async function openPrint()
+	{
+		if (!made?.code)
+			return;
+		if (needsIcons())
+			await ensureIcons();
+		printOpen = true;
+		await layPages();
+	}
+
+	// the codes and the pages for the choices made (a ticket drops a slower run)
+	async function layPages()
+	{
+		const first = made;
+		if (!first?.code)
+			return;
+		const ticket = ++printTicket;
+		const p = printPrefs;
+		savePrint($state.snapshot(p));
+		const cell = pictureMm(first.code, style, wordsOf(), p.codeCm * 10);
+		const laid = plan(p, cell);
+		printText = planText(p, laid);
+		const options = { level: first.code.level, mask: null, version: first.code.version, weights: prefs.weights };
+		const codes = await codesFor(text, options, first, p.copies, p.differ);
+		if (ticket !== printTicket)
+			return;
+		printPlan = laid;
+		printPagesMade = pageSvgs(codes, codeSvg, p, laid, "qrv");
+		printPage = Math.min(printPage, Math.max(0, printPagesMade.length - 1));
+	}
+
+	function printChanged()
+	{
+		printPrefs = checkedPrint($state.snapshot(printPrefs));
+		void layPages();
+	}
+
+	async function printNow()
+	{
+		if (!printPlan || printPagesMade.length === 0)
+			return;
+		// the pages again with their own ids: the preview's stay in the sheet
+		const first = made!;
+		const options = { level: first.code!.level, mask: null, version: first.code!.version, weights: prefs.weights };
+		const codes = await codesFor(text, options, first, printPrefs.copies, printPrefs.differ);
+		const pages = pageSvgs(codes, codeSvg, printPrefs, printPlan, "qrp");
+		try
+		{
+			await printPages(pages, printPrefs.paper, printPrefs.landscape, "SoftCalc QR codes");
+		}
+		catch (error)
+		{
+			printNote = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	async function savePages()
+	{
+		if (!printPlan || printPagesMade.length === 0)
+			return;
+		printNote = "Drawing the pages...";
+		const base = exportNames().qr.replace(/\.png$/, "");
+		const files = [];
+		for (let i = 0; i < printPagesMade.length; i++)
+		{
+			const bytes = await pagePng(printPagesMade[i], printPlan.paper.w, printPlan.paper.h);
+			files.push({ name: printPagesMade.length === 1 ? `${base}-page.png` : `${base}-page-${i + 1}.png`, type: "image/png", bytes });
+		}
+		const folder = await saveFiles(files);
+		printNote = `Saved ${files.length} page${files.length === 1 ? "" : "s"} (300 dpi) to ${folder}`;
+	}
+
+	//==================================================================
+	//  Full screen: the code as large as the screen allows, on white
+	//==================================================================
+	async function openFull()
+	{
+		if (!made?.code)
+			return;
+		fullOpen = true;
+		await tick();
+		void fullScreen(fullView ?? null, true);
+		drawFull();
+	}
+
+	function drawFull()
+	{
+		const code = made?.code;
+		if (!fullOpen || !fullCanvas || !code)
+			return;
+		const at = artLayout(code, style, isPlain(style) ? null : wordsOf(), 1);
+		const ratio = window.devicePixelRatio || 1;
+		const room = Math.min(window.innerWidth / at.whole.w, window.innerHeight / at.whole.h) * 0.94;
+		const scale = Math.max(1, Math.floor(room * ratio));
+		drawPicture(fullCanvas, scale);
+		fullCanvas.style.width = `${fullCanvas.width / ratio}px`;
+		fullCanvas.style.height = `${fullCanvas.height / ratio}px`;
+	}
+
+	function closeFull()
+	{
+		if (!fullOpen)
+			return;
+		fullOpen = false;
+		void fullScreen(null, false);
+	}
+
 	async function savePicture()
 	{
 		if (!made?.code)
@@ -1640,6 +1802,8 @@
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
 			<button class="pill" use:tap={() => void savePicture()} disabled={!made?.code}>Save picture</button>
+			<button class="pill" use:tap={() => void openPrint()} disabled={!made?.code}>Print...</button>
+			<button class="pill" use:tap={() => void openFull()} disabled={!made?.code}>Full screen</button>
 			<button class="pill" use:tap={() => { menu = "convert"; }} disabled={!text.trim()}>Convert to ▾</button>
 		</div>
 
@@ -1882,6 +2046,71 @@
 	</div>
 {/if}
 
+{#if printOpen}
+	<div class="shade" role="presentation" onclick={() => { printOpen = false; }}></div>
+	<div class="menu saved print" role="dialog" aria-label="Print">
+		<div class="menu-title">Print copies of the code</div>
+		<div class="form">
+			<label for="p-copies">Copies</label>
+			<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+			<label for="p-size">Code size (cm)</label>
+			<input id="p-size" type="number" min="1" max="25" step="0.5" bind:value={printPrefs.codeCm} onchange={printChanged}
+				title="The code itself, its dark square: not its quiet zone, frame or texts" />
+			<label for="p-gap">Gap (mm)</label>
+			<input id="p-gap" type="number" min="0" max="100" step="1" bind:value={printPrefs.gapMm} onchange={printChanged} />
+			<label for="p-paper">Paper</label>
+			<select id="p-paper" bind:value={printPrefs.paper} onchange={printChanged}>
+				{#each Object.keys(PAPERS) as paper (paper)}<option value={paper}>{paper}</option>{/each}
+			</select>
+			<span>Margins (mm)</span>
+			<div class="margins">
+				{#each ["Top", "Right", "Bottom", "Left"] as side, i (side)}
+					<label>{side}<input type="number" min="0" max="100" step="1" bind:value={printPrefs.margins[i]} onchange={printChanged} /></label>
+				{/each}
+			</div>
+			<label for="p-cut">Cutting</label>
+			<select id="p-cut" bind:value={printPrefs.cut} onchange={printChanged}
+				title="Guides to cut the pictures apart: dashed lines through the gaps, or marks at each picture's corners">
+				<option value="none">None</option><option value="lines">Cut lines</option><option value="marks">Crop marks</option>
+			</select>
+		</div>
+		<div class="row">
+			<div class="switch" role="radiogroup" aria-label="Orientation">
+				<button role="radio" aria-checked={!printPrefs.landscape} class:on={!printPrefs.landscape} use:tap={() => { printPrefs.landscape = false; printChanged(); }}>Portrait</button>
+				<button role="radio" aria-checked={printPrefs.landscape} class:on={printPrefs.landscape} use:tap={() => { printPrefs.landscape = true; printChanged(); }}>Landscape</button>
+			</div>
+			<label class="check"><input type="checkbox" bind:checked={printPrefs.centre} onchange={printChanged} /> Centre on the page</label>
+			{#if prefs.group === "qr"}
+				<label class="check"><input type="checkbox" bind:checked={printPrefs.differ} onchange={printChanged} /> Each copy looks different (another mask)</label>
+			{/if}
+		</div>
+		<p class="hint">{printText}</p>
+		{#if printPagesMade.length > 0}
+			<div class="sheet-preview" style:aspect-ratio="{printPlan?.paper.w ?? 210} / {printPlan?.paper.h ?? 297}">{@html printPagesMade[printPage]}</div>
+			{#if printPagesMade.length > 1}
+				<div class="row pager">
+					<button class="pill" use:tap={() => { printPage = Math.max(0, printPage - 1); }} disabled={printPage === 0}>‹</button>
+					<span>Page {printPage + 1} of {printPagesMade.length}</span>
+					<button class="pill" use:tap={() => { printPage = Math.min(printPagesMade.length - 1, printPage + 1); }} disabled={printPage >= printPagesMade.length - 1}>›</button>
+				</div>
+			{/if}
+		{/if}
+		<div class="row">
+			<button class="pill strong" use:tap={() => void printNow()} disabled={printPagesMade.length === 0}>Print or PDF...</button>
+			<button class="pill" use:tap={() => void savePages()} disabled={printPagesMade.length === 0}>Save pages as PNG</button>
+			<button class="pill" use:tap={() => { printOpen = false; }}>Close</button>
+		</div>
+		{#if printNote}<p class="hint">{printNote}</p>{/if}
+	</div>
+{/if}
+
+{#if fullOpen}
+	<div class="full" bind:this={fullView} role="button" tabindex="0" aria-label="Close full screen"
+		onclick={closeFull} onkeydown={e => { if (["Escape", "Enter", " "].includes(e.key)) closeFull(); }}>
+		<canvas bind:this={fullCanvas}></canvas>
+	</div>
+{/if}
+
 {#if savedOpen}
 	<div class="shade" role="presentation" onclick={() => { savedOpen = false; }}></div>
 	<div class="menu saved" role="dialog" aria-label="Saved codes">
@@ -2106,6 +2335,25 @@
 	.swatch.other input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 	.code canvas.handled { touch-action: none; }
 	.menu.saved { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+	.menu.print { max-height: 92vh; overflow-y: auto; }
+	.print .form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+	.print .form input, .print .form select
+	{
+		font: inherit; font-size: 16px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+		background: var(--page); color: var(--ink); min-width: 0; max-width: 140px;
+	}
+	.print .margins { display: flex; flex-wrap: wrap; gap: 6px; }
+	.print .margins label { display: flex; flex-direction: column; font-size: 13px; color: var(--faint); }
+	.print .margins input { width: 64px; }
+	.print .check { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+	.print .pager { align-items: center; justify-content: center; }
+	.sheet-preview { width: min(100%, 360px); margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+	.sheet-preview :global(svg) { display: block; width: 100%; height: 100%; }
+	.full
+	{
+		position: fixed; inset: 0; z-index: 100; background: #fff; display: flex; align-items: center; justify-content: center;
+		touch-action: manipulation;
+	}
 	.menu.saved .menu-title { padding: 0 2px; }
 	.menu.saved .row { display: flex; flex-wrap: wrap; gap: 6px; }
 	.menu.saved button.pill
