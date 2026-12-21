@@ -1219,7 +1219,7 @@
 			return;
 		framesSince += frame.frames;    // the frames read natively since the codes before
 		msSince += frame.ms;
-		const codes = frame.codes.map(c => kindOf(c.text, c.format))
+		const codes = frame.codes.map(c => ({ ...kindOf(c.text, c.format), version: c.version }))
 			.filter((f, i, all) => all.findIndex(g => g.text === f.text && g.formatName === f.formatName) === i);
 		zoom = frame.zoom;
 		if (timing)
@@ -1270,6 +1270,8 @@
 			at: stamp(), sinceStart: Math.round(now - started), sincePrev: Math.round(now - lastRead), frames: framesSince,
 			decodeMs, avgMs: Math.round(msSince / Math.max(1, framesSince)), size: typeof size === "number" ? `${size}x${size}` : size,
 			zoom: zoom === null ? null : Math.round(zoom * 10) / 10,
+			bytes: new TextEncoder().encode(codes[0].text).length,
+			version: codes[0].version ?? (codes[0].asRead?.version != null ? String(codes[0].asRead.version) : null),
 			codes: codes.map(c => `${c.formatName ?? `QR, ${c.label}`}: ${c.text.length > 40 ? c.text.slice(0, 40) + "..." : c.text}`),
 		};
 		lastRead = now;

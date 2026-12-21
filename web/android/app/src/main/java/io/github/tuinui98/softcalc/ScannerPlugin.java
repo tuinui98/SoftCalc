@@ -316,6 +316,10 @@ public class ScannerPlugin extends Plugin
 				code.put("text", result.getText());
 				code.put("format", result.getFormat().name());
 				code.put("ecLevel", result.getEcLevel());
+				// the symbol's version (QR 1-40, Micro QR, Data Matrix size...) for the timing log (owner 2026-12-21)
+				Object version = result.getExtra() == null ? null : result.getExtra().get("Version");
+				if (version != null)
+					code.put("version", String.valueOf(version));
 				codes.put(code);
 			}
 			JSObject found = new JSObject();
