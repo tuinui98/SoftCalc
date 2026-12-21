@@ -346,7 +346,6 @@ internal sealed class QrPrintDialog : Form
 			area.X += (area.Width - (usedColumns * cell.Width + (usedColumns - 1) * gapX)) / 2;
 			area.Y += (area.Height - (usedRows * cell.Height + (usedRows - 1) * gapY)) / 2;
 		}
-		Guides(g, area.Location, cell, new SizeF(gapX, gapY), usedColumns, usedRows, onPage, dpiX);
 		var canvas = new GdiCanvas(g, scaled: true);
 		for (int i = 0; i < onPage; i++)
 		{
@@ -364,6 +363,8 @@ internal sealed class QrPrintDialog : Form
 			QrArt.Draw(canvas, code, source.Style, source.Logo, source.Caption, layout);
 			g.Restore(state);
 		}
+		// the guides over the pictures: a picture's own ground would hide them (owner 2026-12-21)
+		Guides(g, area.Location, cell, new SizeF(gapX, gapY), usedColumns, usedRows, onPage, dpiX);
 		e.HasMorePages = _next < _codes.Count;
 	}
 

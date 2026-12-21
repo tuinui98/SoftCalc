@@ -230,13 +230,13 @@ export function pageSvgs(codes: QrCode[], picture: (code: QrCode) => string, pre
 		const guides = cutGuides(prefs.cut, x0, y0, cell, gap, usedColumns, usedRows, on, columns);
 		pages.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${n(p.paper.w)}mm" height="${n(p.paper.h)}mm" `
 			+ `viewBox="0 0 ${n(p.paper.w)} ${n(p.paper.h)}">\n<defs>\n${defs}</defs>\n`
-			+ `<rect width="${n(p.paper.w)}" height="${n(p.paper.h)}" fill="#FFFFFF"/>\n${guides}${body}</svg>\n`);
+			+ `<rect width="${n(p.paper.w)}" height="${n(p.paper.h)}" fill="#FFFFFF"/>\n${body}${guides}</svg>\n`);
 		next += on;
 	}
 	return pages;
 }
 
-// Cut guides (owner 2026-12-15): dashed lines through the middle of the gaps and round the grid, or marks at each
+// Cut guides (owner 2026-12-15), drawn over the pictures (2026-12-21): dashed lines through the middle of the gaps and round the grid, or marks at each
 // picture's corners pointing out from it
 function cutGuides(cut: Cut, x0: number, y0: number, cell: { w: number; h: number }, gap: number, usedColumns: number,
 	usedRows: number, count: number, columns: number): string
