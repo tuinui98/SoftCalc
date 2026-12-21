@@ -912,7 +912,19 @@ ends 1:1, the drag insert line is visible enough on dark.
             Import one JSON file ("Format": "softcalc-qr-codes",
             qr-codes.json's fields, pictures as data URLs); the desktop's
             Saved tab got Export... and Import... for the same file.
-    - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
+    - [x] (built 2026-12-21, owner to test) W5: Print... as the
+          desktop's (copies, code size in cm, gap, margins, A4/A5/Letter,
+          portrait/landscape, centred, cut lines or crop marks, each copy
+          another mask), a page preview; pages as SVG in mm with @page,
+          so a code prints at its size. Browser: window.print() (its
+          dialog saves a PDF). APK: Android's print dialog
+          (DisplayPlugin.java, a printer or Save as PDF). Save pages as
+          PNG (300 dpi). Full screen: the code on white as large as the
+          screen allows; a browser's Fullscreen API and wake lock, the
+          APK without bars, kept on, at full brightness (owner
+          2026-12-21: A4 A5 Letter enough; brightness yes).
+    - [ ] Print several Saved codes on one sheet (labels of different
+          codes), web and desktop (owner 2026-12-21: later).
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
           app, Look up of short map links, Share a picture.
           Join a read Wi-Fi network (owner 2026-12-17: Wi-Fi reads, the
