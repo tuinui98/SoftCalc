@@ -1129,7 +1129,13 @@ ends 1:1, the drag insert line is visible enough on dark.
     QR code (picture, camera, clipboard) is a later step, maybe.
 
 ## Tests
-- [ ] Find why engine session tests fail now and then (owner 2026-12-15):
+- [x] (fixed 2026-12-22: test classes now run one after another,
+      ui/SoftCalc.Tests/TestOrder.cs; the app's statics such as WindowMemory's
+      places and SvgIcon's cached bitmaps belong to its one UI thread, and
+      parallel classes swapped them: WindowMemoryTests and a Ribbon test
+      failed so in 2026-12-22's runs. 9 serial runs passed, 48-59 s; the
+      engine timeout did not come back in 22 runs)
+      Find why engine session tests fail now and then (owner 2026-12-15):
       CardsTests.SeedGivesTheSameCardsAgain, RandomSeedTests
       (SeedFollowsThePrecision, SeededTabsRepeatTheirDraws),
       EngineSessionTests.ImportReportsSkippedLinesAndRaisesChanged; four
@@ -1296,12 +1302,9 @@ ends 1:1, the drag insert line is visible enough on dark.
       minutes without use by default; words with or without a space
       (`2.5 billion`, `2.5billion`), full words only (no bn/mn/tn, which
       stay free for names).
-- [ ] Low priority (owner 2026-12-01: not seen on his devices): seen
-      only on the emulator (2026-11-30), twice, both times on the first
-      timer after the notification leave was taken away: when Android's
-      "Allow notifications" prompt closes, History is not scrolled to its
-      last line (the `:timer` line's message is below the edge until
-      scrolled). Fix only if it shows on a real device.
+- [-] History not scrolled to its last line after Android's "Allow
+      notifications" prompt (seen only on the emulator): dropped (owner
+      2026-12-22).
 - [ ] To test again (owner 2026-12-14; not from the Capacitor 9 move, he
       thinks): on his iQOO phone the first timer after a restart, plain and
       exact alike, set and then the app swiped away and the screen off, did
