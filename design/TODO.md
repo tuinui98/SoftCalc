@@ -890,7 +890,7 @@ ends 1:1, the drag insert line is visible enough on dark.
           CameraX, zxing-cpp, Kotlin and what they bring (Guava, Dagger,
           coroutines, annotations; checker-qual MIT), and the web's
           zxing-wasm and Phosphor icons (tools/make_web_notices.py).
-    - [ ] W4: Style, icons, Saved (owner 2026-12-21: three rounds;
+    - [x] W4: Style, icons, Saved (owner 2026-12-21: three rounds;
           a colour by tapping a part then a swatch; Saved exported and
           imported as the desktop's qr-codes.json; a code read from
           elsewhere can be styled too).
