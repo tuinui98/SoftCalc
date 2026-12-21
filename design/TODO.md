@@ -1007,9 +1007,8 @@ ends 1:1, the drag insert line is visible enough on dark.
         redirects, a consent page skipped), any other text becomes a QR
         code. Checked with adb on the tablet: a full map link (cold) and
         a plain text (warm). Here built in W2b (2026-12-17).
-  - [ ] Web: a share target for the installed PWA (owner to decide:
-        Chrome sends the shared text in the page's address, which the
-        host's log would see).
+  - [-] Web: a share target for the installed PWA: dropped (owner
+        2026-12-21: not on the web; the APK has its own).
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
         the text box can be typed in (the code follows after 200 ms), a
         bytes bar (mark at 300, orange past it, red past 2953), Copy

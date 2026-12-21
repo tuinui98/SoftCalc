@@ -188,6 +188,8 @@ internal sealed class QrPrintDialog : Form
 		};
 		print.Click += (_, _) =>
 		{
+			// a PDF printer offers the document's name: dated as the web's (owner 2026-12-21)
+			_document.DocumentName = $"SoftCalc-qr-{(_several ? "codes-" : "")}{DateTime.Now:yyyy-MM-dd-HHmmss}";
 			using var dialog = new PrintDialog { Document = _document, UseEXDialog = true };
 			if (dialog.ShowDialog(this) == DialogResult.OK)
 			{
