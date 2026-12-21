@@ -88,6 +88,8 @@
 	let savedQuery = $state("");
 	let savedNote = $state("");
 	let openedId: string | null = $state(null);    // the kept code shown now, for Update
+	let previewId: string | null = $state(null);    // the kept code tapped in Saved, shown before Open
+	let previewSvg = $state("");
 	let renaming: string | null = $state(null);
 	let ask: { act: "new" | "update" | "delete"; words: string; code?: SavedCode } | null = $state(null);
 	// Print and full screen (W5)
@@ -283,6 +285,8 @@
 				renaming = null;
 			else if (ask)
 				ask = null;
+			else if (previewId)
+				previewId = null;
 			else
 				savedOpen = false;
 		}
@@ -934,6 +938,7 @@
 	{
 		savedOpen = true;
 		ask = null;
+		previewId = null;
 		try
 		{
 			savedList = await loadSaved();
@@ -1005,7 +1010,30 @@
 		{
 			savedList = await loadSaved();
 			savedNote = `Updated "${old.name}"`;
+			say(`Updated "${old.name}"`);
 		});
+	}
+
+	// Update by Saved on the main row: a code with a secret asks first, in the Saved list (owner 2026-12-21)
+	function updateHere()
+	{
+		if (secretIn())
+			void openSavedList().then(() => update());
+		else
+			update();
+	}
+
+	// A kept code tapped in Saved: its picture and text on top of the list, until Open (owner 2026-12-21:
+	// tapping closed Saved at once; look through them first)
+	async function previewCode(code: SavedCode)
+	{
+		previewId = code.id;
+		previewSvg = "";
+		if (wantsIcons(code))
+			await ensureIcons();
+		const { items } = await sheetItems([{ saved: code, copies: 1 }], prefs.weights, 30, false, iconOf);
+		if (previewId === code.id && items[0])
+			previewSvg = items[0].picture(items[0].codes[0]);
 	}
 
 	function openCode(code: SavedCode)
@@ -1892,6 +1920,9 @@
 		<button use:tap={() => { maker = PROMPTPAY; }}>PromptPay</button>
 		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
 		<button use:tap={() => void openSavedList()}>Saved</button>
+		{#if openedId && savedList.some(c => c.id === openedId)}
+			<button use:tap={updateHere} disabled={!text} title="Update &quot;{savedList.find(c => c.id === openedId)?.name}&quot; in Saved">Update</button>
+		{/if}
 	</div>
 	<div class="body">
 		<div class="side" bind:offsetHeight={sideHeight}>
@@ -2337,6 +2368,17 @@
 	<div class="shade" role="presentation" onclick={() => { savedOpen = false; }}></div>
 	<div class="menu saved" role="dialog" aria-label="Saved codes" onfocusin={keepInSight}>
 		<div class="menu-title">Saved codes ({savedList.length})</div>
+		{#if previewId && savedList.some(c => c.id === previewId)}
+			{@const picked = savedList.find(c => c.id === previewId)!}
+			<div class="preview">
+				<div class="preview-pic">{#if previewSvg}{@html previewSvg}{:else}<span class="hint">Drawing...</span>{/if}</div>
+				<textarea readonly rows="2" aria-label="Text of {picked.name}">{picked.text}</textarea>
+				<div class="row">
+					<button class="pill strong" use:tap={() => openCode(picked)}>Open "{picked.name || "(no name)"}" to edit</button>
+					<button class="pill" use:tap={() => { previewId = null; }}>Close</button>
+				</div>
+			</div>
+		{/if}
 		<div class="row">
 			<button class="pill strong" use:tap={() => saveNew()} disabled={!text}>Save as new</button>
 			{#if openedId && savedList.some(c => c.id === openedId)}
@@ -2359,12 +2401,12 @@
 		{#if savedNote}<p class="hint">{savedNote}</p>{/if}
 		{#if savedList.length > 5}<input class="search" type="search" placeholder="Search names and texts" bind:value={savedQuery} />{/if}
 		{#each savedShown as code (code.id)}
-			<div class="kept" class:on={code.id === openedId}>
+			<div class="kept" class:on={code.id === (previewId ?? openedId)}>
 				{#if renaming === code.id}
 					<input class="rename" value={code.name} aria-label="Name" onkeydown={e => { if (e.key === "Enter") void renameCode(code, e.currentTarget.value); if (e.key === "Escape") renaming = null; }}
 						onblur={e => void renameCode(code, e.currentTarget.value)} />
 				{:else}
-					<button class="open" use:tap={() => openCode(code)}>
+					<button class="open" use:tap={() => void previewCode(code)}>
 						<span class="name">{code.name || "(no name)"}</span>
 						<span class="sub">{code.format ? barcodeKind(code.format)?.name : "QR"}{isPlain(code.style) ? "" : ", styled"} · {new Date(code.modified).toLocaleDateString()}</span>
 					</button>
@@ -2576,7 +2618,23 @@
 	.print .sheet-list { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
 	.print .stepper { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 	.print .stepper input { width: 64px; text-align: center; }
-	.menu.saved .stepper button.pill { min-width: 40px; padding: 0; font-size: 20px; flex: none; }
+	.menu.saved .stepper button.pill
+	{
+		width: 40px; padding: 0; font-size: 22px; line-height: 1; flex: none;
+		display: inline-flex; align-items: center; justify-content: center;
+	}
+	.menu.saved .preview
+	{
+		position: sticky; top: -10px; z-index: 1; margin: -10px -12px 0; padding: 10px 12px 8px; background: var(--page);
+		border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; flex: none;
+	}
+	.menu.saved .preview-pic { height: min(30vh, calc(var(--qr-room, 100vh) * 0.3)); display: flex; justify-content: center; align-items: center; }
+	.menu.saved .preview-pic :global(svg) { height: 100%; width: auto; max-width: 100%; }
+	.menu.saved .preview textarea
+	{
+		resize: none; flex: none; height: 3.4em; font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px;
+		background: transparent; color: inherit;
+	}
 	.print .pager { align-items: center; justify-content: center; }
 	.sheet-preview { width: min(100%, 360px); margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line); }
 	.sheet-preview :global(svg) { display: block; width: 100%; height: 100%; }
