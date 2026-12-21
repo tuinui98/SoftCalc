@@ -89,7 +89,8 @@ function $snapshot<T>(value: T): T
 
 export function newId(): string
 {
-	return crypto.randomUUID().replace(/-/g, "");
+	// crypto.randomUUID is for https only: a page on http (a LAN test server) could not save (owner 2026-12-21)
+	return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
 }
 
 // A stored or imported code put in range; null when it is not one

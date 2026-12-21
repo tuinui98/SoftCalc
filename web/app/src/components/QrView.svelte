@@ -2542,6 +2542,9 @@
 	.code canvas.handled { touch-action: none; }
 	.menu.saved { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
 	.menu.print { max-height: calc(var(--qr-room, 100vh) * 0.92); overflow-y: auto; }
+	/* the sheet scrolls, its parts keep their height: in a short sheet (a phone, a tablet's keyboard up)
+	   the copies list had shrunk to nothing (owner 2026-12-21) */
+	.menu.print > * { flex: none; }
 	.print .form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
 	.print .form input, .print .form select, .print .sheet-list input
 	{
