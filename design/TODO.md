@@ -774,7 +774,7 @@ ends 1:1, the drag insert line is visible enough on dark.
       Linear algebra, hint, help 19, SymPy reference cases.
 
 ## QR codes (owner 2026-11-26; low priority, owner 2026-11-26)
-- [ ] A QR code from the Input text or a History line (the answer or
+- [x] A QR code from the Input text or a History line (the answer or
       the whole line), desktop and web. Offline; a library rather than
       our own encoder (candidates: QRCoder MIT for C#, qrcode-generator
       MIT for the web; check versions and licences, notices, exact npm
@@ -825,7 +825,7 @@ ends 1:1, the drag insert line is visible enough on dark.
         form calls itself on A1, B1 (Sheets refused an uncalled LAMBDA);
         Google gets f(x) = ...; LaTeX lines in aligned; GeoGebra lines in
         Execute({...}) (owner's tests).
-  - [ ] The web and the APK: the same. Plan (owner 2026-12-16): zxing-wasm
+  - [x] The web and the APK: the same. Plan (owner 2026-12-16): zxing-wasm
         (MIT, 3.1.9, one library to make and read, its .wasm in the app);
         the text forms ported to TypeScript and checked with the desktop
         against data/qr-cases.json (ui/SoftCalc.Tests/QrCasesTests.cs writes
@@ -937,6 +937,17 @@ ends 1:1, the drag insert line is visible enough on dark.
           codes), web and desktop (built 2026-12-21: Print several... in
           Saved; copies of each, each its own style, one code size, the
           cell the largest picture, a smaller one centred).
+    - [x] (built 2026-12-21, web and APK) After Print several:
+          Back closes one layer at a time (Print several > Saved > QR >
+          the calculator; ⋮ lists step back one list; Timers' pages);
+          the QR sheets sit above the keyboard and keep their parts'
+          height (the copies list had gone to nothing on a phone and
+          under a tablet's number pad); − and + by each copies box;
+          Saved shows a tapped code (its picture and text, pinned on
+          top) until Open; Update by Saved on the main row only while
+          the open code differs from the kept one, gone after Update or
+          Clear (Clear ends editing the kept code); Save works on an
+          http page (crypto.randomUUID is https only).
     - [x] W6 (APK, native): Google Maps share into the app and Look up
           of short map links (2026-12-21, below); Share a picture in
           Share ▾.
