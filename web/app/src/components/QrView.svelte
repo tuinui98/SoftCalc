@@ -14,7 +14,7 @@
 	import { onDestroy, onMount, tick, untrack } from "svelte";
 	import type { Calculator } from "../lib/calc";
 	import { copySecret, copyText } from "../lib/clipboard";
-	import { openFile, readClipboard, share, vibrate } from "../lib/handset";
+	import { joinWifi, openFile, readClipboard, share, vibrate } from "../lib/handset";
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
 	import { Scanner, type NativeFrame, type Place } from "../lib/qr/scanner";
@@ -1589,6 +1589,28 @@
 		void fullScreen(null, false);
 	}
 
+	// Join the Wi-Fi network read (owner 2026-12-21, W6, the APK): Android asks the owner in its own dialog
+	async function joinNetwork()
+	{
+		const fields = editable?.form === "wifi" ? editable.values : null;
+		if (!fields)
+			return;
+		const [ssid, password, security, hidden] = fields as [string, string, number, boolean];
+		const type = security === 1 ? "WEP" : security === 2 ? "nopass" : /(^|;)T:SAE(;|$)/i.test(text.slice(5)) ? "SAE" : "WPA";
+		try
+		{
+			const result = await joinWifi({ ssid, password, type, hidden });
+			say(result === "added" ? `Saved ${ssid}: the phone joins it when it is in reach`
+				: result === "known" ? `${ssid} was saved before: the phone joins it when it is in reach`
+				: result === "settings" ? `Wi-Fi settings opened: pick ${ssid}` + (password ? " (Copy password first)" : "")
+				: `${ssid} was not saved`, result === "refused");
+		}
+		catch (error)
+		{
+			say(error instanceof Error ? error.message : String(error), true);
+		}
+	}
+
 	// Share (owner 2026-12-21): the text, the picture (as Save picture makes it) or both, to the app picked
 	async function shareCode(withText: boolean, withPicture: boolean)
 	{
@@ -1805,6 +1827,9 @@
 						<button class="pill" use:tap={() => { showPassword = !showPassword; }}>{showPassword ? "Hide" : "Show"}</button>
 						<button class="pill" use:tap={() => void copy(what!.password!, true)}>Copy password</button>
 					</div>
+				{/if}
+				{#if inApp()}
+					<div class="row"><button class="pill strong" use:tap={() => void joinNetwork()}>Join network</button></div>
 				{/if}
 			</div>
 		{/if}

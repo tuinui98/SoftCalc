@@ -14,6 +14,7 @@ interface HandsetPlugin
 	vibrate(options: { millis: number }): Promise<void>;
 	openFile(options: { name: string; type: string; text: string }): Promise<void>;
 	share(options: { text?: string; image?: string; name?: string }): Promise<void>;
+	joinWifi(options: { ssid: string; password: string; type: string; hidden: boolean }): Promise<{ result: string }>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -135,4 +136,11 @@ export async function share(item: { text?: string; png?: Uint8Array; name?: stri
 	{
 		return (error as Error).name === "AbortError" ? "cancelled" : "unable";
 	}
+}
+
+// Join a Wi-Fi network the QR view read (owner 2026-12-21, W6): the APK only, through Android's own dialog
+// (HandsetPlugin.joinWifi); type WPA, SAE (WPA3), WEP or nopass. "added", "known", "refused" or "settings"
+export async function joinWifi(network: { ssid: string; password: string; type: string; hidden: boolean }): Promise<string>
+{
+	return (await Handset.joinWifi(network)).result;
 }

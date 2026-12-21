@@ -934,9 +934,11 @@ ends 1:1, the drag insert line is visible enough on dark.
           codes), web and desktop (owner 2026-12-21: later).
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
           app, Look up of short map links, Share a picture.
-          Join a read Wi-Fi network (owner 2026-12-17: Wi-Fi reads, the
-          browser cannot join it; Android WifiNetworkSuggestion or the
-          Wi-Fi panel). PromptPay read: no open button (no standard link
+          [x] (built 2026-12-21, owner to test) Join a read Wi-Fi network
+          (owner 2026-12-17: Wi-Fi reads, the browser cannot join it):
+          the APK's Join network opens Android's "Save this network?"
+          dialog (ACTION_WIFI_ADD_NETWORKS, Android 11+; WPA, SAE, open),
+          the Wi-Fi settings for WEP or older Android. PromptPay read: no open button (no standard link
           into bank apps); a share of the picture to the bank app is W6.
           [x] (built 2026-12-21) Home screen shortcut straight into the
           QR view's camera: the app icon's long-press "Scan QR"

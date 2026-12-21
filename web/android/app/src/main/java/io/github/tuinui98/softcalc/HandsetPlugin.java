@@ -16,7 +16,9 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.net.wifi.WifiNetworkSuggestion;
 import android.os.Build;
+import android.provider.Settings;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -25,12 +27,14 @@ import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
+import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.ByteArrayOutputStream;
@@ -39,6 +43,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 
 @CapacitorPlugin(name = "Handset")
 public class HandsetPlugin extends Plugin
@@ -181,6 +186,66 @@ public class HandsetPlugin extends Plugin
 		{
 			call.reject("Could not share it: " + error.getMessage());
 		}
+	}
+
+	// Join a Wi-Fi network the QR view read (owner 2026-12-21, W6): Android's own "Save this network?" dialog
+	// (Android 11 and later), which saves it and connects; the owner says yes there. WPA (WPA2), SAE (WPA3) and
+	// open networks; WEP and older Android open the Wi-Fi settings instead. Answers { result }: "added",
+	// "known" (saved before), "refused", "settings" (the settings opened instead)
+	@PluginMethod
+	public void joinWifi(PluginCall call)
+	{
+		String ssid = call.getString("ssid", "");
+		String password = call.getString("password", "");
+		String type = call.getString("type", "WPA");
+		boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || "WEP".equals(type))
+		{
+			Intent settings = new Intent(Settings.ACTION_WIFI_SETTINGS);
+			settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			getActivity().startActivity(settings);
+			JSObject answer = new JSObject();
+			answer.put("result", "settings");
+			call.resolve(answer);
+			return;
+		}
+		try
+		{
+			WifiNetworkSuggestion.Builder network = new WifiNetworkSuggestion.Builder().setSsid(ssid);
+			if (hidden)
+				network.setIsHiddenSsid(true);
+			if ("SAE".equals(type))
+				network.setWpa3Passphrase(password);
+			else if (!"nopass".equals(type))
+				network.setWpa2Passphrase(password);
+			ArrayList<WifiNetworkSuggestion> list = new ArrayList<>();
+			list.add(network.build());
+			Intent add = new Intent(Settings.ACTION_WIFI_ADD_NETWORKS);
+			add.putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, list);
+			startActivityForResult(call, add, "wifiAnswered");
+		}
+		catch (IllegalArgumentException | IllegalStateException error)
+		{
+			call.reject("Android would not take this network: " + error.getMessage());
+		}
+	}
+
+	@ActivityCallback
+	private void wifiAnswered(PluginCall call, ActivityResult result)
+	{
+		if (call == null)
+			return;
+		JSObject answer = new JSObject();
+		Intent data = result.getData();
+		ArrayList<Integer> codes = data == null ? null : data.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST);
+		int code = codes == null || codes.isEmpty() ? -1 : codes.get(0);
+		if (code == Settings.ADD_WIFI_RESULT_SUCCESS)
+			answer.put("result", "added");
+		else if (code == Settings.ADD_WIFI_RESULT_ALREADY_EXISTS)
+			answer.put("result", "known");
+		else
+			answer.put("result", "refused");
+		call.resolve(answer);
 	}
 
 	// A contact (.vcf) or an event (.ics) the QR view read, opened in the app that takes it (Contacts,
