@@ -30,11 +30,12 @@
 	import { swipeOn } from "./lib/swipe";
 	import { keyTaps } from "./lib/keytap";
 	import { inApp, pickFiles, saveFiles, type OutFile } from "./lib/files";
+	import { isScanLink, startTiming, timeMark } from "./lib/launch";
 	import { vibratePattern } from "./lib/handset";
 	import { EXIT_MS, exitGuard } from "./lib/exitguard";
 	import { exportNames, historyText, pcfBytes, withGraph } from "./lib/transfer";
 
-	let { engine, store, kept }: { engine: Engine; store: Store; kept: boolean } = $props();
+	let { engine, store, kept, scan = false }: { engine: Engine; store: Store; kept: boolean; scan?: boolean } = $props();
 	// The engine and the store are given once at start and never change
 	// svelte-ignore state_referenced_locally
 	const calc = new Calculator(engine, store);
@@ -153,7 +154,8 @@
 	let graphOpen = $state(false);
 	let compoundOpen = $state(false);
 	let timersOpen = $state(false);
-	let qrStart: QrStart | null = $state(null);    // the QR view, open when set (owner 2026-12-16, web QR W1)
+	// svelte-ignore state_referenced_locally
+	let qrStart: QrStart | null = $state(scan ? { read: "camera" } : null);    // the Scan QR shortcut opens the camera    // the QR view, open when set (owner 2026-12-16, web QR W1)
 	let readout = $state("");    // stopwatch, timers, alarms at the right of the hint line (owner 2026-11-28)
 	let soundUntil = 0;          // a repeating sound goes on until then (or a key, a tap)
 	let sounding = $state(false);
@@ -488,6 +490,34 @@
 	};
 	let barMoving = $state(false);    // first drawn empty, so its first move shows
 	onMount(() => { requestAnimationFrame(() => requestAnimationFrame(() => { barMoving = true; })); });
+
+	// The Scan QR shortcut while the app runs (owner 2026-12-21): the QR view's camera, opened again if it was open
+	onMount(() =>
+	{
+		if (!inApp())
+			return;
+		let handle: { remove(): Promise<void> } | null = null;
+		let launched = scan;    // Capacitor also hands the launch link over: the camera is opening already
+		void import("@capacitor/app").then(async ({ App: Native }) =>
+		{
+			handle = await Native.addListener("appUrlOpen", async ({ url }) =>
+			{
+				if (!isScanLink(url))
+					return;
+				if (launched)
+				{
+					launched = false;
+					return;
+				}
+				startTiming();
+				timeMark("link");
+				qrStart = null;
+				await tick();
+				qrStart = { read: "camera" };
+			});
+		});
+		return () => void handle?.remove();
+	});
 	const bar = $derived(barMoving ? LOAD_BAR[view.loading] ?? [1, 150] : [0, 0]);
 
 	const status = $derived(view.second ? "2nd"
@@ -934,7 +964,7 @@
 		<TimersView {calc} {sounding} onquiet={quiet} onclose={() => { timersOpen = false; focusInput(); }} />
 	{/if}
 	{#if qrStart}
-		<QrView {calc} start={qrStart} onclose={() => { qrStart = null; focusInput(); }}
+		<QrView {calc} start={qrStart} onclose={() => { qrStart = null; engine.start(); focusInput(); }}
 			oninsert={text => { qrStart = null; calc.insertText(text, false); focusInput(); }} />
 	{/if}
 	{#if compoundOpen}

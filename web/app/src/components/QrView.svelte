@@ -35,6 +35,7 @@
 	import { deleteSaved, exportText, importText, loadSaved, newId, putSaved, type SavedCode } from "../lib/qr/saved";
 	import { checkedPrint, codesFor, loadPrint, pageSvgs, pictureMm, plan, planText, savePrint, PAPERS, type Plan } from "../lib/qr/print";
 	import { fullScreen, pagePng, printPages } from "../lib/display";
+	import { timeMark } from "../lib/launch";
 
 	let { calc, start, onclose, oninsert }: {
 		calc: Calculator;
@@ -1176,7 +1177,9 @@
 		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
 		try
 		{
+			timeMark("camera-asked");
 			const got = await Scanner.start({ ...nativePlace(), picture: !timing });
+			timeMark("camera-started");
 			say(`Point the camera's box at a code; tap to focus${got.zoomMax > 1 ? `, pinch to zoom (up to ${Math.round(got.zoomMax)}x)` : ""}`);
 		}
 		catch (error)
