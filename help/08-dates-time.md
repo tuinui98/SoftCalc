@@ -141,8 +141,8 @@ show faint at the right of the hint line under Input (`⏱ 0:01:23.4`,
   on too).
 - With Alarms & reminders on, each one is handed to Android as an alarm
   clock is: it rings within a second or so also with the screen off and
-  the app closed, and Android shows the alarm icon in the status bar
-  while one is set. Until it is on, they ring as plain notifications,
+  the app closed (most phones also show the alarm icon in the status
+  bar while one is set). Until it is on, they ring as plain notifications,
   which some phones hold back until the app is opened. They are set
   again after the phone restarts.
 - If one shows only
