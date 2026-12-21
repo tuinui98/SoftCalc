@@ -13,11 +13,12 @@
 	import { inApp } from "../lib/files";
 	import { copyText } from "../lib/clipboard";
 
-	let { calc, sounding, onquiet, onclose }: {
+	let { calc, sounding, onquiet, onclose, inner = $bindable(0) }: {
 		calc: Calculator;
 		sounding: boolean;
 		onquiet: () => void;
 		onclose: () => void;
+		inner?: number;    // layers open: a countdown's page, its menu or edit; a row or a countdown being edited
 	} = $props();
 
 	type Tab = "stopwatch" | "timer" | "alarm";
@@ -212,6 +213,26 @@
 	{
 		opened = null;
 		menuFor = null;
+	}
+
+	// Back (owner 2026-12-21): a countdown's menu or edit, then its page, then an edit in the lists
+	$effect(() =>
+	{
+		inner = opened ? (menuFor !== null || editing ? 2 : 1) : rowEdit || listEdit ? 1 : 0;
+	});
+
+	export function closeInner()
+	{
+		if (opened && menuFor !== null)
+			menuFor = null;
+		else if (opened && editing)
+			editing = false;
+		else if (opened)
+			closePage();
+		else if (rowEdit)
+			endRowEdit();
+		else if (listEdit)
+			endEdit();
 	}
 
 	// a tick a second in the last 10 s, unless Quiet countdown (owner 2026-11-28)

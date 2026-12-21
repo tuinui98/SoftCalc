@@ -38,11 +38,12 @@
 	import { sheetCell, sheetItems, wantsIcons } from "../lib/qr/sheet";
 	import { timeMark } from "../lib/launch";
 
-	let { calc, start, onclose, oninsert }: {
+	let { calc, start, onclose, oninsert, inner = $bindable(0) }: {
 		calc: Calculator;
 		start: QrStart;
 		onclose: () => void;
 		oninsert: (text: string) => void;
+		inner?: number;    // layers open over the page: Back closes the top one first (closeInner)
 	} = $props();
 
 	const tap = (button: HTMLElement, act: () => void) => ({ destroy: tapOn(button, () => act()) });
@@ -87,6 +88,12 @@
 	let savedQuery = $state("");
 	let savedNote = $state("");
 	let openedId: string | null = $state(null);    // the kept code shown now, for Update
+	let previewId: string | null = $state(null);    // the kept code tapped in Saved, shown before Open
+	let previewSvg = $state("");
+	// Update shows only when the open kept code differs from what is kept (owner 2026-12-21)
+	let keptKey = $state("");
+	const shownKey = $derived(openedId ? JSON.stringify({ ...currentCode("", "", ""), modified: "" }) : "");
+	const changed = $derived(!!openedId && keptKey !== "" && shownKey !== keptKey && savedList.some(c => c.id === openedId));
 	let renaming: string | null = $state(null);
 	let ask: { act: "new" | "update" | "delete"; words: string; code?: SavedCode } | null = $state(null);
 	// Print and full screen (W5)
@@ -242,8 +249,72 @@
 	function fitView()
 	{
 		const view = window.visualViewport;
-		if (view)
-			room = { top: view.offsetTop, height: view.height };
+		if (!view)
+			return;
+		room = { top: view.offsetTop, height: view.height };
+		// the sheets at the bottom sit on the keyboard and fit above it (owner 2026-12-21: a tablet's number pad
+		// pushed Print several's boxes off the screen)
+		const root = document.documentElement.style;
+		root.setProperty("--qr-under", `${Math.max(0, window.innerHeight - view.offsetTop - view.height)}px`);
+		root.setProperty("--qr-room", `${view.height}px`);
+	}
+
+	// a box tapped in a sheet: brought into sight once the keyboard is up
+	function keepInSight(event: FocusEvent)
+	{
+		const target = event.target as HTMLElement;
+		if (target.matches("input, select, textarea"))
+			setTimeout(() => target.scrollIntoView({ block: "nearest" }), 350);
+	}
+
+	//==================================================================
+	//  Back (the phone's, the browser's): the top layer first, in the order they opened
+	//  (owner 2026-12-21: Back in Print several went to the calculator)
+	//==================================================================
+	$effect(() =>
+	{
+		inner = printOpen && sheetCopies ? 2
+			: fullOpen || printOpen || savedOpen || maker !== null || menu !== null || scanning ? 1 : 0;
+	});
+
+	export function closeInner()
+	{
+		if (fullOpen)
+			closeFull();
+		else if (printOpen)
+			closePrint();
+		else if (savedOpen)
+		{
+			if (renaming)
+				renaming = null;
+			else if (ask)
+				ask = null;
+			else if (previewId)
+				previewId = null;
+			else
+				savedOpen = false;
+		}
+		else if (maker !== null)
+		{
+			maker = null;
+			editing = null;
+			placeStart = null;
+		}
+		else if (menu !== null)
+			menu = null;
+		else if (scanning)
+			stopCamera();
+	}
+
+	// Print several goes back to the Saved list it came from
+	function closePrint()
+	{
+		printOpen = false;
+		if (sheetCopies)
+		{
+			sheetCopies = null;
+			void openSavedList();
+		}
 	}
 
 	onMount(() =>
@@ -252,6 +323,12 @@
 		void loadLogo().then(() => paint());
 		window.visualViewport?.addEventListener("resize", fitView);
 		window.visualViewport?.addEventListener("scroll", fitView);
+		fitView();
+		return () =>
+		{
+			window.visualViewport?.removeEventListener("resize", fitView);
+			window.visualViewport?.removeEventListener("scroll", fitView);
+		};
 	});
 
 	// a menu or a form ends the scan: the APK's camera lies over the page and would cover them
@@ -865,6 +942,7 @@
 	{
 		savedOpen = true;
 		ask = null;
+		previewId = null;
 		try
 		{
 			savedList = await loadSaved();
@@ -936,7 +1014,31 @@
 		{
 			savedList = await loadSaved();
 			savedNote = `Updated "${old.name}"`;
+			say(`Updated "${old.name}"`);
+			keptKey = shownKey;
 		});
+	}
+
+	// Update by Saved on the main row: a code with a secret asks first, in the Saved list (owner 2026-12-21)
+	function updateHere()
+	{
+		if (secretIn())
+			void openSavedList().then(() => update());
+		else
+			update();
+	}
+
+	// A kept code tapped in Saved: its picture and text on top of the list, until Open (owner 2026-12-21:
+	// tapping closed Saved at once; look through them first)
+	async function previewCode(code: SavedCode)
+	{
+		previewId = code.id;
+		previewSvg = "";
+		if (wantsIcons(code))
+			await ensureIcons();
+		const { items } = await sheetItems([{ saved: code, copies: 1 }], prefs.weights, 30, false, iconOf);
+		if (previewId === code.id && items[0])
+			previewSvg = items[0].picture(items[0].codes[0]);
 	}
 
 	function openCode(code: SavedCode)
@@ -966,8 +1068,15 @@
 		saveStyle(style);
 		chosenSticker = -1;
 		openedId = code.id;
+		keptKey = "";
 		savedOpen = false;
-		void loadLogo().then(() => void redraw());
+		// what is kept, as drawn: the redraw settles version and mask first
+		void loadLogo().then(async () =>
+		{
+			await redraw();
+			if (openedId === code.id)
+				keptKey = shownKey;
+		});
 	}
 
 	async function renameCode(code: SavedCode, name: string)
@@ -1575,6 +1684,15 @@
 		printPage = Math.min(printPage, Math.max(0, printPagesMade.length - 1));
 	}
 
+	// − and + by each kept code in Print several: no typing (owner 2026-12-21); an empty box counts 0
+	function stepSheet(id: string, by: number)
+	{
+		if (!sheetCopies)
+			return;
+		sheetCopies[id] = Math.max(0, Math.min(500, Math.round(sheetCopies[id] || 0) + by));
+		printChanged();
+	}
+
 	function printChanged()
 	{
 		printPrefs = checkedPrint($state.snapshot(printPrefs));
@@ -1814,6 +1932,9 @@
 		<button use:tap={() => { maker = PROMPTPAY; }}>PromptPay</button>
 		<button use:tap={() => { menu = "make"; }}>Make ▾</button>
 		<button use:tap={() => void openSavedList()}>Saved</button>
+		{#if changed && text}
+			<button use:tap={updateHere} title="Update &quot;{savedList.find(c => c.id === openedId)?.name}&quot; in Saved">Update</button>
+		{/if}
 	</div>
 	<div class="body">
 		<div class="side" bind:offsetHeight={sideHeight}>
@@ -1917,7 +2038,7 @@
 			onfocus={() => { leaveRead(true); setTimeout(() => box?.scrollIntoView({ block: "nearest" }), 300); }} rows="4" placeholder="Text for the QR code"
 			autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
 		<div class="row">
-			<button class="pill" use:tap={() => { text = ""; typed(); }} disabled={!text}>Clear</button>
+			<button class="pill" use:tap={() => { text = ""; openedId = null; typed(); }} disabled={!text}>Clear</button>
 			<button class="pill" use:tap={() => void copy(text)} disabled={!text}>Copy text</button>
 			<button class="pill" use:tap={() => { menu = "share"; }} disabled={!text}>Share ▾</button>
 			<button class="pill" use:tap={() => oninsert(text)} disabled={!text}>To Input</button>
@@ -2171,14 +2292,19 @@
 {/if}
 
 {#if printOpen}
-	<div class="shade" role="presentation" onclick={() => { printOpen = false; }}></div>
-	<div class="menu saved print" role="dialog" aria-label="Print">
+	<div class="shade" role="presentation" onclick={closePrint}></div>
+	<div class="menu saved print" role="dialog" aria-label="Print" onfocusin={keepInSight}>
 		<div class="menu-title">{sheetCopies ? "Print several saved codes" : "Print copies of the code"}</div>
 		{#if sheetCopies}
 			<div class="sheet-list">
 				{#each savedList as code (code.id)}
-					<label><input type="number" min="0" max="500" step="1" bind:value={sheetCopies[code.id]} onchange={printChanged}
-						aria-label="Copies of {code.name}" /> {code.name || "(no name)"}</label>
+					<div class="stepper">
+						<button class="pill" use:tap={() => stepSheet(code.id, -1)} aria-label="One less of {code.name}">−</button>
+						<input type="number" min="0" max="500" step="1" bind:value={sheetCopies[code.id]} onchange={printChanged}
+							aria-label="Copies of {code.name}" />
+						<button class="pill" use:tap={() => stepSheet(code.id, 1)} aria-label="One more of {code.name}">+</button>
+						<span>{code.name || "(no name)"}</span>
+					</div>
 				{/each}
 			</div>
 			<p class="hint">Copies of each (0 leaves it out). Each code prints with its own style, in this order.</p>
@@ -2186,7 +2312,11 @@
 		<div class="form">
 			{#if !sheetCopies}
 				<label for="p-copies">Copies</label>
-				<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+				<div class="stepper">
+					<button class="pill" use:tap={() => { printPrefs.copies = Math.max(1, (printPrefs.copies || 0) - 1); printChanged(); }} aria-label="One copy less">−</button>
+					<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+					<button class="pill" use:tap={() => { printPrefs.copies = Math.min(500, (printPrefs.copies || 0) + 1); printChanged(); }} aria-label="One copy more">+</button>
+				</div>
 			{/if}
 			<label for="p-size">Code size (cm)</label>
 			<input id="p-size" type="number" min="1" max="25" step="0.5" bind:value={printPrefs.codeCm} onchange={printChanged}
@@ -2233,7 +2363,7 @@
 		<div class="row">
 			<button class="pill strong" use:tap={() => void printNow()} disabled={printPagesMade.length === 0}>Print or PDF...</button>
 			<button class="pill" use:tap={() => void savePages()} disabled={printPagesMade.length === 0}>Save pages as PNG</button>
-			<button class="pill" use:tap={() => { printOpen = false; }}>Close</button>
+			<button class="pill" use:tap={closePrint}>Close</button>
 		</div>
 		{#if printNote}<p class="hint">{printNote}</p>{/if}
 	</div>
@@ -2248,8 +2378,19 @@
 
 {#if savedOpen}
 	<div class="shade" role="presentation" onclick={() => { savedOpen = false; }}></div>
-	<div class="menu saved" role="dialog" aria-label="Saved codes">
+	<div class="menu saved" role="dialog" aria-label="Saved codes" onfocusin={keepInSight}>
 		<div class="menu-title">Saved codes ({savedList.length})</div>
+		{#if previewId && savedList.some(c => c.id === previewId)}
+			{@const picked = savedList.find(c => c.id === previewId)!}
+			<div class="preview">
+				<div class="preview-pic">{#if previewSvg}{@html previewSvg}{:else}<span class="hint">Drawing...</span>{/if}</div>
+				<textarea readonly rows="2" aria-label="Text of {picked.name}">{picked.text}</textarea>
+				<div class="row">
+					<button class="pill strong" use:tap={() => openCode(picked)}>Open "{picked.name || "(no name)"}" to edit</button>
+					<button class="pill" use:tap={() => { previewId = null; }}>Close</button>
+				</div>
+			</div>
+		{/if}
 		<div class="row">
 			<button class="pill strong" use:tap={() => saveNew()} disabled={!text}>Save as new</button>
 			{#if openedId && savedList.some(c => c.id === openedId)}
@@ -2272,12 +2413,12 @@
 		{#if savedNote}<p class="hint">{savedNote}</p>{/if}
 		{#if savedList.length > 5}<input class="search" type="search" placeholder="Search names and texts" bind:value={savedQuery} />{/if}
 		{#each savedShown as code (code.id)}
-			<div class="kept" class:on={code.id === openedId}>
+			<div class="kept" class:on={code.id === (previewId ?? openedId)}>
 				{#if renaming === code.id}
 					<input class="rename" value={code.name} aria-label="Name" onkeydown={e => { if (e.key === "Enter") void renameCode(code, e.currentTarget.value); if (e.key === "Escape") renaming = null; }}
 						onblur={e => void renameCode(code, e.currentTarget.value)} />
 				{:else}
-					<button class="open" use:tap={() => openCode(code)}>
+					<button class="open" use:tap={() => void previewCode(code)}>
 						<span class="name">{code.name || "(no name)"}</span>
 						<span class="sub">{code.format ? barcodeKind(code.format)?.name : "QR"}{isPlain(code.style) ? "" : ", styled"} · {new Date(code.modified).toLocaleDateString()}</span>
 					</button>
@@ -2315,7 +2456,8 @@
 	.shade { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.35); }
 	.menu
 	{
-		position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 75%; overflow-y: auto; max-width: 640px;
+		position: fixed; left: 0; right: 0; bottom: var(--qr-under, 0px); z-index: 51; max-height: calc(var(--qr-room, 100vh) * 0.75);
+		overflow-y: auto; max-width: 640px;
 		margin: 0 auto; background: var(--page); color: var(--ink); border-radius: 14px 14px 0 0;
 		padding: 6px 0 max(8px, env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
 		display: flex; flex-direction: column;
@@ -2471,7 +2613,10 @@
 	.swatch.other input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 	.code canvas.handled { touch-action: none; }
 	.menu.saved { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
-	.menu.print { max-height: 92vh; overflow-y: auto; }
+	.menu.print { max-height: calc(var(--qr-room, 100vh) * 0.92); overflow-y: auto; }
+	/* the sheet scrolls, its parts keep their height: in a short sheet (a phone, a tablet's keyboard up)
+	   the copies list had shrunk to nothing (owner 2026-12-21) */
+	.menu.print > * { flex: none; }
 	.print .form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
 	.print .form input, .print .form select, .print .sheet-list input
 	{
@@ -2483,8 +2628,25 @@
 	.print .margins input { width: 64px; }
 	.print .check { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 	.print .sheet-list { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
-	.print .sheet-list label { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-	.print .sheet-list input { width: 64px; }
+	.print .stepper { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+	.print .stepper input { width: 64px; text-align: center; }
+	.menu.saved .stepper button.pill
+	{
+		width: 40px; padding: 0; font-size: 22px; line-height: 1; flex: none;
+		display: inline-flex; align-items: center; justify-content: center;
+	}
+	.menu.saved .preview
+	{
+		position: sticky; top: -10px; z-index: 1; margin: -10px -12px 0; padding: 10px 12px 8px; background: var(--page);
+		border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; flex: none;
+	}
+	.menu.saved .preview-pic { height: min(30vh, calc(var(--qr-room, 100vh) * 0.3)); display: flex; justify-content: center; align-items: center; }
+	.menu.saved .preview-pic :global(svg) { height: 100%; width: auto; max-width: 100%; }
+	.menu.saved .preview textarea
+	{
+		resize: none; flex: none; height: 3.4em; font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px;
+		background: transparent; color: inherit;
+	}
 	.print .pager { align-items: center; justify-content: center; }
 	.sheet-preview { width: min(100%, 360px); margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line); }
 	.sheet-preview :global(svg) { display: block; width: 100%; height: 100%; }
