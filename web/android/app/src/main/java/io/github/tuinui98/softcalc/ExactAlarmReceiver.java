@@ -33,6 +33,7 @@ public class ExactAlarmReceiver extends BroadcastReceiver
 		if (ExactAlarmsPlugin.ACTION.equals(intent.getAction()))
 		{
 			int id = intent.getIntExtra("id", 0);
+			LiveCountdown.hide(context, id);
 			post(context, id, intent.getStringExtra("title"), intent.getStringExtra("body"));
 			forget(context, id);
 			return;

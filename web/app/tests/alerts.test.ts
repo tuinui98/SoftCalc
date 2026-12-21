@@ -97,8 +97,8 @@ describe("alerts in the app", () =>
 		const egg: Countdown = { ...tea, name: "egg", due: NOW + 60_000, exact: true };
 		await alerts.sync([tea, egg], NOW);
 		expect(exact.set).toHaveBeenCalledWith({ alarms: [
-			{ id: alerts.idOf(tea), at: tea.due, title: 'Timer 5m "tea" done', body: expect.any(String) },
-			{ id: alerts.idOf(egg), at: egg.due, title: 'Timer 5m "egg" done', body: expect.any(String) },
+			{ id: alerts.idOf(tea), at: tea.due, title: 'Timer 5m "tea" done', body: expect.any(String), live: 'Timer 5m "tea"' },
+			{ id: alerts.idOf(egg), at: egg.due, title: 'Timer 5m "egg" done', body: expect.any(String), live: 'Timer 5m "egg"' },
 		] });
 		expect(native.schedule).not.toHaveBeenCalled();
 		await alerts.beforeDue([tea, egg], egg.due - 1000);    // the open app rings it itself

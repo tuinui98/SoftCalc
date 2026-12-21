@@ -29,7 +29,7 @@ import { title, at } from "./timers";
 
 interface ExactAlarmsPlugin
 {
-	set(options: { alarms: { id: number; at: number; title: string; body: string }[] }): Promise<{ set: number }>;
+	set(options: { alarms: { id: number; at: number; title: string; body: string; live: string }[] }): Promise<{ set: number }>;
 	cancel(options: { ids: number[] }): Promise<void>;
 }
 
@@ -148,7 +148,7 @@ async function scheduleOnly(coming: Countdown[], now: number)
 	// all to the app's plugin (the whole list, none too); refused or not allowed: plain ones
 	const allowed = coming.length === 0 || await exactAllowed();
 	const exact = allowed ? [...coming] : [];
-	const alarms = exact.map(countdown => ({ id: idOf(countdown), at: countdown.due, ...texts(countdown) }));
+	const alarms = exact.map(countdown => ({ id: idOf(countdown), at: countdown.due, ...texts(countdown), live: title(countdown) }));
 	const handed = await exactAlarms.set({ alarms }).then(() => true, () => false);
 	exactIds = handed ? new Map(exact.map(countdown => [key(countdown), idOf(countdown)])) : new Map();
 	const plain = coming.filter(countdown => !exactIds.has(key(countdown)));

@@ -89,7 +89,10 @@ public class ExactAlarmsPlugin extends Plugin
 					gone |= ids.getInt(j) == alarm.getInt("id");
 				}
 				if (gone)
+				{
 					alarmManager(context).cancel(operation(context, alarm));
+					LiveCountdown.hide(context, alarm.getInt("id"));
+				}
 				else
 					kept.put(alarm);
 			}
@@ -122,6 +125,7 @@ public class ExactAlarmsPlugin extends Plugin
 		PendingIntent show = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
 		AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(alarm.getLong("at"), show);
 		alarmManager(context).setAlarmClock(info, operation(context, alarm));
+		LiveCountdown.show(context, alarm);
 	}
 
 	static PendingIntent operation(Context context, JSONObject alarm) throws JSONException
@@ -146,7 +150,10 @@ public class ExactAlarmsPlugin extends Plugin
 			if (alarm.getLong("at") <= now + SOON_MS)
 				soon.put(alarm);
 			else
+			{
 				alarmManager(context).cancel(operation(context, alarm));
+				LiveCountdown.hide(context, alarm.getInt("id"));
+			}
 		}
 		return soon;
 	}
