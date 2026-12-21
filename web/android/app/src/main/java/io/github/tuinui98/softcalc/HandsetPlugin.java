@@ -42,6 +42,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
@@ -186,6 +189,97 @@ public class HandsetPlugin extends Plugin
 		{
 			call.reject("Could not share it: " + error.getMessage());
 		}
+	}
+
+	// A text another app shared to SoftCalc (owner 2026-12-21, W6): a place from Google Maps, or any text for a
+	// QR code. Kept from a cold start until the page asks (takeShared); a running app tells the page ("shared")
+	private String shared;
+
+	@Override
+	public void load()
+	{
+		shared = sharedText(getActivity().getIntent());
+	}
+
+	@Override
+	protected void handleOnNewIntent(Intent intent)
+	{
+		super.handleOnNewIntent(intent);
+		String text = sharedText(intent);
+		if (text == null)
+			return;
+		JSObject answer = new JSObject();
+		answer.put("text", text);
+		notifyListeners("shared", answer, true);
+	}
+
+	private static String sharedText(Intent intent)
+	{
+		if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()))
+			return null;
+		CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+		if (text == null || text.length() == 0)
+			return null;
+		CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+		String all = text.toString();
+		return subject != null && subject.length() > 0 && !all.contains(subject) ? subject + "\n" + all : all;
+	}
+
+	@PluginMethod
+	public void takeShared(PluginCall call)
+	{
+		JSObject answer = new JSObject();
+		if (shared != null)
+			answer.put("text", shared);
+		shared = null;
+		call.resolve(answer);
+	}
+
+	// Look up a short map link (maps.app.goo.gl; owner 2026-12-21, W6): its redirects followed, without the
+	// page itself, to the full link, which holds the place. Only https; at most 8 steps. Answers { url }
+	private static final int MOST_STEPS = 8;
+
+	@PluginMethod
+	public void resolveLink(PluginCall call)
+	{
+		String start = call.getString("url", "");
+		new Thread(() ->
+		{
+			try
+			{
+				String at = start;
+				for (int step = 0; step < MOST_STEPS; step++)
+				{
+					URL url = new URL(at);
+					if (!"https".equals(url.getProtocol()))
+						break;
+					HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+					connection.setInstanceFollowRedirects(false);
+					connection.setConnectTimeout(8000);
+					connection.setReadTimeout(8000);
+					connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android)");
+					int status = connection.getResponseCode();
+					String next = connection.getHeaderField("Location");
+					connection.disconnect();
+					if (status < 300 || status > 399 || next == null)
+						break;
+					at = new URL(url, next).toString();
+					// a consent page in the way: the link it would go on to
+					URL then = new URL(at);
+					if (then.getHost().startsWith("consent.") && then.getQuery() != null)
+						for (String pair : then.getQuery().split("&"))
+							if (pair.startsWith("continue="))
+								at = URLDecoder.decode(pair.substring(9), "UTF-8");
+				}
+				JSObject answer = new JSObject();
+				answer.put("url", at);
+				call.resolve(answer);
+			}
+			catch (IOException | IllegalArgumentException error)
+			{
+				call.reject("Could not look up the link: " + error.getMessage());
+			}
+		}).start();
 	}
 
 	// Join a Wi-Fi network the QR view read (owner 2026-12-21, W6): Android's own "Save this network?" dialog

@@ -12,7 +12,7 @@
 	import RandomView from "./components/RandomView.svelte";
 	import GraphView from "./components/GraphView.svelte";
 	import QrView from "./components/QrView.svelte";
-	import type { QrStart } from "./lib/qr/actions";
+	import { sharedStart, type QrStart } from "./lib/qr/actions";
 	import { FORMS } from "./lib/qr/makers";
 	import HelpView from "./components/HelpView.svelte";
 	import AboutView from "./components/AboutView.svelte";
@@ -31,7 +31,7 @@
 	import { keyTaps } from "./lib/keytap";
 	import { inApp, pickFiles, saveFiles, type OutFile } from "./lib/files";
 	import { isScanLink, startTiming, timeMark } from "./lib/launch";
-	import { vibratePattern } from "./lib/handset";
+	import { onShared, vibratePattern } from "./lib/handset";
 	import { EXIT_MS, exitGuard } from "./lib/exitguard";
 	import { exportNames, historyText, pcfBytes, withGraph } from "./lib/transfer";
 
@@ -498,6 +498,13 @@
 			return;
 		let handle: { remove(): Promise<void> } | null = null;
 		let launched = scan;    // Capacitor also hands the launch link over: the camera is opening already
+		// a text another app shared: a place into the Place form, else into a QR code (owner 2026-12-21, W6)
+		void onShared(async shared =>
+		{
+			qrStart = null;
+			await tick();
+			qrStart = sharedStart(shared);
+		});
 		void import("@capacitor/app").then(async ({ App: Native }) =>
 		{
 			handle = await Native.addListener("appUrlOpen", async ({ url }) =>

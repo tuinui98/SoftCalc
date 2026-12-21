@@ -349,3 +349,16 @@ describe("web search for a code", () =>
 		expect(searchHref(kindOf("WIFI:T:WPA;S:home;P:x;;", "QR_CODE"))).toBe(null);
 	});
 });
+
+describe("a text shared to SoftCalc", () =>
+{
+	it("sends a map's share to the Place form, other text to a code", async () =>
+	{
+		const { sharedStart } = await import("../src/lib/qr/actions");
+		expect(sharedStart("Central World\nhttps://maps.app.goo.gl/AbC123")).toEqual({ place: "https://maps.app.goo.gl/AbC123" });
+		expect(sharedStart("https://www.google.com/maps/place/x/@13.7466,100.5393,17z")).toEqual({ place: "https://www.google.com/maps/place/x/@13.7466,100.5393,17z" });
+		expect(sharedStart("13.7563, 100.5018")).toEqual({ place: "13.7563, 100.5018" });
+		expect(sharedStart("read this https://example.com/a")).toEqual({ text: "read this https://example.com/a" });
+		expect(sharedStart("hello")).toEqual({ text: "hello" });
+	});
+});

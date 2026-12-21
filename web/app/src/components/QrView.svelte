@@ -140,6 +140,7 @@
 	let placing = 0;    // every other camera frame is also read turned over (light-on-dark codes)
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
+	let placeStart: FieldValue[] | null = $state(null);    // a shared place, the Place form's first value
 	let maker: Maker | null = $state(null);    // the form open (Link, Wi-Fi, PromptPay, Make's kinds)
 	let menu: "make" | "convert" | "share" | null = $state(null);
 	let editing: { values: FieldValue[]; edit: QrEdit } | null = $state(null);    // Edit: the form filled in
@@ -220,6 +221,11 @@
 		});
 		if (start.make === "wifi")
 			maker = WIFI;
+		if (start.place !== undefined)
+		{
+			placeStart = [start.place];
+			maker = MAKERS.find(item => item.place) ?? null;
+		}
 		if (start.read === "camera")
 			void camera();
 		else if (start.read === "picture")
@@ -2218,8 +2224,8 @@
 {/if}
 
 {#if maker}
-	<QrMakeSheet {maker} start={editing?.values ?? null} edit={editing?.edit ?? null} onmake={value => { editing = null; madeText(value); }}
-		onclose={() => { maker = null; editing = null; }} />
+	<QrMakeSheet {maker} start={editing?.values ?? placeStart} edit={editing?.edit ?? null} onmake={value => { editing = null; placeStart = null; madeText(value); }}
+		onclose={() => { maker = null; editing = null; placeStart = null; }} />
 {/if}
 
 <style>

@@ -11,6 +11,8 @@
 	import type { QrEdit } from "../lib/qr/fields";
 	import { SITES, findPlace, isShortLink, openAt } from "../lib/qr/maps";
 	import { tapOn } from "../lib/repeat";
+	import { resolveLink } from "../lib/handset";
+	import { inApp } from "../lib/files";
 
 	let { maker, start = null, edit = null, onmake, onclose }: {
 		maker: Maker;
@@ -40,6 +42,46 @@
 	const short = $derived(where && !found ? isShortLink(where) : false);
 	let mapsOpen = $state(false);
 	let locating = $state(false);
+	let looking = $state(false);
+
+	// A short link's full link, which holds the place (owner 2026-12-21, W6: the APK only; a browser
+	// may not follow another site's redirects). At once for a link shared from Google Maps
+	async function lookUp()
+	{
+		const link = where;
+		looking = true;
+		try
+		{
+			const full = await resolveLink(link);
+			if (where !== link)
+				return;
+			if (full && findPlace(full))
+			{
+				values[0] = full;
+				changed(0);
+			}
+			else
+			{
+				wrongField = 0;
+				wrong = "The link led to no place: Open link, then copy the full link from the address bar";
+			}
+		}
+		catch (error)
+		{
+			wrongField = 0;
+			wrong = error instanceof Error ? error.message : String(error);
+		}
+		finally
+		{
+			looking = false;
+		}
+	}
+
+	onMount(() =>
+	{
+		if (short && inApp())
+			void lookUp();
+	});
 
 	// The phone's place (the browser asks once; https only)
 	function here()
@@ -176,7 +218,8 @@
 					<div class="row">
 						<button type="button" class="pill" use:tap={here} disabled={locating}>{locating ? "Finding..." : "Here"}</button>
 						<button type="button" class="pill" use:tap={() => { mapsOpen = !mapsOpen; }}>Map ▾</button>
-						{#if short}<a class="pill strong" href={where} target="_blank" rel="noopener noreferrer">Open link</a>{/if}
+						{#if short && inApp()}<button type="button" class="pill strong" use:tap={() => void lookUp()} disabled={looking}>{looking ? "Looking up..." : "Look up"}</button>{/if}
+						{#if short}<a class="pill" class:strong={!inApp()} href={where} target="_blank" rel="noopener noreferrer">Open link</a>{/if}
 					</div>
 					{#if mapsOpen}
 						<div class="sites">
@@ -188,7 +231,8 @@
 					{#if found && i !== wrongField}
 						<span class="good">Found: {found.lat}, {found.lon}</span>
 					{:else if short && i !== wrongField}
-						<span class="tip">A short link holds no place: Open link, then copy the full link from the address bar and paste it here</span>
+						<span class="tip">{inApp() ? "A short link holds no place: Look up follows it to the full link"
+							: "A short link holds no place: Open link, then copy the full link from the address bar and paste it here"}</span>
 					{/if}
 				{/if}
 				{#if i === wrongField}

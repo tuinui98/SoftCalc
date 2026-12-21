@@ -15,6 +15,9 @@ interface HandsetPlugin
 	openFile(options: { name: string; type: string; text: string }): Promise<void>;
 	share(options: { text?: string; image?: string; name?: string }): Promise<void>;
 	joinWifi(options: { ssid: string; password: string; type: string; hidden: boolean }): Promise<{ result: string }>;
+	takeShared(): Promise<{ text?: string }>;
+	resolveLink(options: { url: string }): Promise<{ url: string }>;
+	addListener(event: "shared", listener: (shared: { text: string }) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -143,4 +146,22 @@ export async function share(item: { text?: string; png?: Uint8Array; name?: stri
 export async function joinWifi(network: { ssid: string; password: string; type: string; hidden: boolean }): Promise<string>
 {
 	return (await Handset.joinWifi(network)).result;
+}
+
+// A text shared to SoftCalc from another app (owner 2026-12-21, W6; the APK): the one a cold start brought,
+// then each one while it runs
+export async function onShared(take: (text: string) => void): Promise<void>
+{
+	if (!inApp())
+		return;
+	await Handset.addListener("shared", shared => take(shared.text));
+	const first = await Handset.takeShared();
+	if (first.text)
+		take(first.text);
+}
+
+// A short map link's full link, its redirects followed (the APK; a browser may not follow another site's)
+export async function resolveLink(url: string): Promise<string | null>
+{
+	return inApp() ? (await Handset.resolveLink({ url })).url : null;
 }

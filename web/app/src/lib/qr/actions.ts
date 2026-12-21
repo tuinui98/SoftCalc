@@ -5,6 +5,7 @@
 // added to the definitions; a link, phone number, text message, e-mail or
 // place opens in its own app, only when its button is pressed.
 
+import { findPlace, isShortLink } from "./maps";
 import { exportNames, splitGraph } from "../transfer";
 import type { QrFound } from "./kind";
 
@@ -16,6 +17,19 @@ export interface QrStart
 	read?: "camera" | "picture" | "clipboard";
 	note?: string;
 	make?: "wifi";    // a form opened at the start: `:qr wifi` alone (round W2)
+	place?: string;    // the Place form with this link or text: a map's share (owner 2026-12-21, W6)
+}
+
+// Where a text shared to SoftCalc goes (owner 2026-12-21, W6): a map link or a place (Google Maps shares
+// "name\nhttps://maps.app.goo.gl/...") to the Place form, any other text into a QR code
+export function sharedStart(text: string): QrStart
+{
+	const link = /https?:\/\/\S+/.exec(text)?.[0];
+	if (link && (isShortLink(link) || findPlace(link)))
+		return { place: link };
+	if (!link && findPlace(text.trim()) && text.trim().length < 80)
+		return { place: text.trim() };
+	return { text };
 }
 
 const DEFINITION_LINE = /^[A-Za-z_]\w*\s*(\([^()]*\))?\s*=(?!=)/;
