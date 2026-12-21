@@ -942,6 +942,9 @@ ends 1:1, the drag insert line is visible enough on dark.
           Quick Settings (ScanTileService; unlock first on a locked
           screen). The scan log has bytes and version columns (big.html
           makes random sizes). Owner tested the tile 2026-12-21: OK.
+          [x] (built 2026-12-21, owner to add and test) a SoftCalc tile
+          that opens the calculator as the launcher icon does
+          (CalcTileService; both tiles share LaunchTileService).
           [x] (built 2026-12-21) Early camera: a cold start on the link
           opens the camera in ScannerPlugin.load, hidden, while the web
           view loads; the page's start places it. First frame cold
