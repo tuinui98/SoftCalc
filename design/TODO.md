@@ -880,9 +880,12 @@ ends 1:1, the drag insert line is visible enough on dark.
           SoftCalc). The APK sends the found square as a grey JPEG, read
           again by zxing-wasm (zxing-cpp's Android wrapper has no module
           matrix; owner 2026-12-21: OK if every module matches).
-    - [ ] Desktop: the same read-back of a code's settings (ZXing.Net
-          gives no module matrix or mask: from the detector's bits and
-          the format information) (owner 2026-12-20: later).
+    - [x] (built 2026-12-21, owner to test) Desktop: the same read-back
+          of a code's settings (QrReadBack.cs: the QR detectors run again,
+          each symbol decoded to match its text, level and mask from the
+          format bits; a mirrored code put right). Drawn as read until the
+          text or a code setting changes; the info line says how many
+          modules SoftCalc's own differs in at the read settings.
     - [x] (done 2026-12-21) Release: THIRD-PARTY-NOTICES for the APK's
           CameraX, zxing-cpp, Kotlin and what they bring (Guava, Dagger,
           coroutines, annotations; checker-qual MIT), and the web's

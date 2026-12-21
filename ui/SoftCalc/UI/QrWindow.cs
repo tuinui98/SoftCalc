@@ -64,6 +64,10 @@ internal sealed partial class QrWindow : Form
 	private readonly ComboBox _found = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
 	private QrFound? _kind;    // what the text holds
 	private string? _readFrom;    // where the shown text was read from, or null when it was not read
+	// a QR code read from a picture, drawn as read until its text or a code setting changes (owner 2026-12-21)
+	private QrAsRead? _asRead;
+	private string? _asReadText;
+	private int _readDiff;    // modules SoftCalc's own differs in at the read settings; -1 another size
 	private bool _setting;    // the text set by the window, not typed
 	private string? _error;    // why there is no code
 	private string? _note;    // what was done to a barcode's text (a check digit added)
@@ -249,6 +253,7 @@ internal sealed partial class QrWindow : Form
 			}
 			_entry = null;    // typed: no longer a History line
 			_readFrom = null;
+			_asRead = null;
 			_found.Visible = false;
 			SelectLine(null);
 			_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(_text.Text);
@@ -706,6 +711,7 @@ internal sealed partial class QrWindow : Form
 					return;
 				}
 				_prefs.Group = _is1D.Checked ? "1d" : _is2D.Checked ? "2d" : "qr";
+				_asRead = null;
 				ShowType();
 				Redraw();
 			};
@@ -751,10 +757,28 @@ internal sealed partial class QrWindow : Form
 		_level.SelectedIndexChanged += (_, _) =>
 		{
 			_prefs.Level = _level.SelectedIndex switch { 1 => "L", 2 => "M", 3 => "Q", 4 => "H", _ => "auto" };
+			if (!_showing)
+			{
+				_asRead = null;    // Draw sets the mask back to Auto for a new text
+			}
 			Redraw();
 		};
-		_mask.SelectedIndexChanged += (_, _) => Redraw();
-		_version.SelectedIndexChanged += (_, _) => Redraw();
+		_mask.SelectedIndexChanged += (_, _) =>
+		{
+			if (!_showing)
+			{
+				_asRead = null;    // Draw sets the mask back to Auto for a new text
+			}
+			Redraw();
+		};
+		_version.SelectedIndexChanged += (_, _) =>
+		{
+			if (!_showing)
+			{
+				_asRead = null;    // Draw sets the mask back to Auto for a new text
+			}
+			Redraw();
+		};
 		Shown += (_, _) => FitScores();
 		_scores.ItemSelectionChanged += (_, e) =>
 		{
@@ -927,8 +951,25 @@ internal sealed partial class QrWindow : Form
 			_mask.SelectedIndex = 0;    // Auto
 			_showing = false;
 		}
-		_made = QrCode.Make(text, Options());
+		var options = Options();
+		QrCode? asRead = null;
+		if (_asRead is { } read && text == _asReadText && options.IsQr)
+		{
+			// SoftCalc's own at the read settings: its mask scores, and how far it is from the code read
+			options = options with { Level = read.Level, Mask = read.Mask, Version = read.Version };
+			asRead = read.Code(text);
+		}
+		else
+		{
+			_asRead = null;
+		}
+		_made = QrCode.Make(text, options);
 		var (code, error) = (_made.Code, _made.Error);
+		if (asRead != null)
+		{
+			_readDiff = Differ(code, asRead);
+			(code, error) = (asRead, null);
+		}
 		_note = _made.Note;
 		_view.Code = code;
 		ShowScores();
@@ -969,6 +1010,13 @@ internal sealed partial class QrWindow : Form
 		string info = code.IsQr
 			? what + $"{code.Bytes} byte{(code.Bytes == 1 ? "" : "s")}, version {code.Version}, level {code.Level}, mask {code.Mask}"
 			: what + $"{code.Span} modules wide" + (_note != null ? "; " + _note : "");
+		if (_asRead != null && code.IsQr)
+		{
+			info += ". Drawn as read" + (_readDiff == 0 ? "; SoftCalc makes the same, every module"
+				: _readDiff < 0 ? "; SoftCalc makes another size at these settings"
+				: $"; SoftCalc's own differs in {_readDiff} module{(_readDiff == 1 ? "" : "s")} (the text split another way)")
+				+ ". Edit the text or a setting to make SoftCalc's";
+		}
 		if (code.Bytes > LargeBytes)
 		{
 			info += "; large: some scanners cannot read it (a phone camera or LINE can)";
@@ -988,6 +1036,27 @@ internal sealed partial class QrWindow : Form
 		return shown != null && decimal.TryParse(shown.Trim(), System.Globalization.NumberStyles.AllowDecimalPoint
 			| System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture, out decimal value)
 			&& value > 0 && value <= PromptPay.MaxAmount ? decimal.Round(value, 2) : null;
+	}
+
+	// The modules two codes differ in; -1 when there is no code or their sizes differ
+	private static int Differ(QrCode? own, QrCode read)
+	{
+		if (own == null || own.Width != read.Width || own.Height != read.Height)
+		{
+			return -1;
+		}
+		int count = 0;
+		for (int y = 0; y < read.Height; y++)
+		{
+			for (int x = 0; x < read.Width; x++)
+			{
+				if (own.Modules[y, x] != read.Modules[y, x])
+				{
+					count++;
+				}
+			}
+		}
+		return count;
 	}
 
 	private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
@@ -1148,6 +1217,8 @@ internal sealed partial class QrWindow : Form
 		_showing = false;
 		_prefs.Group = kind == null ? "qr" : kind.Is2D ? "2d" : "1d";
 		ShowType();
+		_asRead = found.Read;    // drawn as read (QrReadBack), not as SoftCalc would make it
+		_asReadText = found.Text;
 		Draw(found.Text);
 		_kind = found;    // a barcode's kind, not only its text's
 		_readFrom = from;
