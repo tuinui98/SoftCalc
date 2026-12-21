@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-12-21: version 1.17.0 released (QR & Barcode on the desktop: style, icons, Saved, Print and Print several, full screen, screen region, barcodes made and read, more code kinds, read-back of a code's settings; QR codes in the web app and the APK: camera, make, style, Saved, print, share, Maps share, Wi-Fi join, Scan QR shortcut and tiles; more formula forms; Back one layer at a time on the web). Everything below is committed on `main` and
+Updated 2026-12-22: version 1.17.1 released (APK: every timer and alarm rings on the second, with a Live Update countdown; a scan from the Scan QR tile opens with the folds closed). Before that, 2026-12-21: version 1.17.0 (QR & Barcode on the desktop: style, icons, Saved, Print and Print several, full screen, screen region, barcodes made and read, more code kinds, read-back of a code's settings; QR codes in the web app and the APK: camera, make, style, Saved, print, share, Maps share, Wi-Fi join, Scan QR shortcut and tiles; more formula forms; Back one layer at a time on the web). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
