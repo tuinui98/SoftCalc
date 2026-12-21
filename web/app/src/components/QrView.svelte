@@ -35,6 +35,7 @@
 	import { deleteSaved, exportText, importText, loadSaved, newId, putSaved, type SavedCode } from "../lib/qr/saved";
 	import { checkedPrint, codesFor, loadPrint, pageSvgs, pictureMm, plan, planText, savePrint, PAPERS, type Plan } from "../lib/qr/print";
 	import { fullScreen, pagePng, printPages } from "../lib/display";
+	import { sheetCell, sheetItems, wantsIcons } from "../lib/qr/sheet";
 	import { timeMark } from "../lib/launch";
 
 	let { calc, start, onclose, oninsert }: {
@@ -97,6 +98,10 @@
 	let printText = $state("");
 	let printNote = $state("");
 	let printTicket = 0;
+	// Print several saved codes on one sheet: copies by code id; null the one code shown
+	let sheetCopies: Record<string, number> | null = $state(null);
+	// the codes the pages were laid from, so Print draws them again with their own ids
+	let printBuilt: { codes: QrCode[]; picture: (code: QrCode) => string; sizeOf?: (code: QrCode) => { w: number; h: number } } | null = null;
 	let fullOpen = $state(false);
 	let fullView: HTMLDivElement | undefined = $state();
 	let fullCanvas: HTMLCanvasElement | undefined = $state();
@@ -1494,6 +1499,22 @@
 			return;
 		if (needsIcons())
 			await ensureIcons();
+		sheetCopies = null;
+		printNote = "";
+		printOpen = true;
+		await layPages();
+	}
+
+	// Print several... from the Saved list: one copy of each code to start with
+	async function openSheet()
+	{
+		if (savedList.length === 0)
+			return;
+		if (savedList.some(wantsIcons))
+			await ensureIcons();
+		sheetCopies = Object.fromEntries(savedList.map(c => [c.id, 1]));
+		savedOpen = false;
+		printNote = "";
 		printOpen = true;
 		await layPages();
 	}
@@ -1501,6 +1522,11 @@
 	// the codes and the pages for the choices made (a ticket drops a slower run)
 	async function layPages()
 	{
+		if (sheetCopies)
+		{
+			await laySheet(sheetCopies);
+			return;
+		}
 		const first = made;
 		if (!first?.code)
 			return;
@@ -1514,8 +1540,38 @@
 		const codes = await codesFor(text, options, first, p.copies, p.differ);
 		if (ticket !== printTicket)
 			return;
+		printBuilt = { codes, picture: codeSvg };
 		printPlan = laid;
 		printPagesMade = pageSvgs(codes, codeSvg, p, laid, "qrv");
+		printPage = Math.min(printPage, Math.max(0, printPagesMade.length - 1));
+	}
+
+	// several saved codes, each as kept with its own style; the cell as large as the largest picture
+	async function laySheet(copies: Record<string, number>)
+	{
+		const ticket = ++printTicket;
+		const p = printPrefs;
+		savePrint($state.snapshot(p));
+		const chosen = savedList.map(saved => ({ saved, copies: Math.max(0, Math.min(500, Math.round(copies[saved.id] ?? 0))) }));
+		const { items, skipped } = await sheetItems(chosen, prefs.weights, p.codeCm * 10, p.differ, iconOf);
+		if (ticket !== printTicket)
+			return;
+		const codes = items.flatMap(i => i.codes);
+		const owner = new Map<QrCode, (typeof items)[number]>();
+		for (const item of items)
+			for (const code of item.codes)
+				owner.set(code, item);
+		const picture = (code: QrCode) => owner.get(code)!.picture(code);
+		const sizeOf = (code: QrCode) => owner.get(code)!.size;
+		const all = { ...p, copies: Math.max(1, codes.length) };
+		const laid = plan(all, sheetCell(items));
+		printText = codes.length === 0 ? "Give a code one copy or more."
+			: `${codes.length} cop${codes.length === 1 ? "y" : "ies"} of ${items.length} code${items.length === 1 ? "" : "s"}. `
+				+ planText(all, laid).replace("Each picture", "Each cell (the largest picture)")
+				+ (skipped.length ? ` Left out, they do not make: ${skipped.join(", ")}.` : "");
+		printBuilt = { codes, picture, sizeOf };
+		printPlan = laid;
+		printPagesMade = codes.length === 0 ? [] : pageSvgs(codes, picture, all, laid, "qrv", sizeOf);
 		printPage = Math.min(printPage, Math.max(0, printPagesMade.length - 1));
 	}
 
@@ -1530,10 +1586,11 @@
 		if (!printPlan || printPagesMade.length === 0)
 			return;
 		// the pages again with their own ids: the preview's stay in the sheet
-		const first = made!;
-		const options = { level: first.code!.level, mask: null, version: first.code!.version, weights: prefs.weights };
-		const codes = await codesFor(text, options, first, printPrefs.copies, printPrefs.differ);
-		const pages = pageSvgs(codes, codeSvg, printPrefs, printPlan, "qrp");
+		const built = printBuilt;
+		if (!built)
+			return;
+		const prefsNow = sheetCopies ? { ...printPrefs, copies: built.codes.length } : printPrefs;
+		const pages = pageSvgs(built.codes, built.picture, prefsNow, printPlan, "qrp", built.sizeOf);
 		try
 		{
 			await printPages(pages, printPrefs.paper, printPrefs.landscape, "SoftCalc QR codes");
@@ -1549,7 +1606,7 @@
 		if (!printPlan || printPagesMade.length === 0)
 			return;
 		printNote = "Drawing the pages...";
-		const base = exportNames().qr.replace(/\.png$/, "");
+		const base = sheetCopies ? "qr-codes" : exportNames().qr.replace(/\.png$/, "");
 		const files = [];
 		for (let i = 0; i < printPagesMade.length; i++)
 		{
@@ -2116,10 +2173,21 @@
 {#if printOpen}
 	<div class="shade" role="presentation" onclick={() => { printOpen = false; }}></div>
 	<div class="menu saved print" role="dialog" aria-label="Print">
-		<div class="menu-title">Print copies of the code</div>
+		<div class="menu-title">{sheetCopies ? "Print several saved codes" : "Print copies of the code"}</div>
+		{#if sheetCopies}
+			<div class="sheet-list">
+				{#each savedList as code (code.id)}
+					<label><input type="number" min="0" max="500" step="1" bind:value={sheetCopies[code.id]} onchange={printChanged}
+						aria-label="Copies of {code.name}" /> {code.name || "(no name)"}</label>
+				{/each}
+			</div>
+			<p class="hint">Copies of each (0 leaves it out). Each code prints with its own style, in this order.</p>
+		{/if}
 		<div class="form">
-			<label for="p-copies">Copies</label>
-			<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+			{#if !sheetCopies}
+				<label for="p-copies">Copies</label>
+				<input id="p-copies" type="number" min="1" max="500" step="1" bind:value={printPrefs.copies} onchange={printChanged} />
+			{/if}
 			<label for="p-size">Code size (cm)</label>
 			<input id="p-size" type="number" min="1" max="25" step="0.5" bind:value={printPrefs.codeCm} onchange={printChanged}
 				title="The code itself, its dark square: not its quiet zone, frame or texts" />
@@ -2147,7 +2215,7 @@
 				<button role="radio" aria-checked={printPrefs.landscape} class:on={printPrefs.landscape} use:tap={() => { printPrefs.landscape = true; printChanged(); }}>Landscape</button>
 			</div>
 			<label class="check"><input type="checkbox" bind:checked={printPrefs.centre} onchange={printChanged} /> Centre on the page</label>
-			{#if prefs.group === "qr"}
+			{#if sheetCopies ? savedList.some(c => !c.format) : prefs.group === "qr"}
 				<label class="check"><input type="checkbox" bind:checked={printPrefs.differ} onchange={printChanged} /> Each copy looks different (another mask)</label>
 			{/if}
 		</div>
@@ -2188,6 +2256,7 @@
 				<button class="pill" use:tap={() => update()} disabled={!text}>Update "{savedList.find(c => c.id === openedId)?.name}"</button>
 			{/if}
 			<button class="pill" use:tap={() => void exportCodes()} disabled={savedList.length === 0}>Export</button>
+			<button class="pill" use:tap={() => void openSheet()} disabled={savedList.length === 0}>Print several...</button>
 			<button class="pill" use:tap={() => void importCodes()}>Import</button>
 		</div>
 		{#if ask}
@@ -2404,7 +2473,7 @@
 	.menu.saved { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
 	.menu.print { max-height: 92vh; overflow-y: auto; }
 	.print .form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
-	.print .form input, .print .form select
+	.print .form input, .print .form select, .print .sheet-list input
 	{
 		font: inherit; font-size: 16px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
 		background: var(--page); color: var(--ink); min-width: 0; max-width: 140px;
@@ -2413,6 +2482,9 @@
 	.print .margins label { display: flex; flex-direction: column; font-size: 13px; color: var(--faint); }
 	.print .margins input { width: 64px; }
 	.print .check { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+	.print .sheet-list { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
+	.print .sheet-list label { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+	.print .sheet-list input { width: 64px; }
 	.print .pager { align-items: center; justify-content: center; }
 	.sheet-preview { width: min(100%, 360px); margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line); }
 	.sheet-preview :global(svg) { display: block; width: 100%; height: 100%; }

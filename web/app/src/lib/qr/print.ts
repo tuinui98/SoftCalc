@@ -177,7 +177,9 @@ const n = (v: number) => (Math.round(v * 1000) / 1000).toString();
 
 // Each page an SVG document in mm; picture(code) gives a code's styled SVG (its viewBox the layout at scale 1).
 // A code drawn once a page (a symbol) and placed with <use>; idPrefix keeps the ids apart when pages share a document.
-export function pageSvgs(codes: QrCode[], picture: (code: QrCode) => string, prefs: PrintPrefs, p: Plan, idPrefix = "qrp"): string[]
+// sizeOf: a code's own picture in mm when the codes differ (several saved codes), centred in its cell; else the cell.
+export function pageSvgs(codes: QrCode[], picture: (code: QrCode) => string, prefs: PrintPrefs, p: Plan, idPrefix = "qrp",
+	sizeOf?: (code: QrCode) => { w: number; h: number }): string[]
 {
 	if (p.each === 0 || codes.length === 0)
 		return [];
@@ -221,19 +223,20 @@ export function pageSvgs(codes: QrCode[], picture: (code: QrCode) => string, pre
 				const { view, inner } = parts(code);
 				defs += `<symbol id="${id}" viewBox="${view}">${inner}</symbol>\n`;
 			}
-			const x = x0 + (i % columns) * (cell.w + gap), y = y0 + Math.floor(i / columns) * (cell.h + gap);
-			body += `<use href="#${id}" x="${n(x)}" y="${n(y)}" width="${n(cell.w)}" height="${n(cell.h)}"/>\n`;
+			const own = sizeOf?.(code) ?? cell;
+			const x = x0 + (i % columns) * (cell.w + gap) + (cell.w - own.w) / 2, y = y0 + Math.floor(i / columns) * (cell.h + gap) + (cell.h - own.h) / 2;
+			body += `<use href="#${id}" x="${n(x)}" y="${n(y)}" width="${n(own.w)}" height="${n(own.h)}"/>\n`;
 		}
 		const guides = cutGuides(prefs.cut, x0, y0, cell, gap, usedColumns, usedRows, on, columns);
 		pages.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${n(p.paper.w)}mm" height="${n(p.paper.h)}mm" `
 			+ `viewBox="0 0 ${n(p.paper.w)} ${n(p.paper.h)}">\n<defs>\n${defs}</defs>\n`
-			+ `<rect width="${n(p.paper.w)}" height="${n(p.paper.h)}" fill="#FFFFFF"/>\n${guides}${body}</svg>\n`);
+			+ `<rect width="${n(p.paper.w)}" height="${n(p.paper.h)}" fill="#FFFFFF"/>\n${body}${guides}</svg>\n`);
 		next += on;
 	}
 	return pages;
 }
 
-// Cut guides (owner 2026-12-15): dashed lines through the middle of the gaps and round the grid, or marks at each
+// Cut guides (owner 2026-12-15), drawn over the pictures (2026-12-21): dashed lines through the middle of the gaps and round the grid, or marks at each
 // picture's corners pointing out from it
 function cutGuides(cut: Cut, x0: number, y0: number, cell: { w: number; h: number }, gap: number, usedColumns: number,
 	usedRows: number, count: number, columns: number): string

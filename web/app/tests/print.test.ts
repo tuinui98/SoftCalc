@@ -7,6 +7,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AUTO, load, make } from "../src/lib/qr/code";
 import { PLAIN } from "../src/lib/qr/art";
 import { checkedPrint, codesFor, grid, pageSvgs, pictureMm, plan, planText, PRINT_DEFAULTS } from "../src/lib/qr/print";
+import { madeOf, sheetCell, wordsOf } from "../src/lib/qr/sheet";
+import type { SavedCode } from "../src/lib/qr/saved";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -78,5 +80,43 @@ describe("printing copies", () =>
 	{
 		const p = checkedPrint({ copies: 9999, codeCm: 0, paper: "B5", margins: [1, 2], cut: "x" });
 		expect([p.copies, p.codeCm, p.paper, p.margins, p.cut]).toEqual([500, 1, "A4", [10, 10, 10, 10], "none"]);
+	});
+});
+
+describe("printing several saved codes", () =>
+{
+	const kept = (over: Partial<SavedCode>): SavedCode => ({
+		id: "x", name: "x", text: "hello", level: null, version: null, mask: null, format: null, barHeight: 40, rowHeight: 4,
+		rectangle: false, turned: false, style: PLAIN, created: "", modified: "", ...over,
+	});
+
+	it("makes each as kept: its level, version and mask, or its barcode", async () =>
+	{
+		const qr = (await madeOf(kept({ level: "Q", version: 3, mask: 5 }), [3, 3, 40, 10])).code!;
+		expect([qr.level, qr.version, qr.mask]).toEqual(["Q", 3, 5]);
+		const bar = (await madeOf(kept({ text: "SOFTCALC", format: "CODE_128" }), [3, 3, 40, 10])).code!;
+		expect(bar.format).toBe("CODE_128");
+	});
+
+	it("writes the caption from what the code holds", async () =>
+	{
+		const saved = kept({ text: "https://example.com/a", style: { ...PLAIN, captionFromCode: true } });
+		const code = (await madeOf(saved, [3, 3, 40, 10])).code!;
+		expect(wordsOf(saved, code)?.bottom).toContain("example.com");
+		expect(wordsOf(kept({}), code)).toBeNull();
+	});
+
+	it("centres a smaller picture in a cell as large as the largest", () =>
+	{
+		const cell = sheetCell([{ size: { w: 30, h: 40 } }, { size: { w: 50, h: 20 } }] as never);
+		expect(cell).toEqual({ w: 50, h: 40 });
+		const a = { modules: [[true]], level: "L", version: 1, mask: 0, bytes: 1 } as never;
+		const b = { modules: [[false]], level: "L", version: 1, mask: 0, bytes: 1 } as never;
+		const prefs = checkedPrint({ ...PRINT_DEFAULTS, copies: 2, margins: [0, 0, 0, 0], gapMm: 0, centre: false });
+		const p = plan(prefs, cell);
+		const svg = '<svg viewBox="0 0 1 1"><rect/></svg>';
+		const page = pageSvgs([a, b], () => svg, prefs, p, "t", c => c === a ? { w: 30, h: 40 } : { w: 50, h: 20 })[0];
+		expect(page).toContain('<use href="#t0-0" x="10" y="0" width="30" height="40"/>');
+		expect(page).toContain('<use href="#t0-1" x="50" y="10" width="50" height="20"/>');
 	});
 });

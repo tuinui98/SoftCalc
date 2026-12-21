@@ -50,7 +50,9 @@ internal sealed partial class QrWindow
 		var delete = new Button { Text = "&Delete...", AutoSize = true };
 		var export = new Button { Text = "E&xport...", AutoSize = true };
 		var import = new Button { Text = "&Import...", AutoSize = true };
-		buttons.Controls.AddRange(new Control[] { saveNew, _update, open, rename, duplicate, delete, export, import });
+		var several = new Button { Text = "&Print several...", AutoSize = true };
+		buttons.Controls.AddRange(new Control[] { saveNew, _update, open, rename, duplicate, delete, export, import, several });
+		tips.SetToolTip(several, "Kept codes on one sheet: copies of each, each with its own style, the code the same size");
 		tips.SetToolTip(export, "Every kept code in one file, its pictures in it, for SoftCalc on the web or another PC"
 			+ " (a Wi-Fi password or PromptPay ID in it as typed)");
 		tips.SetToolTip(import, "Codes from an exported file (the web's too); one already here is left as it is");
@@ -100,6 +102,7 @@ internal sealed partial class QrWindow
 		delete.Click += (_, _) => DeleteSaved(Selected());
 		export.Click += (_, _) => ExportSaved();
 		import.Click += (_, _) => ImportSaved();
+		several.Click += (_, _) => PrintSeveral();
 		_tabs.SelectedIndexChanged += (_, _) =>
 		{
 			if (_tabs.SelectedTab == _savedTab)
@@ -258,6 +261,26 @@ internal sealed partial class QrWindow
 		_opened = saved;
 		_update.Enabled = true;
 		_info.Text = $"\"{saved.Name}\" opened. " + _info.Text;
+	}
+
+	// Print several... (owner 2026-12-21): every kept code in the list's order, one copy each to start with
+	private void PrintSeveral()
+	{
+		if (Store == null || Store.File.Codes.Count == 0)
+		{
+			_info.Text = "No kept codes to print";
+			return;
+		}
+		var sources = Store.File.Codes.Select(saved =>
+		{
+			var options = QrStore.OptionsOf(saved);
+			var code = QrCode.Make(saved.Text, options).Code;
+			var logo = saved.Style.Logo.Length > 0 ? QrImages.Get(saved.Style.Logo) : null;
+			var caption = WordsOf(saved.Style, saved.Text, KindOf(saved.Text, code), code);
+			return new QrPrintSource(saved.Name, saved.Text, options, saved.Style.Copy(), logo, caption);
+		}).ToList();
+		using var dialog = new QrPrintDialog(sources, true, _prefs);
+		dialog.ShowDialog(this);
 	}
 
 	private void DeleteSaved(QrSaved? saved)

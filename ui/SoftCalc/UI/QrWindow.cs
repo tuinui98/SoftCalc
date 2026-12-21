@@ -981,7 +981,7 @@ internal sealed partial class QrWindow : Form
 		}
 		_bar.Bytes = System.Text.Encoding.UTF8.GetByteCount(text);
 		_error = error;
-		_kind = text.Length == 0 ? null : code is { IsQr: false } ? QrReader.Kind(code.Content ?? text, Enum.Parse<ZXing.BarcodeFormat>(code.Format)) : QrReader.Kind(text);
+		_kind = KindOf(text, code);
 		_act.Text = _kind?.Kind switch
 		{
 			QrKind.Link => "Open &link",

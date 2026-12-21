@@ -933,8 +933,10 @@ ends 1:1, the drag insert line is visible enough on dark.
           navigator.share in a browser; Search the web for a plain text,
           Look up the product (EAN/UPC) or the book (ISBN 978/979) on
           Google, only when the owner presses it.
-    - [ ] Print several Saved codes on one sheet (labels of different
-          codes), web and desktop (owner 2026-12-21: later).
+    - [x] Print several Saved codes on one sheet (labels of different
+          codes), web and desktop (built 2026-12-21: Print several... in
+          Saved; copies of each, each its own style, one code size, the
+          cell the largest picture, a smaller one centred).
     - [x] W6 (APK, native): Google Maps share into the app and Look up
           of short map links (2026-12-21, below); Share a picture in
           Share ▾.

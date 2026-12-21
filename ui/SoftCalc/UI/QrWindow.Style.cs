@@ -448,33 +448,39 @@ internal sealed partial class QrWindow
 	}
 
 	// The texts above and below the code, and the kind's icon
-	private QrWords? Words()
+	private QrWords? Words() => WordsOf(_prefs.Style, _drawn ?? "", _kind, _view.Code);
+
+	// What a text holds, a barcode's by its kind (as the window works it out)
+	internal static QrFound? KindOf(string text, QrCode? code) =>
+		text.Length == 0 ? null : code is { IsQr: false } ? QrReader.Kind(code.Content ?? text, Enum.Parse<ZXing.BarcodeFormat>(code.Format))
+			: QrReader.Kind(text);
+
+	// The texts of a style for a code: typed, or from what the code holds (a kept code's for Print several)
+	internal static QrWords? WordsOf(QrStyle style, string text, QrFound? kind, QrCode? code)
 	{
-		var style = _prefs.Style;
-		string? top = style.TopFromCode ? FromCode() : style.TopCaption.Length > 0 ? style.TopCaption : null;
-		string? bottom = style.CaptionFromCode ? FromCode() : style.Caption.Length > 0 ? style.Caption : null;
+		string? top = style.TopFromCode ? FromCode(text, kind, code) : style.TopCaption.Length > 0 ? style.TopCaption : null;
+		string? bottom = style.CaptionFromCode ? FromCode(text, kind, code) : style.Caption.Length > 0 ? style.Caption : null;
 		if (top == null && bottom == null)
 		{
 			return null;
 		}
-		return new QrWords(top, bottom, _kind == null ? null : QrIconSet.ForKind(_kind.Kind));
+		return new QrWords(top, bottom, kind == null ? null : QrIconSet.ForKind(kind.Kind));
 	}
 
 	// A text from what the code holds
-	private string? FromCode()
+	private static string? FromCode(string text, QrFound? kind, QrCode? code)
 	{
-		string text = _drawn ?? "";
-		if (text.Length == 0 || _kind == null)
+		if (text.Length == 0 || kind == null)
 		{
 			return null;
 		}
-		if (_view.Code is { IsQr: false } barcode)
+		if (code is { IsQr: false } barcode)
 		{
 			return barcode.Content ?? text;    // a barcode's text under it, its check digit too
 		}
-		string caption = _kind.Kind switch
+		string caption = kind.Kind switch
 		{
-			QrKind.Wifi when _kind.Network != null => "Wi-Fi: " + _kind.Network,
+			QrKind.Wifi when kind.Network != null => "Wi-Fi: " + kind.Network,
 			QrKind.Payment when PromptPay.Read(text) is { } pay =>
 				"PromptPay " + PromptPay.Shown(pay) + (pay.Amount is { } baht ? $"  {baht:#,0.00} THB" : ""),
 			QrKind.Link when Uri.TryCreate(text, UriKind.Absolute, out var uri) => uri.Host,
