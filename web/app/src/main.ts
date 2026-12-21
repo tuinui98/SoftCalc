@@ -6,22 +6,33 @@ import { Engine } from "./lib/engine";
 import { exitGuard } from "./lib/exitguard";
 import { inApp as isApp } from "./lib/files";
 import { openStore } from "./lib/store";
+import { isScanLink, launchLink, startTiming, timeMark } from "./lib/launch";
 import "./lib/layout.css";
 import "./lib/keypad.css";
 
+// The Scan QR shortcut (owner 2026-12-21): the camera first, so no start screen and the engine a little later
+const scan = isScanLink(await launchLink());
+if (scan)
+{
+	startTiming();
+	timeMark("page");
+}
 // The engine takes longest, so it starts first, while the store opens
-const engine = new Engine(new URL("./worker.js", document.baseURI).href);
+const engine = new Engine(new URL("./worker.js", document.baseURI).href, !scan);
 const { store, kept } = await openStore();
-mount(App, { target: document.getElementById("app")!, props: { engine, store, kept } });
+mount(App, { target: document.getElementById("app")!, props: { engine, store, kept, scan } });
+timeMark("mounted");
+if (scan)
+	setTimeout(() => engine.start(), 4000);    // ready for the calculator by the time the camera is in use
 
 // The start screen (index.html) stays SPLASH_MS from the page's start, then fades; the app
 // under it is already working, so a slow engine shows on its own load bar (owner 2026-11-19)
-const SPLASH_MS = 1500;
+const SPLASH_MS = scan ? 0 : 1500;
 const splash = document.getElementById("splash");
 setTimeout(() =>
 {
 	splash?.classList.add("gone");
-	setTimeout(() => splash?.remove(), 400);
+	setTimeout(() => splash?.remove(), scan ? 0 : 400);
 }, Math.max(0, SPLASH_MS - performance.now()));
 
 // Offline and quick second starts. A service worker needs a secure page:

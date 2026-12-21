@@ -19,6 +19,7 @@ package io.github.tuinui98.softcalc;
 
 import android.Manifest;
 import android.content.Context;
+import android.util.Log;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -83,6 +84,7 @@ public class ScannerPlugin extends Plugin
 	private ExecutorService reading;
 	private BarcodeReader reader;
 	private volatile boolean running;
+	private volatile boolean firstFrame, firstCode;    // logged once a start, for the launch timing (owner 2026-12-21)
 	private volatile boolean wantPicture = true;    // the square sent with codes found; off while timing
 	private int framesTried;    // every other frame is also read turned over
 	private int framesSince;    // frames read since the last codes sent
@@ -153,6 +155,8 @@ public class ScannerPlugin extends Plugin
 	//==================================================================
 	private void open(PluginCall call)
 	{
+		Log.i("SoftCalcTime", "camera-open " + System.currentTimeMillis());
+		firstFrame = firstCode = true;
 		getActivity().runOnUiThread(() ->
 		{
 			close();
@@ -283,12 +287,22 @@ public class ScannerPlugin extends Plugin
 			long ms = Math.round((System.nanoTime() - began) / 1e6);
 			framesSince++;
 			msSince += ms;
+			if (firstFrame)
+			{
+				firstFrame = false;
+				Log.i("SoftCalcTime", "camera-first-frame " + System.currentTimeMillis() + " " + w + "x" + h + " read " + ms + " ms");
+			}
 			List<BarcodeReader.Result> good = new ArrayList<>();
 			for (BarcodeReader.Result result : results)
 				if (result.getError() == null && result.getText() != null && !result.getText().isEmpty())
 					good.add(result);
 			if (good.isEmpty() || !running)
 				return;
+			if (firstCode)
+			{
+				firstCode = false;
+				Log.i("SoftCalcTime", "camera-first-code " + System.currentTimeMillis() + " read " + ms + " ms");
+			}
 			// top to bottom, then left to right, as the web reads a picture
 			good.sort((a, b) ->
 			{

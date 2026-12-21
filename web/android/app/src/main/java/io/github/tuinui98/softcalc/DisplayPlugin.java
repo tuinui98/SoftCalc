@@ -7,12 +7,16 @@
 // bright: the screen at full brightness, kept on and without the system
 // bars while a code is shown full screen; off gives back the user's
 // brightness and the bars.
+// mark: a launch timing mark (owner 2026-12-21, the Scan QR shortcut) in the
+// log as "SoftCalcTime name epoch-ms": a release build keeps the page's
+// console out of the log.
 
 package io.github.tuinui98.softcalc;
 
 import android.app.Activity;
 import android.content.Context;
 import android.print.PrintAttributes;
+import android.util.Log;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.view.Window;
@@ -59,6 +63,13 @@ public class DisplayPlugin extends Plugin
 				call.reject("Android would not print: " + e.getMessage());
 			}
 		});
+	}
+
+	@PluginMethod
+	public void mark(PluginCall call)
+	{
+		Log.i("SoftCalcTime", call.getString("name", "mark") + " " + call.getLong("at", System.currentTimeMillis()));
+		call.resolve();
 	}
 
 	@PluginMethod

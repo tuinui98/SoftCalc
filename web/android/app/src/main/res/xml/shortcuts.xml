@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- shortcuts.xml - The app icon's long-press shortcuts (owner 2026-12-21): Scan QR opens the QR view
+     with the camera, straight from the launcher; drag it out to pin it on the home screen. The page
+     reads the link (App.getLaunchUrl, or appUrlOpen when the app is already running). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan_qr"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="io.github.tuinui98.softcalc://qr/camera"
+            android:targetPackage="io.github.tuinui98.softcalc"
+            android:targetClass="io.github.tuinui98.softcalc.MainActivity" />
+    </shortcut>
+</shortcuts>
