@@ -1,6 +1,6 @@
 # SoftCalc - project status (handoff)
 
-Updated 2026-12-09: version 1.16.0 released (QR codes on the desktop: make, read, Wi-Fi, PromptPay, definitions; formulas for Wolfram, MATLAB, Python, LaTeX; stopwatch clock without flicker). Everything below is committed on `main` and
+Updated 2026-12-21: version 1.17.0 released (QR & Barcode on the desktop: style, icons, Saved, Print and Print several, full screen, screen region, barcodes made and read, more code kinds, read-back of a code's settings; QR codes in the web app and the APK: camera, make, style, Saved, print, share, Maps share, Wi-Fi join, Scan QR shortcut and tiles; more formula forms; Back one layer at a time on the web). Everything below is committed on `main` and
 pushed to the GitHub repo https://github.com/tuinui98/SoftCalc (public: see TODO section 10).
 
 Open work is listed in `design/TODO.md`.
@@ -209,7 +209,7 @@ Help 01, 14, 17.
 
 Tests: UI `dotnet test` 489 passed; web 140.
 
-Since 1.16.0, not released yet: the Timers window no longer freezes
+Version 1.17.0 (2026-12-21; details in design/TODO.md, the QR items): the Timers window no longer freezes
 after the main window was minimized (owner 2026-12-10: a timer rang
 while minimized; restored, T+ stood still and the list kept the done
 row). The clock tick stopped once nothing was left to count, because a

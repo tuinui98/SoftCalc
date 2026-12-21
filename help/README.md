@@ -36,7 +36,8 @@ and prints Input after a simulated example click.
 
 ## Desktop and web app
 
-The web app (web/README.md) shows topics 01 to 09, 16 and 18 too. Where
+The web app (web/README.md) shows topics 01 to 09, 11, 16 to 21 too
+(21, QR codes, is for the web app; the desktop's is in 14). Where
 the two differ, mark whole paragraphs or lists, each marker on a line of
 its own:
 
