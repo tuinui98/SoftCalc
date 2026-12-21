@@ -904,7 +904,14 @@ ends 1:1, the drag insert line is visible enough on dark.
             (fill and line, loaded when needed) and pictures (256 px),
             dragged on the code and pinched to size, kept off the code;
             a picked one's colour, Smaller, Bigger, Remove.
-      - [ ] W4c Saved (IndexedDB), with Export/Import to the desktop.
+      - [x] (built 2026-12-21) W4c Saved: a Saved sheet (Save as new,
+            Update the one opened, Open, Rename, Copy, Delete asked,
+            search past 5); kept in IndexedDB with the style and its
+            pictures; a Wi-Fi password or PromptPay ID asked first; the
+            name from what the code holds (never a password). Export and
+            Import one JSON file ("Format": "softcalc-qr-codes",
+            qr-codes.json's fields, pictures as data URLs); the desktop's
+            Saved tab got Export... and Import... for the same file.
     - [ ] W5: Print (web), PDF/PNG in the APK, full screen.
     - [ ] W6 (APK, native; owner to decide): Google Maps share into the
           app, Look up of short map links, Share a picture.
@@ -912,6 +919,9 @@ ends 1:1, the drag insert line is visible enough on dark.
           browser cannot join it; Android WifiNetworkSuggestion or the
           Wi-Fi panel). PromptPay read: no open button (no standard link
           into bank apps); a share of the picture to the bank app is W6.
+          Home screen shortcut straight into the QR view (owner
+          2026-12-21): an Android app shortcut (long-press the icon, then
+          pin it to the home screen), opening SoftCalc on QR code.
   - [x] (built 2026-12-08, desktop) Wi-Fi: Wi-Fi... in the QR window, a
         dialog (name, password with Show, WPA/WEP/None, hidden) gives
         WIFI:T:..;S:..;P:..;H:true;; with \ before \ ; , : ". Nothing

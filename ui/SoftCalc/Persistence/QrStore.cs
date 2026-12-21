@@ -8,6 +8,10 @@
 // under the data folder's lock. An unreadable file is kept as .bak.
 // A Wi-Fi password or a PromptPay ID is kept as typed (the window says so
 // before it saves one, owner 2026-12-15).
+// Export and Import (owner 2026-12-21, with the web's Saved, web/app/src/lib/qr/saved.ts):
+// one JSON file, qr-codes.json's fields with "Format": "softcalc-qr-codes"
+// and each picture in the file as a data URL instead of a path. Import adds
+// the codes whose Id is not here yet, its pictures copied into qr-images\.
 
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -38,8 +42,18 @@ internal sealed class QrFile
 	public List<QrSaved> Codes { get; set; } = new();
 }
 
+/// <summary>The file shared with the web: the kept codes with their pictures in it.</summary>
+internal sealed class QrSharedFile
+{
+	public string Format { get; set; } = "";
+	public int Version { get; set; } = 1;
+	public List<QrSaved> Codes { get; set; } = new();
+}
+
 internal sealed class QrStore
 {
+	public const string SharedFormat = "softcalc-qr-codes";
+
 	private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 	private readonly DataFolder? _folder;
 	private readonly string _root;
@@ -87,17 +101,131 @@ internal sealed class QrStore
 			File = new QrFile();
 		}
 		File.Codes ??= new();
-		File.Codes.RemoveAll(code => code == null || code.Id.Length == 0);
+		File.Codes.RemoveAll(code => code == null || string.IsNullOrEmpty(code.Id));
 		foreach (var code in File.Codes)
 		{
-			code.Name ??= "";
-			code.Text ??= "";
+			Clean(code);
+		}
+	}
+
+	// A code read from a file put in range
+	private static void Clean(QrSaved code)
+	{
+		code.Name ??= "";
+		code.Text ??= "";
+		code.Style ??= new QrStyle();
+		code.Style.Check();
+		code.Level = code.Level is 'L' or 'M' or 'Q' or 'H' ? code.Level : null;
+		code.Version = code.Version is >= 1 and <= 40 ? code.Version : null;
+		code.Mask = code.Mask is >= 0 and <= 7 ? code.Mask : null;
+		code.Format = Logic.Barcode.Kind(code.Format ?? "") != null ? code.Format : null;
+	}
+
+	//==================================================================
+	//  The file shared with the web
+	//==================================================================
+	/// <summary>Every kept code as the shared file's text, its pictures in it.</summary>
+	public string ExportText()
+	{
+		var codes = File.Codes.Select(code =>
+		{
+			var copy = JsonSerializer.Deserialize<QrSaved>(JsonSerializer.Serialize(code, Options), Options)!;
+			copy.Style.Logo = DataUrl(copy.Style.Logo) ?? "";
+			copy.Style.Stickers = copy.Style.Stickers.Select(sticker => sticker.Image.Length == 0 ? sticker
+				: DataUrl(sticker.Image) is { } url ? sticker with { Image = url } : null).OfType<QrSticker>().ToList();
+			return copy;
+		}).ToList();
+		return JsonSerializer.Serialize(new QrSharedFile { Format = SharedFormat, Codes = codes }, Options);
+	}
+
+	/// <summary>The codes in a shared file added, those whose Id is here already left; an error for another file.</summary>
+	public (int Added, int Skipped, string? Error) Import(string json)
+	{
+		QrSharedFile? file;
+		try
+		{
+			file = JsonSerializer.Deserialize<QrSharedFile>(json, Options);
+		}
+		catch (JsonException)
+		{
+			return (0, 0, "not a SoftCalc QR codes file (not JSON)");
+		}
+		if (file == null || file.Format != SharedFormat || file.Codes == null)
+		{
+			return (0, 0, "not a SoftCalc QR codes file (Export from Saved makes one)");
+		}
+		var added = new List<QrSaved>();
+		int skipped = 0;
+		foreach (var code in file.Codes.Where(code => code != null && !string.IsNullOrEmpty(code.Id)))
+		{
+			if (Find(code.Id) != null || added.Any(other => other.Id == code.Id))
+			{
+				skipped++;
+				continue;
+			}
 			code.Style ??= new QrStyle();
-			code.Style.Check();
-			code.Level = code.Level is 'L' or 'M' or 'Q' or 'H' ? code.Level : null;
-			code.Version = code.Version is >= 1 and <= 40 ? code.Version : null;
-			code.Mask = code.Mask is >= 0 and <= 7 ? code.Mask : null;
-			code.Format = Logic.Barcode.Kind(code.Format ?? "") != null ? code.Format : null;
+			code.Style.Logo = FromDataUrl(code.Style.Logo) ?? "";
+			code.Style.Stickers = (code.Style.Stickers ?? new()).Select(sticker => sticker == null ? null
+				: string.IsNullOrEmpty(sticker.Image) ? sticker
+				: FromDataUrl(sticker.Image) is { } path ? sticker with { Image = path } : null).OfType<QrSticker>().ToList();
+			Clean(code);
+			added.Add(code);
+		}
+		if (added.Count > 0)
+		{
+			File.Codes.InsertRange(0, added);
+			Save();
+		}
+		return (added.Count, skipped, null);
+	}
+
+	// A picture file as a data URL; null when it cannot be read
+	private static string? DataUrl(string path)
+	{
+		if (string.IsNullOrEmpty(path))
+		{
+			return null;
+		}
+		try
+		{
+			string type = System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+			{
+				".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".bmp" => "image/bmp", ".webp" => "image/webp",
+				_ => "image/png",
+			};
+			return $"data:{type};base64,{Convert.ToBase64String(System.IO.File.ReadAllBytes(path))}";
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			return null;
+		}
+	}
+
+	// A data URL's picture written into qr-images\ under its content's hash; its path, or null when it is not one
+	private string? FromDataUrl(string? url)
+	{
+		var match = url == null ? null
+			: System.Text.RegularExpressions.Regex.Match(url, "^data:image/(png|jpeg|gif|bmp|webp);base64,([A-Za-z0-9+/=]+)$");
+		if (match == null || !match.Success)
+		{
+			return null;
+		}
+		try
+		{
+			byte[] bytes = Convert.FromBase64String(match.Groups[2].Value);
+			string extension = match.Groups[1].Value == "jpeg" ? ".jpg" : "." + match.Groups[1].Value;
+			string name = Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant() + extension;
+			Directory.CreateDirectory(ImagesPath);
+			string target = System.IO.Path.Combine(ImagesPath, name);
+			if (!System.IO.File.Exists(target))
+			{
+				System.IO.File.WriteAllBytes(target, bytes);
+			}
+			return target;
+		}
+		catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
+		{
+			return null;
 		}
 	}
 

@@ -7,6 +7,8 @@
 // or save as a picture. Rename, Duplicate, Delete (asked first; it cannot
 // be undone). A Wi-Fi password or a PromptPay ID is kept in the file as
 // typed: asked first (owner 2026-12-15). Persistence/QrStore.cs.
+// Export... and Import... (owner 2026-12-21): one file of every kept code,
+// its pictures in it, that the web and the APK import too, and theirs here.
 
 using SoftCalc.Logic;
 using SoftCalc.Persistence;
@@ -46,7 +48,12 @@ internal sealed partial class QrWindow
 		var rename = new Button { Text = "Re&name...", AutoSize = true };
 		var duplicate = new Button { Text = "D&uplicate", AutoSize = true };
 		var delete = new Button { Text = "&Delete...", AutoSize = true };
-		buttons.Controls.AddRange(new Control[] { saveNew, _update, open, rename, duplicate, delete });
+		var export = new Button { Text = "E&xport...", AutoSize = true };
+		var import = new Button { Text = "&Import...", AutoSize = true };
+		buttons.Controls.AddRange(new Control[] { saveNew, _update, open, rename, duplicate, delete, export, import });
+		tips.SetToolTip(export, "Every kept code in one file, its pictures in it, for SoftCalc on the web or another PC"
+			+ " (a Wi-Fi password or PromptPay ID in it as typed)");
+		tips.SetToolTip(import, "Codes from an exported file (the web's too); one already here is left as it is");
 		tips.SetToolTip(saveNew, "Keep the code shown, with its level, version, mask and style");
 		tips.SetToolTip(_update, "Write the code shown over the kept one it was opened from");
 		tips.SetToolTip(open, "Show the kept code again (double-click or Enter does too)");
@@ -91,6 +98,8 @@ internal sealed partial class QrWindow
 			}
 		};
 		delete.Click += (_, _) => DeleteSaved(Selected());
+		export.Click += (_, _) => ExportSaved();
+		import.Click += (_, _) => ImportSaved();
 		_tabs.SelectedIndexChanged += (_, _) =>
 		{
 			if (_tabs.SelectedTab == _savedTab)
@@ -269,6 +278,59 @@ internal sealed partial class QrWindow
 			_update.Enabled = false;
 		}
 		FillSaved();
+	}
+
+	private void ExportSaved()
+	{
+		if (Store == null || Store.File.Codes.Count == 0)
+		{
+			_info.Text = "No kept codes to export";
+			return;
+		}
+		using var dialog = new SaveFileDialog
+		{
+			Filter = "SoftCalc QR codes (*.json)|*.json", FileName = $"SoftCalc-qr-codes-{DateTime.Now:yyyy-MM-dd}.json",
+		};
+		if (dialog.ShowDialog(this) != DialogResult.OK)
+		{
+			return;
+		}
+		try
+		{
+			System.IO.File.WriteAllText(dialog.FileName, Store.ExportText());
+			int count = Store.File.Codes.Count;
+			_info.Text = $"Exported {count} code{(count == 1 ? "" : "s")} to {System.IO.Path.GetFileName(dialog.FileName)}";
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			_info.Text = "Not exported: " + ex.Message;
+		}
+	}
+
+	private void ImportSaved()
+	{
+		if (Store == null)
+		{
+			return;
+		}
+		using var dialog = new OpenFileDialog { Filter = "SoftCalc QR codes (*.json)|*.json|All files (*.*)|*.*" };
+		if (dialog.ShowDialog(this) != DialogResult.OK)
+		{
+			return;
+		}
+		string name = System.IO.Path.GetFileName(dialog.FileName);
+		try
+		{
+			var (added, skipped, error) = Store.Import(System.IO.File.ReadAllText(dialog.FileName));
+			_info.Text = error != null ? $"{name}: {error}"
+				: $"Imported {added} code{(added == 1 ? "" : "s")} from {name}"
+					+ (skipped > 0 ? $"; {skipped} already here left as they are" : "");
+			FillSaved();
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			_info.Text = $"{name}: " + ex.Message;
+		}
 	}
 
 	// A Wi-Fi password or a PromptPay ID is kept as typed: asked first
