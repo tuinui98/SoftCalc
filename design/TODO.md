@@ -924,13 +924,22 @@ ends 1:1, the drag insert line is visible enough on dark.
           screen allows; a browser's Fullscreen API and wake lock, the
           APK without bars, kept on, at full brightness (owner
           2026-12-21: A4 A5 Letter enough; brightness yes).
+    - [x] (built 2026-12-21, owner to test) Share and web search in
+          the QR view: Share ▾ (the text, the picture, or both) through
+          Android's share sheet in the APK (HandsetPlugin.share) and
+          navigator.share in a browser; Search the web for a plain text,
+          Look up the product (EAN/UPC) or the book (ISBN 978/979) on
+          Google, only when the owner presses it.
     - [ ] Print several Saved codes on one sheet (labels of different
           codes), web and desktop (owner 2026-12-21: later).
-    - [ ] W6 (APK, native; owner to decide): Google Maps share into the
-          app, Look up of short map links, Share a picture.
-          Join a read Wi-Fi network (owner 2026-12-17: Wi-Fi reads, the
-          browser cannot join it; Android WifiNetworkSuggestion or the
-          Wi-Fi panel). PromptPay read: no open button (no standard link
+    - [x] W6 (APK, native): Google Maps share into the app and Look up
+          of short map links (2026-12-21, below); Share a picture in
+          Share ▾.
+          [x] (built 2026-12-21, owner to test) Join a read Wi-Fi network
+          (owner 2026-12-17: Wi-Fi reads, the browser cannot join it):
+          the APK's Join network opens Android's "Save this network?"
+          dialog (ACTION_WIFI_ADD_NETWORKS, Android 11+; WPA, SAE, open),
+          the Wi-Fi settings for WEP or older Android. PromptPay read: no open button (no standard link
           into bank apps); a share of the picture to the bank app is W6.
           [x] (built 2026-12-21) Home screen shortcut straight into the
           QR view's camera: the app icon's long-press "Scan QR"
@@ -975,8 +984,16 @@ ends 1:1, the drag insert line is visible enough on dark.
         Calendar link adds the event (now first); SMSTO and VEVENT only
         copy; iPhone sms:&body= garbles the number on Android (needs
         an iPhone); Outlook not tried (not signed in).
-  - [ ] Web and APK: Place from a Google Maps share (share target), in
-        W6; Here built in W2b (2026-12-17). Owner OK 2026-12-15.
+  - [x] (built 2026-12-21, APK, owner to test) Place from a Google Maps
+        share: SoftCalc in Android's share sheet (SEND text/plain); a
+        map link or coordinates open the Place form, a short link is
+        looked up at once (HandsetPlugin.resolveLink follows its
+        redirects, a consent page skipped), any other text becomes a QR
+        code. Checked with adb on the tablet: a full map link (cold) and
+        a plain text (warm). Here built in W2b (2026-12-17).
+  - [ ] Web: a share target for the installed PWA (owner to decide:
+        Chrome sends the shared text in the page's address, which the
+        host's log would see).
   - [x] (built 2026-12-08, desktop) Round 1 of the window ideas below:
         the text box can be typed in (the code follows after 200 ms), a
         bytes bar (mark at 300, orange past it, red past 2953), Copy

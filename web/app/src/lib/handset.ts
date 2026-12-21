@@ -13,6 +13,11 @@ interface HandsetPlugin
 	readClipboard(): Promise<{ text?: string; image?: string; type?: string }>;
 	vibrate(options: { millis: number }): Promise<void>;
 	openFile(options: { name: string; type: string; text: string }): Promise<void>;
+	share(options: { text?: string; image?: string; name?: string }): Promise<void>;
+	joinWifi(options: { ssid: string; password: string; type: string; hidden: boolean }): Promise<{ result: string }>;
+	takeShared(): Promise<{ text?: string }>;
+	resolveLink(options: { url: string }): Promise<{ url: string }>;
+	addListener(event: "shared", listener: (shared: { text: string }) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 const Handset = registerPlugin<HandsetPlugin>("Handset");
@@ -98,4 +103,65 @@ export async function openFile(name: string, type: string, text: string): Promis
 	// Android's Contacts knows text/x-vcard better than text/vcard
 	await Handset.openFile({ name, type: type === "text/vcard" ? "text/x-vcard" : type, text });
 	return true;
+}
+
+// Share (owner 2026-12-21): a text, a PNG picture or both to another app. The APK through Android's share
+// sheet (HandsetPlugin.share); a browser through navigator.share where it takes them. "shared", "cancelled"
+// (the owner closed the sheet), or "unable" (this browser cannot share it)
+export async function share(item: { text?: string; png?: Uint8Array; name?: string }): Promise<"shared" | "cancelled" | "unable">
+{
+	if (inApp())
+	{
+		let image: string | undefined;
+		if (item.png)
+		{
+			let binary = "";
+			for (let i = 0; i < item.png.length; i += 0x8000)
+				binary += String.fromCharCode(...item.png.subarray(i, i + 0x8000));
+			image = btoa(binary);
+		}
+		await Handset.share({ text: item.text, image, name: item.name });
+		return "shared";
+	}
+	const data: ShareData = {};
+	if (item.text)
+		data.text = item.text;
+	if (item.png)
+		data.files = [new File([item.png as BlobPart], item.name ?? "SoftCalc-qr.png", { type: "image/png" })];
+	if (!navigator.share || (navigator.canShare && !navigator.canShare(data)))
+		return "unable";
+	try
+	{
+		await navigator.share(data);
+		return "shared";
+	}
+	catch (error)
+	{
+		return (error as Error).name === "AbortError" ? "cancelled" : "unable";
+	}
+}
+
+// Join a Wi-Fi network the QR view read (owner 2026-12-21, W6): the APK only, through Android's own dialog
+// (HandsetPlugin.joinWifi); type WPA, SAE (WPA3), WEP or nopass. "added", "known", "refused" or "settings"
+export async function joinWifi(network: { ssid: string; password: string; type: string; hidden: boolean }): Promise<string>
+{
+	return (await Handset.joinWifi(network)).result;
+}
+
+// A text shared to SoftCalc from another app (owner 2026-12-21, W6; the APK): the one a cold start brought,
+// then each one while it runs
+export async function onShared(take: (text: string) => void): Promise<void>
+{
+	if (!inApp())
+		return;
+	await Handset.addListener("shared", shared => take(shared.text));
+	const first = await Handset.takeShared();
+	if (first.text)
+		take(first.text);
+}
+
+// A short map link's full link, its redirects followed (the APK; a browser may not follow another site's)
+export async function resolveLink(url: string): Promise<string | null>
+{
+	return inApp() ? (await Handset.resolveLink({ url })).url : null;
 }

@@ -22,6 +22,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- A text shared to SoftCalc: a place from Google Maps, or any text for a QR code (owner 2026-12-21, W6) -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <!-- Scan QR, the long-press shortcut (res/xml/shortcuts.xml, owner 2026-12-21) -->
             <meta-data
                 android:name="android.app.shortcuts"
