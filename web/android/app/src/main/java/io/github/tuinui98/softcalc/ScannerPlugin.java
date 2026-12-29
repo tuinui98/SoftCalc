@@ -14,6 +14,10 @@
 // page is timing scans) the square as a grey JPEG: zxing-cpp's Android
 // wrapper gives no module matrix, so the page reads that picture again with
 // zxing-wasm to draw the code as read (owner 2026-12-21).
+// A frame zxing-cpp reads nothing in gets a second look by QrGrid, for a
+// version 1 QR code of strokes thinner than its modules, as a handwritten
+// one; the clean code it gives is read, and sent as the picture (owner
+// 2026-12-29).
 // Early start (owner 2026-12-21): a cold start on the Scan QR link opens the
 // camera here, hidden, while the web view still loads (load, before the
 // page), so the camera's exposure and focus settle meanwhile; the page's
@@ -367,7 +371,17 @@ public class ScannerPlugin extends Plugin
 			image.setCropRect(new Rect((w - side) / 2, (h - side) / 2, (w - side) / 2 + side, (h - side) / 2 + side));
 			reader.getOptions().setTryInvert(framesTried++ % 2 == 1);
 			long began = System.nanoTime();
-			List<BarcodeReader.Result> results = reader.read(image);
+			List<BarcodeReader.Result> good = readable(reader.read(image));
+			Bitmap clean = null;
+			if (good.isEmpty())
+			{
+				boolean[][] modules = QrGrid.read(upright(image, side), side, side);
+				if (modules != null)
+				{
+					clean = drawn(modules);
+					good = readable(reader.read(clean, new Rect(0, 0, clean.getWidth(), clean.getHeight()), 0));
+				}
+			}
 			long ms = Math.round((System.nanoTime() - began) / 1e6);
 			framesSince++;
 			msSince += ms;
@@ -376,10 +390,6 @@ public class ScannerPlugin extends Plugin
 				firstFrame = false;
 				Log.i("SoftCalcTime", "camera-first-frame " + System.currentTimeMillis() + " " + w + "x" + h + " read " + ms + " ms");
 			}
-			List<BarcodeReader.Result> good = new ArrayList<>();
-			for (BarcodeReader.Result result : results)
-				if (result.getError() == null && result.getText() != null && !result.getText().isEmpty())
-					good.add(result);
 			if (good.isEmpty() || !running)
 				return;
 			if (firstCode)
@@ -415,7 +425,7 @@ public class ScannerPlugin extends Plugin
 			ScanOverlay shown = overlay;
 			found.put("zoom", shown == null ? 1 : Math.round(shown.zoom * 10) / 10.0);
 			if (wantPicture)
-				found.put("picture", square(image, (w - side) / 2, (h - side) / 2, side));
+				found.put("picture", clean != null ? jpeg(clean) : square(image, (w - side) / 2, (h - side) / 2, side));
 			framesSince = 0;
 			msSince = 0;
 			if (early)
@@ -437,6 +447,52 @@ public class ScannerPlugin extends Plugin
 		}
 	}
 
+	private static List<BarcodeReader.Result> readable(List<BarcodeReader.Result> results)
+	{
+		List<BarcodeReader.Result> good = new ArrayList<>();
+		for (BarcodeReader.Result result : results)
+			if (result.getError() == null && result.getText() != null && !result.getText().isEmpty())
+				good.add(result);
+		return good;
+	}
+
+	// The frame's middle square the way up the screen shows it
+	private static byte[] upright(ImageProxy image, int side)
+	{
+		ImageProxy.PlaneProxy plane = image.getPlanes()[0];
+		ByteBuffer bytes = plane.getBuffer();
+		int rowStride = plane.getRowStride(), pixelStride = plane.getPixelStride();
+		int left = (image.getWidth() - side) / 2, top = (image.getHeight() - side) / 2, last = side - 1;
+		int turn = image.getImageInfo().getRotationDegrees();
+		byte[] pixels = new byte[side * side];
+		for (int y = 0; y < side; y++)
+		{
+			for (int x = 0; x < side; x++)
+			{
+				int fromX = turn == 90 ? y : turn == 180 ? last - x : turn == 270 ? last - y : x;
+				int fromY = turn == 90 ? last - x : turn == 180 ? last - y : turn == 270 ? x : y;
+				pixels[y * side + x] = bytes.get((top + fromY) * rowStride + (left + fromX) * pixelStride);
+			}
+		}
+		return pixels;
+	}
+
+	private static Bitmap drawn(boolean[][] modules)
+	{
+		int scale = 8, edge = 4, side = (modules.length + 2 * edge) * scale;
+		int[] pixels = new int[side * side];
+		for (int y = 0; y < side; y++)
+		{
+			for (int x = 0; x < side; x++)
+			{
+				int row = y / scale - edge, column = x / scale - edge;
+				boolean dark = row >= 0 && column >= 0 && row < modules.length && column < modules.length && modules[row][column];
+				pixels[y * side + x] = dark ? Color.BLACK : Color.WHITE;
+			}
+		}
+		return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888);
+	}
+
 	// The frame's middle square, its brightness (the Y plane) as a grey JPEG in base64
 	private static String square(ImageProxy image, int left, int top, int side)
 	{
@@ -453,7 +509,11 @@ public class ScannerPlugin extends Plugin
 				pixels[y * side + x] = 0xff000000 | (v << 16) | (v << 8) | v;
 			}
 		}
-		Bitmap bitmap = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888);
+		return jpeg(Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888));
+	}
+
+	private static String jpeg(Bitmap bitmap)
+	{
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out);
 		bitmap.recycle();
