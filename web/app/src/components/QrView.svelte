@@ -18,6 +18,7 @@
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
 	import { Scanner, type NativeFrame, type Place } from "../lib/qr/scanner";
+	import { cameraChoices, isBack, keepCamera, lastCamera, type CameraChoice } from "../lib/qr/cameras";
 	import type { PluginListenerHandle } from "@capacitor/core";
 	import { loadLog, loadTiming, logText, saveLog, saveTiming, stamp, type ScanRead } from "../lib/qr/scanlog";
 	import { tapOn } from "../lib/repeat";
@@ -128,6 +129,10 @@
 	let pinch: { gap: number; zoom: number } | null = null;
 	let gestureMoved = false;    // two fingers or a drag: no focus when the fingers lift
 	let torch: boolean | null = $state(null);    // the camera's light on or off; null when it has none
+	let cameras: CameraChoice[] = $state([]);    // the browser's; the APK's own button is in ScannerPlugin.java
+	let cameraId = $state("");
+	let mirrored = $state(false);    // shown as in a mirror: a camera that faces the user
+	let switching = false;
 	let frameSize = $state({ w: 0, h: 0 });    // the camera's picture, for the box drawn on it
 	const readBox = $derived.by(() =>
 	{
@@ -150,6 +155,7 @@
 	let lens: HTMLDivElement | undefined = $state();
 	let head: HTMLDivElement | undefined = $state();
 	let nativeCodes: PluginListenerHandle | null = null;
+	let nativeSwitched: PluginListenerHandle | null = null;
 	let placing = 0;    // every other camera frame is also read turned over (light-on-dark codes)
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
@@ -1224,10 +1230,9 @@
 		}
 		try
 		{
-			// 1920x1080 if the camera has it: thin bars need the pixels (owner 2026-12-20); ideal never fails
-			stream = await navigator.mediaDevices.getUserMedia({
-				video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
-			});
+			const last = lastCamera();
+			// the one used last may be unplugged or in use
+			stream = await (last ? openCamera(last).catch(() => openCamera(null)) : openCamera(null));
 		}
 		catch (error)
 		{
@@ -1235,20 +1240,86 @@
 			return;
 		}
 		scanning = true;
-		const caps = (stream.getVideoTracks()[0].getCapabilities?.() ?? {}) as { zoom?: { min: number }; torch?: boolean };
-		zoom = caps.zoom ? (stream.getVideoTracks()[0].getSettings() as { zoom?: number }).zoom ?? caps.zoom.min : null;
-		torch = caps.torch ? false : null;
 		started = lastRead = performance.now();
 		framesSince = msSince = 0;
 		seenAt.clear();
-		say(`Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
 		await tick();
-		if (!video)
+		await showCamera(false);
+		if (scanning)
+			scan();
+	}
+
+	// id: that camera and no other (an ideal id may give another); null: the back one, or the browser's choice
+	function openCamera(id: string | null): Promise<MediaStream>
+	{
+		// 1920x1080 if the camera has it: thin bars need the pixels (owner 2026-12-20); ideal never fails
+		return navigator.mediaDevices.getUserMedia({
+			video: { ...(id ? { deviceId: { exact: id } } : { facingMode: "environment" }), width: { ideal: 1920 }, height: { ideal: 1080 } },
+			audio: false,
+		});
+	}
+
+	// The open stream on the page, with what its camera can do; named: say which camera it is
+	async function showCamera(named: boolean)
+	{
+		const track = stream?.getVideoTracks()[0];
+		if (!track)
 			return;
+		const caps = (track.getCapabilities?.() ?? {}) as { zoom?: { min: number }; torch?: boolean };
+		const settings = track.getSettings() as MediaTrackSettings & { zoom?: number };
+		zoom = caps.zoom ? settings.zoom ?? caps.zoom.min : null;
+		torch = caps.torch ? false : null;
+		cameraId = settings.deviceId ?? "";
+		cameras = cameraChoices(await navigator.mediaDevices.enumerateDevices().catch(() => []));
+		const name = cameras.find(c => c.id === cameraId)?.name ?? "";
+		mirrored = settings.facingMode ? settings.facingMode === "user" : !isBack(name);
+		if (!scanning || !video)
+			return;
+		say(`${named && name ? `${name}. ` : ""}Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
 		video.srcObject = stream;
 		await video.play().catch(() => {});
 		frameSize = { w: video.videoWidth, h: video.videoHeight };
-		scan();
+	}
+
+	// Another camera (owner 2026-12-29). The one open is closed first: a phone opens one at a time. scan()
+	// goes on by itself: it waits while there is no picture
+	async function switchCamera(id: string)
+	{
+		if (switching || !scanning || id === cameraId)
+			return;
+		switching = true;
+		const before = cameraId;
+		stream?.getTracks().forEach(track => track.stop());
+		focusAt = null;
+		let failed = "";
+		let opened: MediaStream | null = null;
+		try
+		{
+			opened = await openCamera(id);
+		}
+		catch (error)
+		{
+			failed = `${cameras.find(c => c.id === id)?.name ?? "That camera"} did not start: ${(error as Error).message || String(error)}`;
+			opened = await openCamera(before).catch(() => null);
+		}
+		switching = false;
+		if (!scanning)    // stopped, or a code found, meanwhile
+		{
+			opened?.getTracks().forEach(track => track.stop());
+			return;
+		}
+		if (!opened)
+		{
+			stopCamera();
+			say(failed, true);
+			return;
+		}
+		stream = opened;
+		await showCamera(true);
+		if (failed)
+			say(failed, true);
+		else
+			keepCamera(cameras.find(c => c.id === cameraId) ?? { id, name: "" }, cameras);
 	}
 
 	// A frame 120 ms after the last read until a code is found
@@ -1310,6 +1381,8 @@
 		framesSince = msSince = 0;
 		seenAt.clear();
 		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
+		nativeSwitched = await Scanner.addListener("camera", ({ name, error }) =>
+			say(error ? `${name} did not start: ${error}` : `${name}. Point the camera's box at a code; tap to focus`, !!error));
 		try
 		{
 			timeMark("camera-asked");
@@ -1529,7 +1602,8 @@
 		const scale = Math.max(box.width / video.videoWidth, box.height / video.videoHeight);    // object-fit: cover
 		const shownW = video.videoWidth * scale, shownH = video.videoHeight * scale;
 		const left = (box.width - shownW) / 2, top = (box.height - shownH) / 2;
-		const x = Math.min(1, Math.max(0, (event.clientX - box.left - left) / shownW));
+		const across = Math.min(1, Math.max(0, (event.clientX - box.left - left) / shownW));
+		const x = mirrored ? 1 - across : across;
 		const y = Math.min(1, Math.max(0, (event.clientY - box.top - top) / shownH));
 		const caps = (track.getCapabilities?.() ?? {}) as { focusMode?: string[] };
 		const modes = caps.focusMode ?? [];
@@ -1572,6 +1646,8 @@
 			void Scanner.stop().catch(() => {});
 			void nativeCodes?.remove();
 			nativeCodes = null;
+			void nativeSwitched?.remove();
+			nativeSwitched = null;
 			window.removeEventListener("scroll", placeSoon, true);
 			window.removeEventListener("resize", placeSoon);
 		}
@@ -1966,7 +2042,7 @@
 				<div class="lens" bind:this={lens}></div>
 				{:else}
 				<div class="lens">
-					<video bind:this={video} playsinline muted onpointerdown={fingerDown} onpointermove={fingerMove}
+					<video bind:this={video} class:mirrored playsinline muted onpointerdown={fingerDown} onpointermove={fingerMove}
 						onpointerup={fingerUp} onpointercancel={fingerUp}></video>
 					{#if readBox}
 						<span class="box" style:width="{readBox.width}%" style:height="{readBox.height}%"></span>
@@ -1979,6 +2055,27 @@
 							{#if torch === null}<path d="M4 4l16 16" />{/if}
 						</svg>
 					</button>
+					{#if cameras.length > 1}
+						<!-- two cameras: a tap changes; more: the browser's own list, a clear one over the button -->
+						<button class="torch switch-camera" aria-label="Switch camera"
+							use:tap={() => { if (cameras.length === 2) void switchCamera(cameras.find(c => c.id !== cameraId)!.id); }}>
+							<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+								stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M4 12a8 8 0 0 1 13.95-5.35M18 3v3.65h-3.65M20 12a8 8 0 0 1-13.95 5.35M6 21v-3.65h3.65" />
+							</svg>
+						</button>
+						{#if cameras.length > 2}
+							<select class="camera-list" aria-label="Camera" value={cameraId}
+								onchange={async e =>
+								{
+									const list = e.currentTarget;
+									await switchCamera(list.value);
+									list.value = cameraId;    // the one before, when the new one did not start
+								}}>
+								{#each cameras as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+							</select>
+						{/if}
+					{/if}
 					{#if zoom !== null && zoom > 1.05}
 						<span class="zoom">{zoom.toFixed(1)}x</span>
 					{/if}
@@ -2536,6 +2633,9 @@
 		background: rgba(0, 0, 0, 0.55); color: #fff; display: grid; place-items: center; padding: 0;
 	}
 	.torch.on { color: #ffd54a; }
+	.switch-camera, .camera-list { left: 56px; }
+	.camera-list { position: absolute; top: 8px; width: 40px; height: 40px; opacity: 0; cursor: pointer; font-size: 16px; }
+	.camera video.mirrored { transform: scaleX(-1); }
 	.torch:disabled { opacity: 0.6; }
 	.camera-row { display: flex; align-items: center; gap: 12px; }
 	.timing { display: flex; align-items: center; gap: 4px; font-size: 14px; }

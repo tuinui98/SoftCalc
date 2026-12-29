@@ -41,6 +41,8 @@ interface ScannerPlugin
 	place(place: Place): Promise<void>;
 	stop(): Promise<void>;
 	addListener(event: "codes", handler: (frame: NativeFrame) => void): Promise<PluginListenerHandle>;
+	// the button on the picture changed the camera; error: it did not start, the one before runs on
+	addListener(event: "camera", handler: (now: { name: string; error?: string }) => void): Promise<PluginListenerHandle>;
 }
 
 export const Scanner = registerPlugin<ScannerPlugin>("Scanner");

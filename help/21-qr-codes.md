@@ -53,7 +53,11 @@ you save. Back closes what is on top first (a sheet, then the view).
 
 - **Camera** reads with the back camera inside the square: tap to
   focus, pinch to zoom, and the light button by the picture turns the
-  torch on where the phone has one; **Stop camera** ends it. **Picture** reads a picture file, **Clipboard** a
+  torch on where the phone has one. The two arrows next to it change
+  the camera; with more than two, they list them. A phone starts with
+  its back camera each time, a computer's browser with the one used
+  last. A camera facing you is shown as in a mirror. **Stop camera**
+  ends it. **Picture** reads a picture file, **Clipboard** a
   copied picture. A browser opens the camera only on an https page.
   A small (21 x 21) code drawn by hand with thin strokes reads too, and
   is shown as plain squares.

@@ -28,6 +28,7 @@
 package io.github.tuinui98.softcalc;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -50,6 +51,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.camera.core.Camera;
+import androidx.camera.core.CameraInfo;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageAnalysis;
@@ -78,6 +80,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -96,6 +99,9 @@ public class ScannerPlugin extends Plugin
 	private ScanOverlay overlay;
 	private ProcessCameraProvider provider;
 	private Camera camera;
+	private List<CameraInfo> cameras = new ArrayList<>();    // back ones first: each start is with the first
+	private int chosen;    // of cameras
+	private AlertDialog cameraList;
 	private ExecutorService reading;
 	private BarcodeReader reader;
 	private volatile boolean running;
@@ -276,6 +282,76 @@ public class ScannerPlugin extends Plugin
 			return;
 		}
 		provider = found;
+		cameras = new ArrayList<>(provider.getAvailableCameraInfos());
+		if (cameras.isEmpty())
+			throw new IllegalStateException("no camera");
+		cameras.sort(Comparator.comparingInt(ScannerPlugin::facingOrder));
+		use(0);
+		PluginCall asked = call != null ? call : waitingStart;
+		waitingStart = null;
+		if (asked != null)
+			answer(asked);
+	}
+
+	private static int facingOrder(CameraInfo info)
+	{
+		int facing = info.getLensFacing();
+		return facing == CameraSelector.LENS_FACING_BACK ? 0 : facing == CameraSelector.LENS_FACING_FRONT ? 1 : 2;
+	}
+
+	// "Back camera", "Front camera", "Back camera 2"
+	private String[] cameraNames()
+	{
+		String[] kinds = { "Back camera", "Front camera", "Other camera" };
+		int[] counts = new int[kinds.length];
+		String[] names = new String[cameras.size()];
+		for (int i = 0; i < names.length; i++)
+		{
+			int kind = facingOrder(cameras.get(i)), count = ++counts[kind];
+			names[i] = count > 1 ? kinds[kind] + " " + count : kinds[kind];
+		}
+		return names;
+	}
+
+	// The button on the picture (owner 2026-12-29): two cameras, the other one; more, a list
+	private void pickCamera()
+	{
+		if (cameras.size() == 2)
+		{
+			switchTo(1 - chosen);
+			return;
+		}
+		cameraList = new AlertDialog.Builder(getActivity())
+			.setSingleChoiceItems(cameraNames(), chosen, (dialog, which) ->
+			{
+				dialog.dismiss();
+				switchTo(which);
+			})
+			.show();
+	}
+
+	// The page is told the camera's name, and why when it did not start (the one before runs on)
+	private void switchTo(int index)
+	{
+		if (!running || provider == null || index == chosen || index >= cameras.size())
+			return;
+		int before = chosen;
+		JSObject now = new JSObject();
+		now.put("name", cameraNames()[index]);
+		try
+		{
+			use(index);
+		}
+		catch (Exception error)
+		{
+			now.put("error", String.valueOf(error.getMessage()));
+			use(before);
+		}
+		notifyListeners("camera", now);
+	}
+
+	private void use(int index)
+	{
 		// 1920x1080 if the camera has it, as on the web: thin bars need the pixels
 		ResolutionSelector size = new ResolutionSelector.Builder()
 			.setResolutionStrategy(new ResolutionStrategy(new Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
@@ -288,15 +364,14 @@ public class ScannerPlugin extends Plugin
 			.build();
 		analysis.setAnalyzer(reading, this::analyze);
 		provider.unbindAll();
-		camera = provider.bindToLifecycle((LifecycleOwner) getActivity(), CameraSelector.DEFAULT_BACK_CAMERA, shown, analysis);
+		camera = provider.bindToLifecycle((LifecycleOwner) getActivity(), cameras.get(index).getCameraSelector(), shown, analysis);
+		chosen = index;
 		ZoomState zoom = camera.getCameraInfo().getZoomState().getValue();
+		overlay.switchable = cameras.size() > 1;
+		overlay.torchOn = false;
 		overlay.torchable = camera.getCameraInfo().hasFlashUnit();
 		overlay.zoom = zoom == null ? 1f : zoom.getZoomRatio();
 		overlay.invalidate();
-		PluginCall asked = call != null ? call : waitingStart;
-		waitingStart = null;
-		if (asked != null)
-			answer(asked);
 	}
 
 	// The page's start answered: how far the camera zooms, and whether it has a light
@@ -323,6 +398,9 @@ public class ScannerPlugin extends Plugin
 			provider.unbindAll();
 		provider = null;
 		camera = null;
+		if (cameraList != null)
+			cameraList.dismiss();
+		cameraList = null;
 		if (reading != null)
 			reading.shutdown();
 		reading = null;
@@ -526,7 +604,7 @@ public class ScannerPlugin extends Plugin
 	private class ScanOverlay extends View
 	{
 		float zoom = 1f;
-		boolean torchable, torchOn;
+		boolean torchable, torchOn, switchable;
 		int hiddenTop;    // px under the page's bar
 		private float ringX = -1, ringY;
 		private long ringUntil;
@@ -572,6 +650,11 @@ public class ScannerPlugin extends Plugin
 			return new RectF(8 * dp, hiddenTop + 8 * dp, 48 * dp, hiddenTop + 48 * dp);
 		}
 
+		private RectF switchButton()
+		{
+			return new RectF(56 * dp, hiddenTop + 8 * dp, 96 * dp, hiddenTop + 48 * dp);
+		}
+
 		@Override
 		public boolean onTouchEvent(MotionEvent event)
 		{
@@ -615,6 +698,11 @@ public class ScannerPlugin extends Plugin
 				}
 				return;
 			}
+			if (switchable && switchButton().contains(x, y))
+			{
+				pickCamera();
+				return;
+			}
 			PreviewView view = preview;
 			if (view == null)
 				return;
@@ -651,6 +739,28 @@ public class ScannerPlugin extends Plugin
 				canvas.drawText(label, pill.centerX(), pill.centerY() + 4.5f * dp, text);
 			}
 			drawTorch(canvas);
+			if (switchable)
+				drawSwitch(canvas);
+		}
+
+		// Two arrows round: as the web's switch button
+		private void drawSwitch(Canvas canvas)
+		{
+			RectF button = switchButton();
+			fill.setColor(Color.argb(140, 0, 0, 0));
+			canvas.drawOval(button, fill);
+			line.setColor(Color.WHITE);
+			float unit = 22 * dp / 24, x = button.centerX(), y = button.centerY();
+			RectF round = new RectF(x - 8 * unit, y - 8 * unit, x + 8 * unit, y + 8 * unit);
+			for (int way = 1; way >= -1; way -= 2)
+			{
+				Path arrow = new Path();
+				arrow.addArc(round, way > 0 ? 180 : 0, 138);
+				arrow.moveTo(x + way * 6 * unit, y - way * 9 * unit);
+				arrow.lineTo(x + way * 6 * unit, y - way * 5.35f * unit);
+				arrow.lineTo(x + way * 2.35f * unit, y - way * 5.35f * unit);
+				canvas.drawPath(arrow, line);
+			}
 		}
 
 		// The light button: a torch (its head lit when on), crossed out and pale when the camera has none
