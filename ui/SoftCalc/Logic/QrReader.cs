@@ -102,6 +102,10 @@ internal static class QrReader
 		{
 			found = Thin(picture, symbols);
 		}
+		// chance runs of a QR code's modules can read as a barcode, a UPC-E most often (owner 2026-12-29)
+		var squares = found.Where(r => r.BarcodeFormat == BarcodeFormat.QR_CODE).ToList();
+		found.RemoveAll(r => r.BarcodeFormat != BarcodeFormat.QR_CODE
+			&& squares.Any(qr => MiddleInside(r, qr, symbols.GetValueOrDefault(qr.Text)?.Version)));
 		return found
 			.OrderBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.Y) : 0)
 			.ThenBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.X) : 0)
@@ -111,6 +115,28 @@ internal static class QrReader
 			})
 			.GroupBy(f => (f.Text, f.Format)).Select(g => g.First())    // one code seen twice
 			.ToList();
+	}
+
+	// Whether the middle of a barcode is on a QR code: ZXing's first three points of one are its finder
+	// patterns' middles (bottom left, top left, top right), 3.5 modules in from its edges
+	private static bool MiddleInside(Result barcode, Result qr, int? version)
+	{
+		if (barcode.ResultPoints?.Where(p => p != null).ToList() is not { Count: > 0 } points
+			|| qr.ResultPoints is not [{ } below, { } corner, { } right, ..])
+		{
+			return false;
+		}
+		double x = (points.Min(p => p.X) + points.Max(p => p.X)) / 2.0 - corner.X;
+		double y = (points.Min(p => p.Y) + points.Max(p => p.Y)) / 2.0 - corner.Y;
+		double ux = right.X - corner.X, uy = right.Y - corner.Y, vx = below.X - corner.X, vy = below.Y - corner.Y;
+		double area = ux * vy - uy * vx;
+		if (area == 0)
+		{
+			return false;
+		}
+		double along = (x * vy - y * vx) / area, down = (ux * y - uy * x) / area;    // 0 to 1 between the finders
+		double edge = 3.5 / (4 * (version ?? 40) + 10);
+		return along >= -edge && along <= 1 + edge && down >= -edge && down <= 1 + edge;
 	}
 
 	// A 21x21 code of strokes thinner than its modules (QrGrid), its corrected modules read as a clean picture;

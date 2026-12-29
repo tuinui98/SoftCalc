@@ -81,6 +81,36 @@ public class BarcodeReaderTests
 		Assert.Contains("a book (ISBN)", found[1].Label);
 	}
 
+	// Events whose QR code's modules also read as a barcode (an EAN-8, a DataBar, a UPC-E, an expanded DataBar)
+	[Theory]
+	[InlineData("ac75016e-8dbf-1d64-0c27-5e747cab4b9a")]
+	[InlineData("85f57a17-4af8-8665-3d57-2a9394a41ba1")]
+	[InlineData("a5bd68d7-fbc2-a773-ab25-278f48cc4bf5")]
+	[InlineData("b92d9e98-c23e-f040-d17c-c1ad2caedadd")]
+	public void NoBarcodeInsideAQrCode(string uid)
+	{
+		var start = new DateTime(2026, 12, 31, 19, 30, 0, DateTimeKind.Utc);
+		var stamp = new DateTime(2026, 12, 29, 1, 2, 3, DateTimeKind.Utc);
+		string text = QrPayload.Event("Party", start, start.AddHours(1), false, "", "", EventForm.Icalendar, stamp, uid);
+		using var picture = QrCode.Make(text).Code!.Picture(4);
+		Assert.Equal(text, Assert.Single(QrReader.Read(picture)).Text);
+	}
+
+	[Fact]
+	public void ReadsABarcodeRightUnderAQrCode()
+	{
+		using var bar = Clip(BarcodeFormat.EAN_13, "9786160000005");
+		using var qr = QrCode.Make("first").Code!.Picture(8);
+		using var picture = new Bitmap(Math.Max(bar.Width, qr.Width), qr.Height + bar.Height);
+		using (var g = Graphics.FromImage(picture))
+		{
+			g.Clear(Color.White);
+			g.DrawImage(qr, (picture.Width - qr.Width) / 2, 0);
+			g.DrawImage(bar, (picture.Width - bar.Width) / 2, qr.Height);
+		}
+		Assert.Equal(["first", "9786160000005"], QrReader.Read(picture).Select(f => f.Text));
+	}
+
 	[Fact]
 	public void ReadsFourKindsInOnePicture()
 	{
