@@ -1,14 +1,15 @@
 // grid.ts - Reads a 21x21 QR code drawn with strokes thinner than its modules
 //
-// The browser's twin of the Android app's QrGrid.java (owner 2026-12-29):
-// change both. Handwriting that runs through the middle of each dark module
-// defeats zxing: it takes loops of the writing for finder patterns, and it
-// does not look at every module near enough to its middle, as a version 1
-// code has no alignment pattern to place the fourth corner by. Here the three
-// finder patterns are looked for with the right distance between them, the
-// corners are fitted to them, then the fourth is moved in small steps until
-// the code's own error correction agrees. The answer is the corrected
-// modules, for zxing to read as a clean picture.
+// The browser's twin of the Android app's QrGrid.java and the desktop's
+// QrGrid.cs (owner 2026-12-29): change all three. Handwriting that runs
+// through the middle of each dark module defeats zxing: it takes loops of the
+// writing for finder patterns, and it does not look at every module near
+// enough to its middle, as a version 1 code has no alignment pattern to place
+// the fourth corner by. Here the three finder patterns are looked for with
+// the right distance between them, the corners are fitted to them, then the
+// fourth is moved in small steps until the code's own error correction
+// agrees. The answer is the corrected modules, for zxing to read as a clean
+// picture.
 
 const SIZE = 21;
 const WORDS = 26;

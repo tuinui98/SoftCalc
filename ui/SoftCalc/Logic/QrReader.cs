@@ -9,7 +9,9 @@
 // that gave it out (Gs1Prefix.cs), not where the goods were made. Kind tells a
 // link, a Wi-Fi network, an e-mail, a phone number, a contact, an event,
 // a place and a payment code (EMVCo, such as PromptPay) from plain text,
-// with ZXing's parsers; nothing is opened or joined by reading.
+// with ZXing's parsers; nothing is opened or joined by reading. With
+// nothing found, a second look for a small code of thin strokes, as a
+// handwritten one (QrGrid.cs, owner 2026-12-29).
 
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -58,8 +60,9 @@ internal static class QrReader
 	];
 
 	/// <summary>The texts of the QR codes and barcodes in a picture, top to bottom, left to right; none when there
-	/// is no code.</summary>
-	public static List<QrFound> Read(Bitmap picture)
+	/// is no code. thin: also look for a small code of thin strokes; not when asking whether a code made here
+	/// scans, as other readers may not.</summary>
+	public static List<QrFound> Read(Bitmap picture, bool thin = true)
 	{
 		var (gray, width, height) = Gray(picture);
 		var symbols = new Dictionary<string, QrAsRead>();    // each QR code's own modules (QrReadBack)
@@ -95,6 +98,10 @@ internal static class QrReader
 				}
 			}
 		}
+		if (found.Count == 0 && thin)
+		{
+			found = Thin(picture, symbols);
+		}
 		return found
 			.OrderBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.Y) : 0)
 			.ThenBy(r => r.ResultPoints is { Length: > 0 } points ? points.Min(p => p.X) : 0)
@@ -104,6 +111,33 @@ internal static class QrReader
 			})
 			.GroupBy(f => (f.Text, f.Format)).Select(g => g.First())    // one code seen twice
 			.ToList();
+	}
+
+	// A 21x21 code of strokes thinner than its modules (QrGrid), its corrected modules read as a clean picture;
+	// a large photo may hold it small, so that one is also read at twice the size
+	private static List<Result> Thin(Bitmap picture, Dictionary<string, QrAsRead> symbols)
+	{
+		var (gray, width, height) = Gray(picture);
+		int part = QrGrid.Part(width, height);
+		var modules = QrGrid.Read(gray, width, height, part);
+		if (modules == null && part > 1)
+		{
+			modules = QrGrid.Read(gray, width, height, part / 2);
+		}
+		if (modules == null)
+		{
+			return [];
+		}
+		const int scale = 8, edge = 4;
+		int count = modules.GetLength(0), side = (count + 2 * edge) * scale;
+		var clean = new byte[side * side];
+		for (int i = 0; i < clean.Length; i++)
+		{
+			int row = i / side / scale - edge, column = i % side / scale - edge;
+			bool dark = row >= 0 && column >= 0 && row < count && column < count && modules[row, column];
+			clean[i] = (byte)(dark ? 0 : 255);
+		}
+		return Rounds(clean, side, side, symbols).Where(r => r.BarcodeFormat == BarcodeFormat.QR_CODE).ToList();
 	}
 
 	private static Dictionary<DecodeHintType, object> Hints(IList<BarcodeFormat> formats) => new()
