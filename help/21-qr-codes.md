@@ -55,6 +55,8 @@ you save. Back closes what is on top first (a sheet, then the view).
   focus, pinch to zoom, and the light button by the picture turns the
   torch on where the phone has one; **Stop camera** ends it. **Picture** reads a picture file, **Clipboard** a
   copied picture. A browser opens the camera only on an https page.
+  The Android app's camera also reads a small (21 x 21) code drawn by
+  hand with thin strokes; it shows it as plain squares.
 - The view says what a code holds and offers what fits: **Open link**,
   call, message, e-mail, map, the Wi-Fi password (Show, **Copy
   password**, cleared after 30 seconds), **Add to definitions** for

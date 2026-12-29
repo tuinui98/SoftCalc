@@ -1305,6 +1305,14 @@ ends 1:1, the drag insert line is visible enough on dark.
 - [-] History not scrolled to its last line after Android's "Allow
       notifications" prompt (seen only on the emulator): dropped (owner
       2026-12-22).
+- [x] Done 2026-12-29: a handwritten QR code (lyra.horse) that LINE's
+      camera reads and the APK's did not. zxing-cpp took loops of the
+      writing for finder patterns; QrGrid.java looks for the finders and
+      places the grid itself (version 1 only) when zxing reads nothing:
+      39 of 41 frames kept from the iQOO, then 6 of 6 tries on it, about
+      24 ms more on a frame without a code. The browser's camera and the
+      desktop do not have it. Also: Picture or Clipboard while the camera
+      runs now stops it.
 - [x] Done 2026-12-22: tests T1-T5 showed plain ones held back on the iQOO's
       default background setting, exact ones on time; every APK countdown
       is exact now, with a Live Update countdown (apk-exact-always,
