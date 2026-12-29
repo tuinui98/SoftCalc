@@ -17,6 +17,7 @@
 
 import type { ReadResult } from "zxing-wasm/full";
 import wasmUrl from "zxing-wasm/full/zxing_full.wasm?url";
+import { gridPart, readGrid } from "./grid";
 import { kindOf, type AsRead, type QrFound } from "./kind";
 
 export const QUIET = 4;    // white modules around a QR code
@@ -267,8 +268,10 @@ function rule4(rows: boolean[][]): number
 //  Reading codes
 //==================================================================
 // The codes in a picture (a file, a camera frame), top to bottom, left to right; light-on-dark ones too
-// unless invert is false (the camera turns every other frame over: a frame with nothing costs half)
-export async function read(picture: Blob | ImageData, invert = true): Promise<QrFound[]>
+// unless invert is false (the camera turns every other frame over: a frame with nothing costs half).
+// With nothing found, a second look for a small code of thin strokes, as a handwritten one (grid.ts,
+// owner 2026-12-29), unless thin is false: whether a code made here scans is asked of zxing alone
+export async function read(picture: Blob | ImageData, invert = true, thin = true): Promise<QrFound[]>
 {
 	const lib = await load();
 	const options = { tryHarder: true, tryInvert: true, tryRotate: true, maxNumberOfSymbols: 32 };
@@ -280,6 +283,17 @@ export async function read(picture: Blob | ImageData, invert = true): Promise<Qr
 		const turned = await inverted(picture);
 		if (turned)
 			results = (await lib.readBarcodes(turned, options)).filter((r: ReadResult) => r.isValid && r.text !== "");
+	}
+	if (results.length === 0 && thin)
+	{
+		const pixels = await pixelsOf(picture);
+		const part = pixels ? gridPart(pixels) : 1;
+		let modules = pixels && readGrid(pixels, part);
+		// a file may hold the code small in a large photo
+		if (pixels && !modules && picture instanceof Blob && part > 1)
+			modules = readGrid(pixels, part >> 1);
+		if (modules)
+			results = (await lib.readBarcodes(drawn(modules), options)).filter((r: ReadResult) => r.isValid && r.text !== "");
 	}
 	return results
 		.sort(readingOrder)
@@ -320,25 +334,42 @@ function asRead(r: ReadResult): { asRead?: AsRead }
 	} };
 }
 
-// The picture with light and dark swapped; null where pictures cannot be drawn (tests in node)
+// The picture's pixels; null where pictures cannot be drawn (tests in node)
+async function pixelsOf(picture: Blob | ImageData): Promise<ImageData | null>
+{
+	if (!(picture instanceof Blob))
+		return picture;
+	if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function")
+		return null;
+	const bitmap = await createImageBitmap(picture);
+	const { width, height } = bitmap;    // a closed bitmap is 0 x 0
+	const g = new OffscreenCanvas(width, height).getContext("2d");
+	if (!g)
+		return null;
+	g.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	return g.getImageData(0, 0, width, height);
+}
+
+// Modules as a clean picture for zxing
+function drawn(modules: boolean[][]): ImageData
+{
+	const scale = 8, edge = 4, side = (modules.length + 2 * edge) * scale;
+	const data = new Uint8ClampedArray(side * side * 4).fill(255);
+	for (let y = 0; y < side; y++)
+		for (let x = 0; x < side; x++)
+			if (modules[Math.floor(y / scale) - edge]?.[Math.floor(x / scale) - edge])
+				data.fill(0, (y * side + x) * 4, (y * side + x) * 4 + 3);
+	return { data, width: side, height: side, colorSpace: "srgb" } as ImageData;
+}
+
+// The picture with light and dark swapped; null as pixelsOf
 async function inverted(picture: Blob | ImageData): Promise<ImageData | null>
 {
-	let pixels: ImageData;
-	if (picture instanceof Blob)
-	{
-		if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function")
-			return null;
-		const bitmap = await createImageBitmap(picture);
-		const { width, height } = bitmap;    // a closed bitmap is 0 x 0
-		const g = new OffscreenCanvas(width, height).getContext("2d");
-		if (!g)
-			return null;
-		g.drawImage(bitmap, 0, 0);
-		bitmap.close();
-		pixels = g.getImageData(0, 0, width, height);
-	}
-	else
-		pixels = new ImageData(new Uint8ClampedArray(picture.data), picture.width, picture.height);
+	const found = await pixelsOf(picture);
+	if (!found)
+		return null;
+	const pixels = picture instanceof Blob ? found : new ImageData(new Uint8ClampedArray(found.data), found.width, found.height);
 	const d = pixels.data;
 	for (let i = 0; i < d.length; i += 4)
 	{

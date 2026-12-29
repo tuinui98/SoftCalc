@@ -605,7 +605,7 @@
 		drawPicture(small, 4);
 		const pixels = small.getContext("2d")!.getImageData(0, 0, small.width, small.height);
 		const expected = code.reads ?? text;
-		const reads = (await read(pixels)).some(f => f.text === expected || "0" + f.text === expected);
+		const reads = (await read(pixels, true, false)).some(f => f.text === expected || "0" + f.text === expected);
 		if (ticket !== styleTicket)
 			return;
 		styleWarn = !reads ? "the styled code does not read back: change the style" : colourWarning(style);
@@ -1272,7 +1272,9 @@
 			const g = frame.getContext("2d", { willReadFrequently: true })!;
 			const began = performance.now();
 			g.drawImage(video, sx, sy, side, side, 0, 0, side, side);
-			const codes = await read(g.getImageData(0, 0, side, side), framesTried++ % 2 === 1).catch(() => []);
+			// one frame turned over, the next with the second look for thin strokes: each costs time
+			const turned = framesTried++ % 2 === 1;
+			const codes = await read(g.getImageData(0, 0, side, side), turned, !turned).catch(() => []);
 			const decodeMs = Math.round(performance.now() - began);
 			framesSince++;
 			msSince += decodeMs;
