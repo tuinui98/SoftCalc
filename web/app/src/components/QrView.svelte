@@ -18,7 +18,7 @@
 	import { exportNames } from "../lib/transfer";
 	import { inApp, pickFiles, saveFiles } from "../lib/files";
 	import { Scanner, type NativeFrame, type Place } from "../lib/qr/scanner";
-	import { cameraChoices, isBack, keepCamera, lastCamera, type CameraChoice } from "../lib/qr/cameras";
+	import { cameraChoices, isBack, keepCamera, keepMirror, keptMirror, lastCamera, type CameraChoice } from "../lib/qr/cameras";
 	import type { PluginListenerHandle } from "@capacitor/core";
 	import { loadLog, loadTiming, logText, saveLog, saveTiming, stamp, type ScanRead } from "../lib/qr/scanlog";
 	import { tapOn } from "../lib/repeat";
@@ -131,7 +131,8 @@
 	let torch: boolean | null = $state(null);    // the camera's light on or off; null when it has none
 	let cameras: CameraChoice[] = $state([]);    // the browser's; the APK's own button is in ScannerPlugin.java
 	let cameraId = $state("");
-	let mirrored = $state(false);    // shown as in a mirror: a camera that faces the user
+	let mirrored = $state(false);    // shown as in a mirror: a camera that faces the user, or as the button left it
+	const NO_FOCUS = "This camera does not focus on a tap: move the code nearer or farther";
 	let switching = false;
 	let frameSize = $state({ w: 0, h: 0 });    // the camera's picture, for the box drawn on it
 	const readBox = $derived.by(() =>
@@ -156,6 +157,7 @@
 	let head: HTMLDivElement | undefined = $state();
 	let nativeCodes: PluginListenerHandle | null = null;
 	let nativeSwitched: PluginListenerHandle | null = null;
+	let nativeNoFocus: PluginListenerHandle | null = null;
 	let placing = 0;    // every other camera frame is also read turned over (light-on-dark codes)
 	let drawTimer: ReturnType<typeof setTimeout> | undefined;
 	let drawing = 0;
@@ -1232,7 +1234,12 @@
 		{
 			const last = lastCamera();
 			// the one used last may be unplugged or in use
-			stream = await (last ? openCamera(last).catch(() => openCamera(null)) : openCamera(null));
+			stream = await (last ? openCamera(last).catch(error =>
+			{
+				if ((error as Error).name === "NotAllowedError")
+					throw error;    // not asked twice
+				return openCamera(null);
+			}) : openCamera(null));
 		}
 		catch (error)
 		{
@@ -1265,17 +1272,17 @@
 		const track = stream?.getVideoTracks()[0];
 		if (!track)
 			return;
-		const caps = (track.getCapabilities?.() ?? {}) as { zoom?: { min: number }; torch?: boolean };
+		const caps = (track.getCapabilities?.() ?? {}) as { zoom?: { min: number }; torch?: boolean; focusMode?: string[] };
 		const settings = track.getSettings() as MediaTrackSettings & { zoom?: number };
 		zoom = caps.zoom ? settings.zoom ?? caps.zoom.min : null;
 		torch = caps.torch ? false : null;
 		cameraId = settings.deviceId ?? "";
 		cameras = cameraChoices(await navigator.mediaDevices.enumerateDevices().catch(() => []));
 		const name = cameras.find(c => c.id === cameraId)?.name ?? "";
-		mirrored = settings.facingMode ? settings.facingMode === "user" : !isBack(name);
+		mirrored = keptMirror(cameraId) ?? (settings.facingMode ? settings.facingMode === "user" : !isBack(name));
 		if (!scanning || !video)
 			return;
-		say(`${named && name ? `${name}. ` : ""}Point the camera's box at a code; tap to focus${zoom !== null ? ", pinch to zoom" : ""}`);
+		say(`${named && name ? `${name}. ` : ""}Point the camera's box at a code${focuses(caps.focusMode) ? "; tap to focus" : ""}${zoom !== null ? ", pinch to zoom" : ""}`);
 		video.srcObject = stream;
 		await video.play().catch(() => {});
 		frameSize = { w: video.videoWidth, h: video.videoHeight };
@@ -1319,8 +1326,19 @@
 		if (failed)
 			say(failed, true);
 		else
-			keepCamera(cameras.find(c => c.id === cameraId) ?? { id, name: "" }, cameras);
+			keepCamera(cameraId || id);
 	}
+
+	// Only the picture on the page: a code is read from the camera's own (owner 2026-12-30)
+	function toggleMirror()
+	{
+		mirrored = !mirrored;
+		focusAt = null;
+		keepMirror(cameraId, mirrored);
+	}
+
+	// A front camera's focus is often fixed: Chrome then gives "manual" alone, or nothing
+	const focuses = (modes: string[] = []) => modes.includes("single-shot") || modes.includes("continuous");
 
 	// A frame 120 ms after the last read until a code is found
 	function scan()
@@ -1381,14 +1399,15 @@
 		framesSince = msSince = 0;
 		seenAt.clear();
 		nativeCodes = await Scanner.addListener("codes", frame => void nativeFound(frame));
-		nativeSwitched = await Scanner.addListener("camera", ({ name, error }) =>
-			say(error ? `${name} did not start: ${error}` : `${name}. Point the camera's box at a code; tap to focus`, !!error));
+		nativeSwitched = await Scanner.addListener("camera", ({ name, focus, error }) =>
+			say(error ? `${name} did not start: ${error}` : `${name}. Point the camera's box at a code${focus ? "; tap to focus" : ""}`, !!error));
+		nativeNoFocus = await Scanner.addListener("nofocus", () => say(NO_FOCUS));
 		try
 		{
 			timeMark("camera-asked");
 			const got = await Scanner.start({ ...nativePlace(), picture: !timing });
 			timeMark("camera-started");
-			say(`Point the camera's box at a code; tap to focus${got.zoomMax > 1 ? `, pinch to zoom (up to ${Math.round(got.zoomMax)}x)` : ""}`);
+			say(`Point the camera's box at a code${got.focus ? "; tap to focus" : ""}${got.zoomMax > 1 ? `, pinch to zoom (up to ${Math.round(got.zoomMax)}x)` : ""}`);
 		}
 		catch (error)
 		{
@@ -1609,9 +1628,11 @@
 		const modes = caps.focusMode ?? [];
 		const points = "pointsOfInterest" in (navigator.mediaDevices.getSupportedConstraints() as object);
 		const single = modes.includes("single-shot");
-		if (!points && !single)
+		if (!focuses(modes))
 		{
-			say("This camera does not focus on a tap");
+			if (points)    // its brightness may still go by the place tapped, as in the APK
+				void track.applyConstraints({ advanced: [{ pointsOfInterest: [{ x, y }] } as MediaTrackConstraintSet] }).catch(() => {});
+			say(NO_FOCUS);
 			return;
 		}
 		const wanted: Record<string, unknown> = {};
@@ -1625,7 +1646,7 @@
 		}
 		catch
 		{
-			say("This camera does not focus on a tap");
+			say(NO_FOCUS);
 			return;
 		}
 		focusAt = { x: event.clientX - box.left, y: event.clientY - box.top };
@@ -1648,6 +1669,8 @@
 			nativeCodes = null;
 			void nativeSwitched?.remove();
 			nativeSwitched = null;
+			void nativeNoFocus?.remove();
+			nativeNoFocus = null;
 			window.removeEventListener("scroll", placeSoon, true);
 			window.removeEventListener("resize", placeSoon);
 		}
@@ -2076,6 +2099,13 @@
 							</select>
 						{/if}
 					{/if}
+					<button class="torch mirror" class:second={cameras.length < 2} class:on={mirrored} aria-label="Mirror the picture" aria-pressed={mirrored}
+						use:tap={toggleMirror}>
+						<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+							stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M12 3v18" /><path d="M8.5 7v10H3z" /><path d="M15.5 7v10H21z" fill={mirrored ? "currentColor" : "none"} />
+						</svg>
+					</button>
 					{#if zoom !== null && zoom > 1.05}
 						<span class="zoom">{zoom.toFixed(1)}x</span>
 					{/if}
@@ -2633,7 +2663,8 @@
 		background: rgba(0, 0, 0, 0.55); color: #fff; display: grid; place-items: center; padding: 0;
 	}
 	.torch.on { color: #ffd54a; }
-	.switch-camera, .camera-list { left: 56px; }
+	.switch-camera, .camera-list, .mirror.second { left: 56px; }
+	.mirror { left: 104px; }
 	.camera-list { position: absolute; top: 8px; width: 40px; height: 40px; opacity: 0; cursor: pointer; font-size: 16px; }
 	.camera video.mirrored { transform: scaleX(-1); }
 	.torch:disabled { opacity: 0.6; }

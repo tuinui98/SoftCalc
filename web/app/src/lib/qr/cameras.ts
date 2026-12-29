@@ -1,4 +1,4 @@
-// cameras.ts - The cameras a browser has, for the QR view's switch button (owner 2026-12-29)
+// cameras.ts - The cameras a browser has, for the QR view's switch and mirror buttons (owner 2026-12-29)
 
 export interface CameraChoice
 {
@@ -7,6 +7,7 @@ export interface CameraChoice
 }
 
 const LAST = "softcalc-qr-camera";
+const MIRROR = "softcalc-qr-mirror";    // { camera id: shown mirrored }, set by the button
 
 // "camera2 1, facing front" (Android) is Front camera; "HD Webcam (0bda:58f4)" loses its number
 function plainName(label: string): string
@@ -32,7 +33,7 @@ export function cameraChoices(devices: Pick<MediaDeviceInfo, "kind" | "deviceId"
 
 export const isBack = (name: string) => /\b(back|rear)\b/i.test(name);
 
-// The camera used last, on a computer only: a phone or tablet starts with its back camera every time
+// The camera used last: the next start is with it (owner 2026-12-30)
 export function lastCamera(): string | null
 {
 	try
@@ -45,16 +46,41 @@ export function lastCamera(): string | null
 	}
 }
 
-export function keepCamera(choice: CameraChoice, all: CameraChoice[])
+export function keepCamera(id: string)
 {
-	if (all.some(c => isBack(c.name)))
-		return;
 	try
 	{
-		localStorage.setItem(LAST, choice.id);
+		localStorage.setItem(LAST, id);
 	}
 	catch
 	{
 		// storage off: the browser's own choice next time
+	}
+}
+
+function mirrors(): Record<string, boolean>
+{
+	try
+	{
+		return JSON.parse(localStorage.getItem(MIRROR) ?? "{}") ?? {};
+	}
+	catch
+	{
+		return {};
+	}
+}
+
+// How the button left this camera's picture; undefined: never pressed for it
+export const keptMirror = (id: string): boolean | undefined => mirrors()[id];
+
+export function keepMirror(id: string, on: boolean)
+{
+	try
+	{
+		localStorage.setItem(MIRROR, JSON.stringify({ ...mirrors(), [id]: on }));
+	}
+	catch
+	{
+		// storage off: by the way the camera faces next time
 	}
 }

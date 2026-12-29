@@ -6,8 +6,8 @@
 // sends that square's place (start, place) and stops the camera before a
 // menu or form opens over it. Drawn and handled here, on the picture: the read box (a square
 // in the middle, 70% of the picture's side), a pinch for the camera's zoom,
-// a tap to focus there, the light button (crossed out when there is none)
-// and the zoom. Each frame's middle square is read by zxing-cpp, the C++
+// a tap to focus there, the light button (crossed out when there is none),
+// the camera switch, the mirror and the zoom. Each frame's middle square is read by zxing-cpp, the C++
 // engine zxing-wasm is built from, turned over (light on dark) every other
 // frame as on the web; a frame with codes goes to the page as "codes" with
 // its read time and the frames since the last codes sent, and (unless the
@@ -31,6 +31,7 @@ import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -58,6 +59,7 @@ import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.Preview;
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory;
 import androidx.camera.core.ZoomState;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
 import androidx.camera.core.resolutionselector.ResolutionStrategy;
@@ -80,6 +82,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -99,7 +102,9 @@ public class ScannerPlugin extends Plugin
 	private ScanOverlay overlay;
 	private ProcessCameraProvider provider;
 	private Camera camera;
-	private List<CameraInfo> cameras = new ArrayList<>();    // back ones first: each start is with the first
+	private static final String PREFS = "scanner";    // the camera used last, and "mirror <name>" where the button was pressed
+	private static final String LAST = "camera";
+	private List<CameraInfo> cameras = new ArrayList<>();    // back ones first
 	private int chosen;    // of cameras
 	private AlertDialog cameraList;
 	private ExecutorService reading;
@@ -286,11 +291,27 @@ public class ScannerPlugin extends Plugin
 		if (cameras.isEmpty())
 			throw new IllegalStateException("no camera");
 		cameras.sort(Comparator.comparingInt(ScannerPlugin::facingOrder));
-		use(0);
+		// the one used last (owner 2026-12-30), or the first when it is gone or does not start
+		int last = Math.max(0, Arrays.asList(cameraNames()).indexOf(prefs().getString(LAST, "")));
+		try
+		{
+			use(last);
+		}
+		catch (Exception error)
+		{
+			if (last == 0)
+				throw error;
+			use(0);
+		}
 		PluginCall asked = call != null ? call : waitingStart;
 		waitingStart = null;
 		if (asked != null)
 			answer(asked);
+	}
+
+	private SharedPreferences prefs()
+	{
+		return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 	}
 
 	private static int facingOrder(CameraInfo info)
@@ -341,12 +362,14 @@ public class ScannerPlugin extends Plugin
 		try
 		{
 			use(index);
+			prefs().edit().putString(LAST, cameraNames()[index]).apply();
 		}
 		catch (Exception error)
 		{
 			now.put("error", String.valueOf(error.getMessage()));
 			use(before);
 		}
+		now.put("focus", overlay.focuses);
 		notifyListeners("camera", now);
 	}
 
@@ -368,13 +391,31 @@ public class ScannerPlugin extends Plugin
 		chosen = index;
 		ZoomState zoom = camera.getCameraInfo().getZoomState().getValue();
 		overlay.switchable = cameras.size() > 1;
+		overlay.ringX = -1;
+		// a front camera's focus is often fixed: a tap then sets only its brightness
+		overlay.focuses = camera.getCameraInfo().isFocusMeteringSupported(new FocusMeteringAction.Builder(
+			new SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f), FocusMeteringAction.FLAG_AF).build());
+		mirror(prefs().getBoolean("mirror " + cameraNames()[index], facesUser()));
 		overlay.torchOn = false;
 		overlay.torchable = camera.getCameraInfo().hasFlashUnit();
 		overlay.zoom = zoom == null ? 1f : zoom.getZoomRatio();
 		overlay.invalidate();
 	}
 
-	// The page's start answered: how far the camera zooms, and whether it has a light
+	private boolean facesUser()
+	{
+		return cameras.get(chosen).getLensFacing() == CameraSelector.LENS_FACING_FRONT;
+	}
+
+	// Only the picture shown: the frames read are the camera's own. PreviewView mirrors a front camera by itself
+	private void mirror(boolean on)
+	{
+		overlay.mirrored = on;
+		preview.setScaleX(on == facesUser() ? 1f : -1f);
+		overlay.invalidate();
+	}
+
+	// The page's start answered: how far the camera zooms, whether it has a light, and whether a tap focuses
 	private void answer(PluginCall call)
 	{
 		Camera now = camera;
@@ -382,6 +423,7 @@ public class ScannerPlugin extends Plugin
 		JSObject answer = new JSObject();
 		answer.put("zoomMax", zoom == null ? 1 : zoom.getMaxZoomRatio());
 		answer.put("torch", overlay != null && overlay.torchable);
+		answer.put("focus", overlay != null && overlay.focuses);
 		call.resolve(answer);
 	}
 
@@ -604,7 +646,7 @@ public class ScannerPlugin extends Plugin
 	private class ScanOverlay extends View
 	{
 		float zoom = 1f;
-		boolean torchable, torchOn, switchable;
+		boolean torchable, torchOn, switchable, mirrored, focuses;
 		int hiddenTop;    // px under the page's bar
 		private float ringX = -1, ringY;
 		private long ringUntil;
@@ -655,6 +697,15 @@ public class ScannerPlugin extends Plugin
 			return new RectF(56 * dp, hiddenTop + 8 * dp, 96 * dp, hiddenTop + 48 * dp);
 		}
 
+		// next to the switch, or in its place with one camera
+		private RectF mirrorButton()
+		{
+			RectF button = switchButton();
+			if (switchable)
+				button.offset(48 * dp, 0);
+			return button;
+		}
+
 		@Override
 		public boolean onTouchEvent(MotionEvent event)
 		{
@@ -703,12 +754,25 @@ public class ScannerPlugin extends Plugin
 				pickCamera();
 				return;
 			}
+			if (mirrorButton().contains(x, y))
+			{
+				ringX = -1;
+				mirror(!mirrored);
+				prefs().edit().putBoolean("mirror " + cameraNames()[chosen], mirrored).apply();
+				return;
+			}
 			PreviewView view = preview;
 			if (view == null)
 				return;
-			MeteringPoint point = view.getMeteringPointFactory().createPoint(x, y);
+			// the picture turned over by the button: the point is where the camera has it
+			MeteringPoint point = view.getMeteringPointFactory().createPoint(view.getScaleX() < 0 ? view.getWidth() - x : x, y);
 			now.getCameraControl().startFocusAndMetering(
 				new FocusMeteringAction.Builder(point).setAutoCancelDuration(3, TimeUnit.SECONDS).build());
+			if (!focuses)
+			{
+				notifyListeners("nofocus", new JSObject());
+				return;
+			}
 			ringX = x;
 			ringY = y;
 			ringUntil = System.currentTimeMillis() + 2500;
@@ -741,6 +805,33 @@ public class ScannerPlugin extends Plugin
 			drawTorch(canvas);
 			if (switchable)
 				drawSwitch(canvas);
+			drawMirror(canvas);
+		}
+
+		// Two triangles either side of a line, the second filled when mirrored: as the web's button
+		private void drawMirror(Canvas canvas)
+		{
+			RectF button = mirrorButton();
+			fill.setColor(Color.argb(140, 0, 0, 0));
+			canvas.drawOval(button, fill);
+			int color = mirrored ? Color.rgb(255, 213, 74) : Color.WHITE;
+			line.setColor(color);
+			float unit = 22 * dp / 24, x = button.centerX(), y = button.centerY();
+			canvas.drawLine(x, y - 9 * unit, x, y + 9 * unit, line);
+			for (int way = -1; way <= 1; way += 2)
+			{
+				Path half = new Path();
+				half.moveTo(x + way * 3.5f * unit, y - 5 * unit);
+				half.lineTo(x + way * 3.5f * unit, y + 5 * unit);
+				half.lineTo(x + way * 9 * unit, y + 5 * unit);
+				half.close();
+				if (mirrored && way > 0)
+				{
+					fill.setColor(color);
+					canvas.drawPath(half, fill);
+				}
+				canvas.drawPath(half, line);
+			}
 		}
 
 		// Two arrows round: as the web's switch button
