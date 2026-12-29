@@ -1157,6 +1157,7 @@
 		const files = await pickFiles("image/*");
 		if (files.length === 0)
 			return;
+		stopCamera();    // a picture chosen while the camera runs: the camera's square gives way (owner 2026-12-29)
 		say("Reading...");
 		try
 		{
@@ -1170,6 +1171,7 @@
 
 	async function clipboard()
 	{
+		stopCamera();
 		const clipped = await readClipboard();
 		if ("refused" in clipped)
 		{
