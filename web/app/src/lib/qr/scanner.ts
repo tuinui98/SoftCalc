@@ -36,11 +36,15 @@ export interface Place
 
 interface ScannerPlugin
 {
-	start(place: Place & { picture: boolean }): Promise<{ zoomMax: number; torch: boolean }>;
+	start(place: Place & { picture: boolean }): Promise<{ zoomMax: number; torch: boolean; focus: boolean }>;
 	picture(options: { on: boolean }): Promise<void>;
 	place(place: Place): Promise<void>;
 	stop(): Promise<void>;
 	addListener(event: "codes", handler: (frame: NativeFrame) => void): Promise<PluginListenerHandle>;
+	// the button on the picture changed the camera; error: it did not start, the one before runs on
+	addListener(event: "camera", handler: (now: { name: string; focus: boolean; error?: string }) => void): Promise<PluginListenerHandle>;
+	// a tap on the picture of a camera whose focus is fixed
+	addListener(event: "nofocus", handler: () => void): Promise<PluginListenerHandle>;
 }
 
 export const Scanner = registerPlugin<ScannerPlugin>("Scanner");

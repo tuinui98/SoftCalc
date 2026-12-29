@@ -1315,6 +1315,13 @@ ends 1:1, the drag insert line is visible enough on dark.
       whatever QrReader reads) have twins: change all three. The check that
       a styled code scans does not use it. Also: Picture or Clipboard while the camera
       runs now stops it.
+- [ ] QR camera on the web and in the APK (owner 2026-12-29, branch
+      qr-switch-camera): a button to change the camera (two: the other
+      one; more: a list), the one used last opens next time, a mirror
+      button remembered for each camera (owner 2026-12-30). The front
+      cameras of the owner's iQOO and tablet have a fixed focus (AF modes
+      0, no AF regions), so the page no longer says "tap to focus" there.
+      Not on the desktop: SoftCalc.exe has no camera (to be decided).
 - [x] Done 2026-12-22: tests T1-T5 showed plain ones held back on the iQOO's
       default background setting, exact ones on time; every APK countdown
       is exact now, with a Live Update countdown (apk-exact-always,
