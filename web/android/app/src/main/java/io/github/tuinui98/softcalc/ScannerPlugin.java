@@ -14,9 +14,10 @@
 // page is timing scans) the square as a grey JPEG: zxing-cpp's Android
 // wrapper gives no module matrix, so the page reads that picture again with
 // zxing-wasm to draw the code as read (owner 2026-12-21).
-// A frame with a version 1 QR code found but not read (strokes thinner than
-// the modules, as in a handwritten one) gets a second look by QrGrid; the
-// clean code it gives is read, and sent as the picture (owner 2026-12-29).
+// A frame zxing-cpp reads nothing in gets a second look by QrGrid, for a
+// version 1 QR code of strokes thinner than its modules, as a handwritten
+// one; the clean code it gives is read, and sent as the picture (owner
+// 2026-12-29).
 // Early start (owner 2026-12-21): a cold start on the Scan QR link opens the
 // camera here, hidden, while the web view still loads (load, before the
 // page), so the camera's exposure and focus settle meanwhile; the page's
@@ -88,7 +89,6 @@ import zxingcpp.BarcodeReader;
 public class ScannerPlugin extends Plugin
 {
 	private static final float BOX = 0.7f;    // the read box: 70% of the picture's shorter side
-	private static final int THIN_TRIES = 2;    // codes of one frame QrGrid looks at
 	private static final long EARLY_MS = 6000;    // an early camera the page does not ask for closes
 
 	private FrameLayout frame;    // the square laid over the page: the picture and what is drawn on it
@@ -244,7 +244,6 @@ public class ScannerPlugin extends Plugin
 			reader.getOptions().setTryHarder(true);
 			reader.getOptions().setTryRotate(true);
 			reader.getOptions().setMaxNumberOfSymbols(32);
-			reader.getOptions().setReturnErrors(true);    // a code found but not read: for readThin
 			reading = Executors.newSingleThreadExecutor();
 			framesTried = framesSince = 0;
 			msSince = 0;
@@ -372,11 +371,17 @@ public class ScannerPlugin extends Plugin
 			image.setCropRect(new Rect((w - side) / 2, (h - side) / 2, (w - side) / 2 + side, (h - side) / 2 + side));
 			reader.getOptions().setTryInvert(framesTried++ % 2 == 1);
 			long began = System.nanoTime();
-			List<BarcodeReader.Result> good = new ArrayList<>(), failed = new ArrayList<>();
-			for (BarcodeReader.Result result : reader.read(image))
-				(result.getError() == null ? good : failed).add(result);
-			good.removeIf(result -> result.getText() == null || result.getText().isEmpty());
-			Bitmap clean = good.isEmpty() ? readThin(image, side, failed, good) : null;
+			List<BarcodeReader.Result> good = readable(reader.read(image));
+			Bitmap clean = null;
+			if (good.isEmpty())
+			{
+				boolean[][] modules = QrGrid.read(upright(image, side), side, side);
+				if (modules != null)
+				{
+					clean = drawn(modules);
+					good = readable(reader.read(clean, new Rect(0, 0, clean.getWidth(), clean.getHeight()), 0));
+				}
+			}
 			long ms = Math.round((System.nanoTime() - began) / 1e6);
 			framesSince++;
 			msSince += ms;
@@ -442,37 +447,16 @@ public class ScannerPlugin extends Plugin
 		}
 	}
 
-	// The version 1 QR codes found but not read, looked at again by QrGrid: the first that reads goes
-	// into good, and its clean picture is the answer (null: none)
-	private Bitmap readThin(ImageProxy image, int side, List<BarcodeReader.Result> failed, List<BarcodeReader.Result> good)
+	private static List<BarcodeReader.Result> readable(List<BarcodeReader.Result> results)
 	{
-		byte[] pixels = null;
-		int tries = 0;
-		for (BarcodeReader.Result result : failed)
-		{
-			Object version = result.getExtra() == null ? null : result.getExtra().get("Version");
-			if (!result.getFormat().name().startsWith("QR_CODE") || !"1".equals(String.valueOf(version)) || tries == THIN_TRIES)
-				continue;
-			tries++;
-			if (pixels == null)
-				pixels = upright(image, side);
-			BarcodeReader.Position at = result.getPosition();
-			boolean[][] modules = QrGrid.read(pixels, side, side, new double[] {
-				at.getTopLeft().x, at.getTopLeft().y, at.getTopRight().x, at.getTopRight().y,
-				at.getBottomRight().x, at.getBottomRight().y, at.getBottomLeft().x, at.getBottomLeft().y });
-			if (modules == null)
-				continue;
-			Bitmap clean = drawn(modules);
-			for (BarcodeReader.Result again : reader.read(clean, new Rect(0, 0, clean.getWidth(), clean.getHeight()), 0))
-				if (again.getError() == null && again.getText() != null && !again.getText().isEmpty())
-					good.add(again);
-			if (!good.isEmpty())
-				return clean;
-		}
-		return null;
+		List<BarcodeReader.Result> good = new ArrayList<>();
+		for (BarcodeReader.Result result : results)
+			if (result.getError() == null && result.getText() != null && !result.getText().isEmpty())
+				good.add(result);
+		return good;
 	}
 
-	// The frame's middle square turned as the reader turns it, so that its places fit
+	// The frame's middle square the way up the screen shows it
 	private static byte[] upright(ImageProxy image, int side)
 	{
 		ImageProxy.PlaneProxy plane = image.getPlanes()[0];

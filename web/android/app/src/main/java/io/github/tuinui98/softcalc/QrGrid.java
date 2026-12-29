@@ -1,19 +1,22 @@
-// QrGrid.java - Reads a 21x21 QR code whose grid zxing-cpp found but placed too roughly
+// QrGrid.java - Reads a 21x21 QR code drawn with strokes thinner than its modules
 //
-// A code drawn with strokes thinner than its modules (handwriting that runs
-// through the middle of each dark module; owner 2026-12-29) is read only when
-// every module is looked at within a fraction of a module of its middle. A
-// version 1 code has no alignment pattern, so the reader guesses its fourth
-// corner, and the guess is often too rough. Here the four corners are fitted
-// to the three finder patterns, then the fourth is moved in small steps until
-// the code's own error correction agrees. The answer is the corrected
-// modules, for the ordinary reader to read as a clean picture.
+// Handwriting that runs through the middle of each dark module (owner
+// 2026-12-29) defeats zxing-cpp twice: it takes loops of the writing for
+// finder patterns, and it does not look at every module near enough to its
+// middle, as a version 1 code has no alignment pattern to place the fourth
+// corner by. Here the three finder patterns are looked for with the right
+// distance between them, the corners are fitted to them, then the fourth is
+// moved in small steps until the code's own error correction agrees. The
+// answer is the corrected modules, for the ordinary reader to read as a
+// clean picture.
 //
 // Plain Java, without Android's classes, so that it runs in the unit tests.
 
 package io.github.tuinui98.softcalc;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 final class QrGrid
 {
@@ -56,22 +59,212 @@ final class QrGrid
 		}
 	}
 
+	private static final int HALVED_OVER = 700;    // a larger picture is read at half its size
+	private static final int CODES = 2;    // places tried in one picture
+
 	private final int[] grey;
 	private final int width, height;
 
-	private QrGrid(byte[] pixels, int width, int height)
+	private QrGrid(int[] pixels, int width, int height)
 	{
 		this.width = width;
 		this.height = height;
 		grey = smooth(pixels, width, height);
 	}
 
-	// pixels: brightness, row by row. corners: x, y of the code's top left, top right, bottom right and
-	// bottom left as found. The modules ([row][column], true dark), or null when it does not read
-	static boolean[][] read(byte[] pixels, int width, int height, double[] corners)
+	// pixels: brightness, row by row. The modules ([row][column], true dark), or null when no code reads
+	static boolean[][] read(byte[] pixels, int width, int height)
 	{
-		return new QrGrid(pixels, width, height).search(corners);
+		int part = Math.min(width, height) > HALVED_OVER ? 2 : 1;
+		int w = width / part, h = height / part;
+		int[] small = new int[w * h];
+		for (int y = 0; y < h; y++)
+		{
+			for (int x = 0; x < w; x++)
+			{
+				int from = y * part * width + x * part;
+				small[y * w + x] = part == 1 ? pixels[from] & 0xff
+					: ((pixels[from] & 0xff) + (pixels[from + 1] & 0xff) + (pixels[from + width] & 0xff) + (pixels[from + width + 1] & 0xff)) / 4;
+			}
+		}
+		QrGrid grid = new QrGrid(small, w, h);
+		int tries = 0;
+		for (double[] corners : grid.places())
+		{
+			boolean[][] modules = tries++ < CODES ? grid.search(corners) : null;
+			if (modules != null)
+				return modules;
+		}
+		return null;
 	}
+
+	//==================================================================
+	//  Where a code may be
+	//==================================================================
+	// The corners (x, y of top left, top right, bottom right, bottom left) that three finder patterns
+	// 14 modules apart give, the likeliest first
+	private List<double[]> places()
+	{
+		List<double[]> centres = centres();
+		List<double[]> found = new ArrayList<>();    // eight corner values, then how far from a true square
+		for (double[] a : centres)
+		{
+			for (double[] b : centres)
+			{
+				for (double[] c : centres)
+				{
+					if (a == b || a == c || b == c)
+						continue;
+					// a the top left one, b to its right, c below
+					double bx = b[0] - a[0], by = b[1] - a[1], cx = c[0] - a[0], cy = c[1] - a[1];
+					double right = Math.hypot(bx, by), down = Math.hypot(cx, cy);
+					double turn = (bx * cy - by * cx) / (right * down);
+					if (turn < 0.9)    // not square, or mirrored
+						continue;
+					// a scan line across a turned finder is longer by the angle
+					double slant = Math.max(Math.abs(bx), Math.abs(by)) / right;
+					double module = (a[2] + b[2] + c[2]) / 3 * slant;
+					double off = Math.abs(right / module / 14 - 1) + Math.abs(down / module / 14 - 1) + Math.abs(right / down - 1)
+						+ (Math.max(a[2], Math.max(b[2], c[2])) / Math.min(a[2], Math.min(b[2], c[2])) - 1);
+					if (off > 0.9)
+						continue;
+					double ux = bx / 14, uy = by / 14, vx = cx / 14, vy = cy / 14;
+					double x = a[0] - 3.5 * (ux + vx), y = a[1] - 3.5 * (uy + vy);
+					found.add(new double[] { x, y, x + SIZE * ux, y + SIZE * uy, x + SIZE * (ux + vx), y + SIZE * (uy + vy),
+						x + SIZE * vx, y + SIZE * vy, off });
+				}
+			}
+		}
+		found.sort((a, b) -> Double.compare(a[8], b[8]));
+		return found;
+	}
+
+	// The finder patterns' middles: x, y, module size along a scan line, lines that crossed it
+	private List<double[]> centres()
+	{
+		boolean[] dark = darkerThanAround();
+		List<double[]> centres = new ArrayList<>();
+		int[] runs = new int[5];
+		for (int y = 1; y < height; y += 2)
+		{
+			Arrays.fill(runs, 0);
+			int count = 0, length = 0;    // runs ended so far on this line, the present one's length
+			for (int x = 0; x < width; x++)
+			{
+				length++;
+				boolean now = dark[y * width + x];
+				if (x + 1 < width && dark[y * width + x + 1] == now)
+					continue;
+				System.arraycopy(runs, 1, runs, 0, 4);
+				runs[4] = length;
+				length = 0;
+				count++;
+				if (!now || count < 5 || !finderRuns(runs))
+					continue;
+				add(centres, dark, x + 1 - runs[4] - runs[3] - runs[2] / 2.0, y);
+			}
+		}
+		centres.sort((a, b) -> Double.compare(b[3], a[3]));
+		return centres.size() > 10 ? centres.subList(0, 10) : centres;
+	}
+
+	// A line across a finder pattern was met at x, y: checked down and along, then joined to those met before
+	private void add(List<double[]> centres, boolean[] dark, double x, int y)
+	{
+		double[] down = across(dark, (int) x, y, 0, 1);
+		if (down == null)
+			return;
+		double cy = y + 0.5 + down[0];
+		double[] along = across(dark, (int) x, (int) cy, 1, 0);
+		if (along == null || Math.max(along[1], down[1]) > 1.6 * Math.min(along[1], down[1]))
+			return;
+		double cx = (int) x + 0.5 + along[0], module = (along[1] + down[1]) / 2;
+		for (double[] centre : centres)
+		{
+			if (Math.hypot(centre[0] - cx, centre[1] - cy) > 2 * module)
+				continue;
+			double n = centre[3];
+			centre[0] = (centre[0] * n + cx) / (n + 1);
+			centre[1] = (centre[1] * n + cy) / (n + 1);
+			centre[2] = (centre[2] * n + module) / (n + 1);
+			centre[3]++;
+			return;
+		}
+		centres.add(new double[] { cx, cy, module, 1 });
+	}
+
+	// The five runs through a dark point: how far their middle is from it, and the module size; null: no finder
+	private double[] across(boolean[] dark, int x, int y, int dx, int dy)
+	{
+		if (!dark[y * width + x])
+			return null;
+		int[] runs = new int[5];
+		for (int way = -1; way <= 1; way += 2)
+		{
+			int px = x + way * dx, py = y + way * dy;
+			for (int run = 2; run != 2 + 3 * way; run += way)
+			{
+				while (px >= 0 && py >= 0 && px < width && py < height && dark[py * width + px] == (run % 2 == 0))
+				{
+					runs[run]++;
+					px += way * dx;
+					py += way * dy;
+				}
+			}
+			if (way < 0)
+				runs[2]++;    // the point itself
+		}
+		if (!finderRuns(runs))
+			return null;
+		int before = 0;
+		for (int px = x, py = y; px >= 0 && py >= 0 && dark[py * width + px]; px -= dx, py -= dy)
+			before++;
+		return new double[] { runs[2] / 2.0 - before + 0.5, (runs[0] + runs[1] + runs[2] + runs[3] + runs[4]) / 7.0 };
+	}
+
+	// 1 : 1 : 3 : 1 : 1, dark first
+	private static boolean finderRuns(int[] runs)
+	{
+		double module = (runs[0] + runs[1] + runs[2] + runs[3] + runs[4]) / 7.0;
+		if (module < 2)
+			return false;
+		for (int i = 0; i < 5; i++)
+			if (Math.abs(runs[i] - (i == 2 ? 3 : 1) * module) > (i == 2 ? 1.2 : 0.6) * module)
+				return false;
+		return true;
+	}
+
+	// Against the mean of the square around, a quarter of the picture wide: uneven light does not matter
+	private boolean[] darkerThanAround()
+	{
+		int reach = Math.min(width, height) / 8, line = width + 1;
+		int[] sums = new int[line * (height + 1)];
+		for (int y = 0; y < height; y++)
+		{
+			int sum = 0;
+			for (int x = 0; x < width; x++)
+			{
+				sum += grey[y * width + x];
+				sums[(y + 1) * line + x + 1] = sums[y * line + x + 1] + sum;
+			}
+		}
+		boolean[] dark = new boolean[width * height];
+		for (int y = 0; y < height; y++)
+		{
+			int top = Math.max(0, y - reach), bottom = Math.min(height, y + reach + 1);
+			for (int x = 0; x < width; x++)
+			{
+				int left = Math.max(0, x - reach), right = Math.min(width, x + reach + 1);
+				int sum = sums[bottom * line + right] - sums[top * line + right] - sums[bottom * line + left] + sums[top * line + left];
+				dark[y * width + x] = grey[y * width + x] * (bottom - top) * (right - left) < sum - 4 * (bottom - top) * (right - left);
+			}
+		}
+		return dark;
+	}
+
+	//==================================================================
+	//  The code at one place
+	//==================================================================
 
 	private boolean[][] search(double[] found)
 	{
@@ -212,7 +405,7 @@ final class QrGrid
 	}
 
 	// Weights 1 2 3 2 1 along and down: a screen's own dots and the camera's noise go
-	private static int[] smooth(byte[] pixels, int width, int height)
+	private static int[] smooth(int[] pixels, int width, int height)
 	{
 		int[] along = new int[width * height];
 		int[] both = new int[width * height];
@@ -223,8 +416,8 @@ final class QrGrid
 			{
 				int a = row + Math.max(0, x - 2), b = row + Math.max(0, x - 1);
 				int d = row + Math.min(width - 1, x + 1), e = row + Math.min(width - 1, x + 2);
-				along[row + x] = (pixels[a] & 0xff) + 2 * (pixels[b] & 0xff) + 3 * (pixels[row + x] & 0xff)
-					+ 2 * (pixels[d] & 0xff) + (pixels[e] & 0xff);
+				along[row + x] = pixels[a] + 2 * pixels[b] + 3 * pixels[row + x]
+					+ 2 * pixels[d] + pixels[e];
 			}
 		}
 		for (int y = 0; y < height; y++)

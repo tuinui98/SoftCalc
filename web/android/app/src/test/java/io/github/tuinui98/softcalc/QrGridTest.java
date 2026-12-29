@@ -1,4 +1,4 @@
-// QrGridTest.java - QrGrid on drawn pictures: strokes thinner than a module, tilted views, and no code at all
+// QrGridTest.java - QrGrid on drawn pictures: strokes thinner than a module, turned and tilted, and no code at all
 
 package io.github.tuinui98.softcalc;
 
@@ -48,9 +48,14 @@ public class QrGridTest
 
 	private static double[] corners(Random random, double tilt)
 	{
-		double[] corners = { 75, 75, 425, 75, 425, 425, 75, 425 };
-		for (int i = 0; i < 8; i++)
-			corners[i] += (random.nextDouble() - 0.5) * 2 * tilt;
+		double[] corners = new double[8];
+		double turn = random.nextDouble() * 2 * Math.PI;
+		for (int i = 0; i < 4; i++)
+		{
+			double angle = turn + (i - 1.5) * Math.PI / 2;
+			corners[2 * i] = SIDE / 2.0 + 235 * Math.cos(angle) + (random.nextDouble() - 0.5) * 2 * tilt;
+			corners[2 * i + 1] = SIDE / 2.0 + 235 * Math.sin(angle) + (random.nextDouble() - 0.5) * 2 * tilt;
+		}
 		return corners;
 	}
 
@@ -104,18 +109,13 @@ public class QrGridTest
 	}
 
 	@Test
-	public void readsThinStrokesFromRoughCorners()
+	public void readsThinStrokes()
 	{
 		Random random = new Random(1);
 		int read = 0, tries = 60;
 		for (int i = 0; i < tries; i++)
 		{
-			double[] corners = corners(random, i % 3 * 12);
-			byte[] pixels = draw(code(), corners, 0.45, random);
-			double[] rough = corners.clone();
-			for (int k = 0; k < 8; k++)
-				rough[k] += (random.nextDouble() - 0.5) * (k == 4 || k == 5 ? 40 : 10);
-			boolean[][] modules = QrGrid.read(pixels, SIDE, SIDE, rough);
+			boolean[][] modules = QrGrid.read(draw(code(), corners(random, i % 3 * 10), 0.45, random), SIDE, SIDE);
 			if (modules == null)
 				continue;
 			read++;
@@ -136,12 +136,11 @@ public class QrGridTest
 				for (int column = 0; column < 21; column++)
 					if (!(row < 8 && (column < 8 || column > 12) || row > 12 && column < 8))
 						modules[row][column] = random.nextBoolean();
-			double[] corners = corners(random, 8);
-			assertNull(QrGrid.read(draw(modules, corners, 1, random), SIDE, SIDE, corners));
+			assertNull(QrGrid.read(draw(modules, corners(random, 8), 1, random), SIDE, SIDE));
 		}
 		byte[] noise = new byte[SIDE * SIDE];
 		random.nextBytes(noise);
-		assertNull(QrGrid.read(noise, SIDE, SIDE, corners(random, 0)));
-		assertNull(QrGrid.read(new byte[SIDE * SIDE], SIDE, SIDE, corners(random, 0)));
+		assertNull(QrGrid.read(noise, SIDE, SIDE));
+		assertNull(QrGrid.read(new byte[SIDE * SIDE], SIDE, SIDE));
 	}
 }
