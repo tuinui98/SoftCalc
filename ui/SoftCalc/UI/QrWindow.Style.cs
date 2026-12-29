@@ -504,7 +504,7 @@ internal sealed partial class QrWindow
 			string? colours = QrArt.ColourWarning(_prefs.Style);
 			using var picture = QrArt.Picture(code, _prefs.Style, _logo, _view.Caption, 4);
 			string expected = code.Content ?? _drawn;
-			bool reads = QrReader.Read(picture).Any(found => found.Text == expected || "0" + found.Text == expected);    // an EAN-13 of 0... reads as UPC-A
+			bool reads = QrReader.Read(picture, thin: false).Any(found => found.Text == expected || "0" + found.Text == expected);    // an EAN-13 of 0... reads as UPC-A
 			_styleWarning = !reads ? "the styled code does not read back: change the style" : colours;
 		}
 		ShowInfo();

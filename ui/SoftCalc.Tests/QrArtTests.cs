@@ -13,7 +13,7 @@ public class QrArtTests
 	private static QrCode Code(string text = Text, char? level = null) =>
 		QrCode.Make(text, QrOptions.Auto with { Level = level }).Code!;
 
-	private static bool Reads(Bitmap picture, string text) => QrReader.Read(picture).Any(found => found.Text == text);
+	private static bool Reads(Bitmap picture, string text) => QrReader.Read(picture, thin: false).Any(found => found.Text == text);
 
 	private static Bitmap Logo()
 	{

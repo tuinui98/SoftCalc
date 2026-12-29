@@ -213,7 +213,9 @@ A QR code carries a text to a phone: its camera reads it.
   result shown, or the newest one, when it is a number; leave it blank
   and the payer types it. The ID is kept until SoftCalc closes, never
   saved. Check the name the bank app shows before the first real use.
-- **Open file...** reads the QR codes in a picture file. **Clipboard ▾**
+- **Open file...** reads the QR codes in a picture file (a photo of a
+  small, 21 x 21, code drawn by hand with thin strokes too, shown as
+  plain squares). **Clipboard ▾**
   > **Paste** takes the clipboard: its text as a code, or the codes in
   its picture (clip the code on screen with Win+Shift+S first);
   **Clipboard history...** opens Windows' clipboard history (Win+V;

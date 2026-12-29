@@ -1310,8 +1310,10 @@ ends 1:1, the drag insert line is visible enough on dark.
       writing for finder patterns; QrGrid.java looks for the finders and
       places the grid itself (version 1 only) when zxing reads nothing:
       39 of 41 frames kept from the iQOO, then 6 of 6 tries on it, about
-      24 ms more on a frame without a code. The browser's camera and the
-      desktop do not have it. Also: Picture or Clipboard while the camera
+      24 ms more on a frame without a code. The web
+      (grid.ts: camera, Picture, Clipboard) and the desktop (QrGrid.cs:
+      whatever QrReader reads) have twins: change all three. The check that
+      a styled code scans does not use it. Also: Picture or Clipboard while the camera
       runs now stops it.
 - [x] Done 2026-12-22: tests T1-T5 showed plain ones held back on the iQOO's
       default background setting, exact ones on time; every APK countdown

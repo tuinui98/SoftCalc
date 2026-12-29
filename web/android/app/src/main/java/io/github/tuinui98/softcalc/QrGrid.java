@@ -11,6 +11,8 @@
 // clean picture.
 //
 // Plain Java, without Android's classes, so that it runs in the unit tests.
+// Its twins are web/app/src/lib/qr/grid.ts and ui/SoftCalc/Logic/QrGrid.cs:
+// change all three.
 
 package io.github.tuinui98.softcalc;
 
